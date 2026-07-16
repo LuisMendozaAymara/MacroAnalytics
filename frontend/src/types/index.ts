@@ -1,0 +1,184 @@
+export interface SeriesMeta {
+  code: string
+  name: string
+  name_short?: string
+  category: string
+  category_label?: string
+  group?: string
+  unit: string
+  frequency: string
+  value_kind?: string
+  date_start?: string
+  date_end?: string
+  rag_distance?: number
+  rag_score?: number
+}
+
+export interface SeriesSuggestResponse {
+  source: 'rag' | 'text'
+  suggestions: SeriesMeta[]
+}
+
+export interface PlotlySeries {
+  name: string
+  dates: string[]
+  values: (number | null)[]
+  color?: string
+  labels?: string[]
+}
+
+export interface ChartConfig {
+  chart_type: 'line' | 'bar_signed' | 'bar_grouped' | 'bar_level' | 'area' | 'scatter' | 'kpi' | 'pie' | 'step' | 'histogram' | 'heatmap' | 'waterfall' | 'hbar'
+  title: string
+  x_label: string
+  y_label: string
+  unit: string
+  series: PlotlySeries[]
+  description: string
+  heatmap?: { x: string[]; y: string[]; z: (number | null)[][] }
+  waterfall?: { dates: string[]; values: (number | null)[]; measures: string[] }
+  metadata: {
+    series_code: string
+    series_codes?: string[]
+    category: string
+    category_label?: string
+    source: string
+    frequency: string
+    n_points: number
+    api_name?: string
+    chart_reason?: string
+    view_analysis?: string
+    section_order?: number
+    section_title?: string
+    used_llm?: boolean
+    confidence?: number
+    llm_explanation?: string
+  }
+}
+
+/** Respuesta multi-gráfico + análisis */
+export interface QueryResponse {
+  query_text: string
+  charts: ChartConfig[]
+  economist_analysis: string
+  metadata: {
+    series_code: string
+    series_codes?: string[]
+    api_name?: string
+    category: string
+    category_label?: string
+    source: string
+    frequency: string
+    n_points: number
+    used_llm?: boolean
+    orchestrator_used_llm?: boolean
+    confidence?: number
+    llm_explanation?: string
+    economist_used_llm?: boolean
+    chart_count?: number
+    openai_model?: string
+    openai_usage?: OpenAIUsage
+    overview?: boolean
+    web_context?: WebContextSnippet[]
+    web_sources?: WebSourceItem[]
+    web_context_used?: boolean
+    analysis_type?: string
+    period_note?: string
+    date_from?: string
+    date_to?: string
+    planner_explanation?: string
+  }
+}
+
+export interface OpenAIUsageDetail {
+  prompt_tokens?: number
+  completion_tokens?: number
+  total_tokens?: number
+  calls?: number
+  model?: string
+}
+
+export interface OpenAIUsage {
+  orchestrator?: OpenAIUsageDetail
+  economist?: OpenAIUsageDetail
+  total_tokens?: number
+  total_calls?: number
+}
+
+export interface WebContextSnippet {
+  title: string
+  snippet: string
+  url: string
+  source?: string
+}
+
+export interface WebSourceItem {
+  title: string
+  publisher?: string
+  url: string
+  snippet?: string
+}
+
+export interface NLQueryRequest {
+  query_text: string
+  session_id: string
+  audience_level?: 'ciudadano' | 'estudiante' | 'profesional'
+}
+
+export interface QueryRequest {
+  series_code: string
+  date_from: string
+  date_to: string
+  analysis_type: AnalysisType
+  compare_series_code?: string
+  chart_override?: string
+  audience_level?: 'ciudadano' | 'estudiante' | 'profesional'
+}
+
+export type AnalysisType = 'evolution' | 'variation' | 'comparison' | 'point'
+
+export interface SparkPoint {
+  date: string
+  value: number | null
+}
+
+export interface PopularSeries {
+  series_code: string
+  series_name: string
+  category: string
+  unit: string
+  query_count: number
+  sparkline: SparkPoint[]
+  avg_rating?: number | null
+  rating_count?: number
+  last_queried_at?: string | null
+}
+
+export interface RatingComment {
+  stars: number
+  comment: string | null
+  date: string
+}
+
+export interface RatingSummary {
+  count: number
+  average: number
+  distribution: Record<string, number>
+  my_rating: number | null
+  my_comment: string | null
+  recent_comments: RatingComment[]
+}
+
+export interface AssistantSource {
+  title: string
+  doc_type: 'glossary' | 'methodology' | 'series'
+  ref_id: string
+}
+
+export interface AssistantAnswer {
+  answer: string
+  sources: AssistantSource[]
+  used_llm: boolean
+  rag_available: boolean
+  level?: string
+}

@@ -1,0 +1,214 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import type { QueryResponse, WebSourceItem } from '@/types'
+import { useLearningProfile } from '@/context/LearningProfileContext'
+import { findTermsInText } from '@/lib/glossary'
+import { friendlyLabel } from '@/lib/friendlyLabels'
+import { sanitizeUserText } from '@/lib/userText'
+import { periodsPerYear, type MainSeries } from '@/lib/seriesAnalytics'
+import GlossaryText from './GlossaryText'
+
+interface Props {
+  response: QueryResponse
+  main: MainSeries | null
+}
+
+function buildChallenge(
+  level: string,
+  main: MainSeries | null,
+  queryText: string,
+): { title: string; body: string } {
+  const name = main
+    ? friendlyLabel(main.name, level as 'ciudadano' | 'estudiante' | 'profesional', queryText)
+    : 'este indicador'
+  if (level === 'ciudadano') {
+    return {
+      title: 'Reto para empezar',
+      body: `Mira el gráfico principal de «${name}»: ¿la línea sube o baja en el último tramo? Piensa cómo eso podría afectar el día a día de una familia.`,
+    }
+  }
+  if (level === 'estudiante') {
+    return {
+      title: 'Reto de análisis',
+      body: `Activa la vista «Var. interanual» en el gráfico principal e identifica el mes con mayor cambio de «${name}». ¿Con qué hecho económico podrías relacionarlo?`,
+    }
+  }
+  return {
+    title: 'Reto avanzado',
+    body: `Compara la tendencia con la media móvil de 12 periodos y el índice base 100 de «${name}». ¿Detectas quiebres estructurales o cambios de régimen en el periodo?`,
+  }
+}
+
+function plainLead(
+  main: MainSeries | null,
+  level: string,
+  queryText: string,
+): string | null {
+  if (!main) return null
+  const displayName = friendlyLabel(
+    main.name,
+    level as 'ciudadano' | 'estudiante' | 'profesional',
+    queryText,
+  )
+  const vals = main.values.filter((v): v is number => v !== null)
+  if (vals.length < 2) return null
+  const last = vals[vals.length - 1]
+  const ppy = periodsPerYear(main.frequency)
+  const idxAgo = main.values.length - 1 - ppy
+  const yoyPrev = idxAgo >= 0 ? main.values[idxAgo] : null
+  const unit = main.unit && main.unit !== '%' ? ` ${main.unit}` : main.unit === '%' ? '%' : ''
+
+  let trend = 'se mantuvo estable'
+  if (yoyPrev != null) {
+    if (last > yoyPrev) trend = 'es más alto que hace un año'
+    else if (last < yoyPrev) trend = 'es más bajo que hace un año'
+  }
+  return `En palabras simples: el valor más reciente de «${displayName}» es ${last.toFixed(2)}${unit}, y ${trend}. Abajo tienes el detalle y, si algún término te suena complejo, pasa el cursor por las palabras subrayadas.`
+}
+
+function normalizeWebSources(response: QueryResponse): WebSourceItem[] {
+  const fromNew = response.metadata.web_sources ?? []
+  if (fromNew.length > 0) return fromNew
+
+  const legacy = response.metadata.web_context ?? []
+  return legacy
+    .filter(item => item.url || (item.title && !item.title.startsWith('http')))
+    .map(item => ({
+      title: item.title.startsWith('http') ? 'Noticia relacionada' : item.title,
+      publisher: '',
+      url: item.url,
+      snippet: item.snippet?.startsWith('http') ? '' : item.snippet,
+    }))
+}
+
+export default function AnalystReport({ response, main }: Props) {
+  const { info } = useLearningProfile()
+  const { economist_analysis } = response
+  const webSources = useMemo(() => normalizeWebSources(response), [response])
+
+  const [glossaryOpen, setGlossaryOpen] = useState(info.glossaryOpen)
+  const [sourcesOpen, setSourcesOpen] = useState(false)
+
+  const relevantTerms = useMemo(() => {
+    const source = [
+      economist_analysis,
+      ...response.charts.map(c => c.description ?? ''),
+    ].join('  ')
+    return findTermsInText(source)
+  }, [economist_analysis, response.charts])
+
+  const lead = info.simplify ? plainLead(main, info.id, response.query_text) : null
+  const challenge = buildChallenge(info.id, main, response.query_text)
+
+  if (!economist_analysis) return null
+
+  return (
+    <div className="card border-l-4 px-4 py-3.5 space-y-3" style={{ borderLeftColor: info.accent }}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="card-section-title">Informe del analista</p>
+        <span
+          className="text-[10px] px-2 py-0.5 rounded-card border shrink-0"
+          style={{ color: info.accent, borderColor: `${info.accent}55`, backgroundColor: `${info.accent}14` }}
+        >
+          {info.emoji} {info.label}
+        </span>
+      </div>
+
+      {lead && (
+        <p className="text-[12px] leading-relaxed rounded-card bg-bcrp-teal/10 border border-bcrp-teal/30 text-bcrp-dark-text px-3 py-2">
+          {lead}
+        </p>
+      )}
+
+      <GlossaryText
+        text={sanitizeUserText(economist_analysis)}
+        simplify={info.simplify}
+        accent={info.accent}
+        className="text-[13px] text-bcrp-dark-muted leading-relaxed whitespace-pre-line break-words"
+      />
+
+      {webSources.length > 0 && (
+        <div className="rounded-card border border-bcrp-dark-border/70 bg-bcrp-dark-elevated/30">
+          <button
+            type="button"
+            onClick={() => setSourcesOpen(o => !o)}
+            className="w-full flex items-center justify-between px-3 py-2 text-left"
+          >
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-bcrp-violet flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-bcrp-violet" />
+              Fuentes consultadas ({webSources.length})
+            </span>
+            <span className="text-bcrp-dark-subtle text-xs">{sourcesOpen ? '▾' : '▸'}</span>
+          </button>
+          {sourcesOpen && (
+            <ul className="px-3 pb-3 space-y-2.5 border-t border-bcrp-dark-border/50">
+              {webSources.map(src => (
+                <li key={src.url || src.title} className="pt-2 first:pt-2.5">
+                  {src.url ? (
+                    <a
+                      href={src.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[12px] font-medium text-bcrp-teal hover:underline leading-snug block"
+                    >
+                      {src.publisher ? `${src.publisher} · ` : ''}
+                      {src.title}
+                    </a>
+                  ) : (
+                    <span className="text-[12px] font-medium text-bcrp-dark-text block leading-snug">
+                      {src.title}
+                    </span>
+                  )}
+                  {src.snippet && (
+                    <p className="text-[11px] text-bcrp-dark-subtle mt-0.5 leading-relaxed">
+                      {src.snippet}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {relevantTerms.length > 0 && (
+        <div className="rounded-card border border-bcrp-dark-border/70 bg-bcrp-dark-elevated/30">
+          <button
+            type="button"
+            onClick={() => setGlossaryOpen(o => !o)}
+            className="w-full flex items-center justify-between px-3 py-2 text-left"
+          >
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-bcrp-amber flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-bcrp-amber" />
+              Glosario de esta consulta ({relevantTerms.length})
+            </span>
+            <span className="text-bcrp-dark-subtle text-xs">{glossaryOpen ? '▾' : '▸'}</span>
+          </button>
+          {glossaryOpen && (
+            <dl className="px-3 pb-3 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
+              {relevantTerms.map(t => (
+                <div key={t.term}>
+                  <dt className="text-[11px] font-semibold text-bcrp-dark-text capitalize">{t.term}</dt>
+                  <dd className="text-[11px] text-bcrp-dark-subtle leading-snug">
+                    {info.simplify ? t.simple : t.short}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      )}
+
+      <div className="rounded-card border border-dashed border-bcrp-dark-border px-3 py-2.5 flex items-start gap-2.5">
+        <span className="text-base leading-none mt-0.5">💡</span>
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: info.accent }}>
+            {challenge.title}
+          </p>
+          <p className="text-[12px] text-bcrp-dark-muted leading-relaxed mt-0.5">{challenge.body}</p>
+        </div>
+      </div>
+    </div>
+  )
+}

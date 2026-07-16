@@ -1,0 +1,1395 @@
+﻿
+from __future__ import annotations
+
+import asyncio
+import os
+import time
+from contextlib import asynccontextmanager
+from typing import Optional
+
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from pathlib import Path
+
+load_dotenv(Path(__file__).resolve().parent / ".env")
+
+from app.core.runtime_log import configure_logging, debug
+
+configure_logging()
+
+BC_RP_SOURCE = "Banco Central de Reserva del Perú"
+
+from app.bcrp.bcrp_client import BcrpApiError, fetch_series_async, fetch_series
+from app.catalog.metadata_catalog import get_catalog
+from app.charts.chart_selector import plan_chart_views, select_chart_type, ChartViewPlan
+from app.charts.chart_builder import build_all_charts, build_chart_config
+from app.charts.context import apply_plan_variation, plan_seed, seed_hash
+from app.charts.indicator_profile import pick_overview_chart_type
+from app.analysis.economist_analyst import generate_economist_analysis, generate_overview_analysis
+from app.analysis.web_context import fetch_web_context
+from app.bcrp.data_processor import process_series
+from app.catalog.series_catalog import get_all_for_api, search_catalog
+from app.nlq.llm_orchestrator import (
+    orchestrate,
+    plan_query,
+    OrchestrationResult,
+    ClarificationNeeded,
+)
+from app.tracking.query_tracker import get_top_series, register_query
+from app.tracking.ratings import get_rating_summary, submit_rating
+from app.security.auth import (
+    authenticate_user,
+    register_user,
+    require_auth,
+    require_admin,
+    is_admin,
+    revoke_token,
+    DEFAULT_ADMIN_USERNAME,
+)
+from app.admin.routes import router as admin_router
+from app.admin.cost_utils import estimate_total_cost
+from app.admin.event_log import log_event
+from app.analysis.assistant import answer_question
+from app.analysis.rag import rag_stats, reindex_all
+from app.catalog.display_labels import display_label, humanize_charts
+from app.catalog.date_utils import clamp_date_range, clamp_date_range_with_note, current_month, parse_catalog_date
+
+
+def _is_commodity_quote_meta(meta) -> bool:
+    if not meta:
+        return False
+    blob = f"{meta.category_label} {meta.category} {meta.group} {meta.name}".lower()
+    return "cotizacion" in blob or "lme" in blob or "cotizaciones internacionales" in blob
+
+
+def _single_series_chart_dict(
+    *,
+    code: str,
+    meta,
+    data: list[dict],
+    label: str,
+    chart_type: str,
+    date_from: str,
+    date_to: str,
+    color: str,
+    section_order: int,
+    section_title: str,
+    chart_reason: str,
+) -> dict:
+    valid = [p for p in data if p["value"] is not None]
+    category_label = meta.category_label or meta.category
+    cfg: dict = {
+        "chart_type": chart_type,
+        "title": f"{label} ({date_from} – {date_to})",
+        "x_label": "Período",
+        "y_label": label,
+        "unit": meta.unit,
+        "series": [{
+            "name": label,
+            "dates": [p["date"] for p in data],
+            "values": [p["value"] for p in data],
+            "color": color,
+        }],
+        "description": _generate_description(
+            label=label,
+            unit=meta.unit,
+            data=data,
+            analysis_type="evolution",
+            date_from=date_from,
+            date_to=date_to,
+            value_kind=meta.value_kind,
+        ),
+        "metadata": {
+            "series_code": code,
+            "api_name": label,
+            "category": meta.category,
+            "category_label": category_label,
+            "source": BC_RP_SOURCE,
+            "frequency": meta.frequency,
+            "n_points": len(valid),
+            "chart_reason": chart_reason,
+            "view_analysis": "evolution",
+            "section_order": section_order,
+            "section_title": section_title,
+        },
+    }
+    if chart_type == "area":
+        cfg["series"][0]["fill"] = "tozeroy"
+    return cfg
+
+
+def _assert_period_has_data(date_from: str) -> None:
+    """Si el periodo solicitado está íntegramente en el futuro, no hay datos publicados."""
+    today = current_month()
+    if date_from > today:
+        year = date_from[:4]
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                f"Aún no hay datos publicados para {year}. El BCRP publica con rezago; "
+                f"el último periodo disponible llega hasta {today}."
+            ),
+        )
+
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    from app.core.db import init_db
+    from app.catalog.catalog_store import bootstrap_metadata_catalog
+
+    await init_db()
+
+    cat = await bootstrap_metadata_catalog()
+    debug(f"Catálogo cargado: {cat.size} series · {cat.source_label}")
+
+    yield
+
+
+
+app = FastAPI(
+    title="MacroAnalytics API",
+    description="MacroAnalytics — exploración de indicadores macroeconómicos del BCRP en lenguaje natural.",
+    version="2.0.0",
+    lifespan=lifespan,
+)
+
+_cors_origins_env = os.getenv("CORS_ORIGINS", "").strip()
+_cors_origins = (
+    [o.strip() for o in _cors_origins_env.split(",") if o.strip()]
+    if _cors_origins_env
+    else ["*"]
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_cors_origins,
+    allow_credentials=_cors_origins != ["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+
+app.include_router(admin_router)
+
+
+
+class NLQueryRequest(BaseModel):
+    """Consulta en lenguaje natural (v2)."""
+    query_text: str
+    session_id: str = ""
+    clarification_answer: Optional[str] = None
+    clarification_context: Optional[dict] = None
+    audience_level: str = "ciudadano"
+
+
+class ClarificationOptionModel(BaseModel):
+    id: str
+    label: str
+    description: str
+    series_codes: list[str]
+    date_from: str
+    date_to: str
+    analysis_type: str
+
+
+class ClarificationResponse(BaseModel):
+    kind: str = "clarification"
+    original_query: str
+    interpretation: str
+    question: str
+    options: list[ClarificationOptionModel]
+    allow_free_text: bool = True
+    context: dict
+
+
+class LegacyQueryRequest(BaseModel):
+    """Consulta estructurada (v1 — mantener compatibilidad)."""
+    series_code: str
+    date_from: str
+    date_to: str
+    analysis_type: str
+    compare_series_code: Optional[str] = None
+    chart_override: Optional[str] = None
+    audience_level: str = "ciudadano"
+
+
+class ChartConfig(BaseModel):
+    chart_type: str
+    title: str
+    x_label: str
+    y_label: str
+    unit: str
+    series: list[dict]
+    description: str
+    metadata: dict
+
+
+class QueryResponse(BaseModel):
+    """Respuesta v2: múltiples gráficos + análisis económico."""
+    query_text: str
+    charts: list[ChartConfig]
+    economist_analysis: str
+    metadata: dict
+
+
+class SparkPoint(BaseModel):
+    date: str
+    value: Optional[float]
+
+
+class PopularSeries(BaseModel):
+    series_code: str
+    series_name: str
+    category: str
+    unit: str
+    query_count: int
+    sparkline: list[SparkPoint] = []
+    avg_rating: Optional[float] = None
+    rating_count: int = 0
+    last_queried_at: Optional[str] = None
+
+
+class AuthRequest(BaseModel):
+    username: str
+    password: str
+
+
+class AuthResponse(BaseModel):
+    token: str
+    username: str
+    expires_in: int
+    is_admin: bool = False
+
+
+class MeResponse(BaseModel):
+    username: str
+    is_admin: bool
+
+
+class RatingRequest(BaseModel):
+    """Valoración de percepción ciudadana sobre un indicador."""
+    series_code: str
+    voter_id: str
+    stars: int
+    comment: Optional[str] = None
+
+
+class AskRequest(BaseModel):
+    """Pregunta conceptual al asistente educativo (RAG)."""
+    question: str
+    level: str = "ciudadano"
+    session_id: str = ""
+
+
+class ReindexRequest(BaseModel):
+    include_series: bool = True
+    series_limit: Optional[int] = None
+    force: bool = False
+
+
+
+_sparkline_cache: dict[str, tuple[float, list[dict]]] = {}
+_SPARKLINE_TTL = 3600  # 1 hora
+
+
+async def _get_sparkline(code: str, months: int = 12) -> list[dict]:
+    now = time.time()
+    cached = _sparkline_cache.get(code)
+    if cached and (now - cached[0]) < _SPARKLINE_TTL:
+        return cached[1]
+
+    from app.nlq.llm_orchestrator import _years_ago, _current_month, _months_ago
+    date_from = _months_ago(months)
+    date_to = _current_month()
+
+    try:
+        fetched = await fetch_series_async([code], date_from, date_to)
+        obs = fetched["observations"].get(code, [])
+        result = [{"date": p["date"], "value": p["value"]} for p in obs if p["value"] is not None]
+        _sparkline_cache[code] = (now, result)
+        return result
+    except BcrpApiError:
+        return []
+
+
+
+@app.get("/")
+async def health():
+    cat = get_catalog()
+    from app.core.db import is_db_available
+    from app.nlq.llm_orchestrator import is_openai_available
+
+    llm_ok = is_openai_available()
+
+    return {
+        "status": "ok",
+        "version": "2.0",
+        "service": "MacroAnalytics",
+        "catalog_series": cat.size,
+        "catalog_source": cat.source_label,
+        "db_available": is_db_available(),
+        "llm_configured": llm_ok,
+        "llm_provider": "openai" if llm_ok else "local",
+        "multi_chart": True,
+        "economist_analysis": True,
+    }
+
+
+@app.get("/catalog")
+def list_catalog(
+    limit: int = Query(500, ge=1, le=2000),
+):
+    """Catálogo completo de series BCRP (desde el CSV)."""
+    return get_all_for_api(limit=limit)
+
+
+@app.get("/catalog/search")
+def search_catalog_endpoint(
+    q: str = Query(..., min_length=1, description="Texto a buscar"),
+    limit: int = Query(20, ge=1, le=100),
+):
+    """Búsqueda en el catálogo por código o nombre."""
+    return search_catalog(q=q, limit=limit)
+
+
+@app.get("/catalog/suggest")
+async def suggest_catalog_endpoint(
+    q: str = Query(..., min_length=2, description="Texto parcial de la consulta"),
+    limit: int = Query(8, ge=1, le=20),
+):
+    """Sugerencias de series (RAG semántico con fallback a búsqueda textual)."""
+    from app.catalog.series_catalog import suggest_series
+
+    return await suggest_series(q, limit=limit)
+
+
+@app.post("/auth/register", response_model=AuthResponse)
+async def auth_register(req: AuthRequest):
+    token, username, expires_in = await register_user(req.username, req.password)
+    return AuthResponse(
+        token=token, username=username, expires_in=expires_in, is_admin=is_admin(username)
+    )
+
+
+@app.post("/auth/login", response_model=AuthResponse)
+async def auth_login(req: AuthRequest):
+    token, username, expires_in = await authenticate_user(req.username, req.password)
+    return AuthResponse(
+        token=token, username=username, expires_in=expires_in, is_admin=is_admin(username)
+    )
+
+
+@app.get("/auth/me", response_model=MeResponse)
+async def auth_me(username: str = Depends(require_auth)):
+    return MeResponse(username=username, is_admin=is_admin(username))
+
+
+@app.post("/auth/logout")
+async def auth_logout(authorization: Optional[str] = Header(None)):
+    """Revoca el token actual (cierre de sesión del lado del servidor)."""
+    if authorization and authorization.startswith("Bearer "):
+        revoke_token(authorization[7:].strip())
+    return {"ok": True}
+
+
+@app.get("/ratings")
+async def read_ratings_batch(codes: str = Query(...), voter_id: str = Query("")):
+    """Resumen de valoraciones para varios indicadores (códigos separados por coma)."""
+    code_list = [c.strip().upper() for c in codes.split(",") if c.strip()][:12]
+    result: dict[str, dict] = {}
+    for code in code_list:
+        result[code] = await get_rating_summary(code, voter_id)
+    return result
+
+
+@app.get("/ratings/{series_code}")
+async def read_ratings(series_code: str, voter_id: str = Query("")):
+    """Resumen de valoración de percepción ciudadana para un indicador."""
+    return await get_rating_summary(series_code, voter_id)
+
+
+@app.post("/ratings")
+async def create_rating(req: RatingRequest):
+    """Registra o actualiza la valoración (1–5 estrellas) de un votante."""
+    if not 1 <= req.stars <= 5:
+        raise HTTPException(status_code=400, detail="La valoración debe estar entre 1 y 5 estrellas.")
+    if not req.voter_id.strip():
+        raise HTTPException(status_code=400, detail="Falta el identificador del votante.")
+    return await submit_rating(
+        series_code=req.series_code,
+        voter_id=req.voter_id,
+        stars=req.stars,
+        comment=req.comment,
+    )
+
+
+@app.post("/ask")
+async def ask_assistant(req: AskRequest):
+    """Asistente educativo conceptual con RAG, adaptado al nivel de aprendizaje."""
+    if not req.question.strip():
+        raise HTTPException(status_code=400, detail="La pregunta no puede estar vacía.")
+    return await answer_question(req.question.strip(), level=req.level, k=6)
+
+
+@app.get("/rag/status")
+async def rag_status():
+    """Estado del corpus RAG (documentos indexados por tipo)."""
+    from app.analysis.rag import is_rag_available
+    stats = await rag_stats()
+    stats["rag_available"] = is_rag_available()
+    return stats
+
+
+@app.post("/rag/reindex")
+async def rag_reindex(req: ReindexRequest, username: str = Depends(require_admin)):
+    """Reindexa el corpus RAG. Solo administrador."""
+    return await reindex_all(
+        include_series=req.include_series,
+        series_limit=req.series_limit,
+        force=req.force,
+    )
+
+
+@app.post("/query")
+async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
+    """
+    Endpoint principal v2.
+    Puede devolver aclaración (kind=clarification) o gráficos (kind=result).
+    """
+    if not req.query_text.strip() and not req.clarification_answer:
+        raise HTTPException(status_code=400, detail="La consulta no puede estar vacía.")
+
+    t0 = time.monotonic()
+
+    try:
+        outcome = await plan_query(
+            req.query_text,
+            clarification_answer=req.clarification_answer,
+            clarification_context=req.clarification_context,
+        )
+    except Exception as exc:
+        await log_event(
+            level="error",
+            category="query",
+            message=f"Error interpretando consulta: {exc}",
+            detail={"query_text": req.query_text[:500]},
+            username=username,
+        )
+        raise HTTPException(status_code=422, detail=f"No se pudo interpretar la consulta: {exc}")
+
+    if isinstance(outcome, ClarificationNeeded):
+        from app.nlq.llm_orchestrator import _auto_execute_from_clarification
+        outcome = _auto_execute_from_clarification(req.query_text, outcome)
+
+    result: OrchestrationResult = outcome
+    from app.analysis.rag import apply_regional_overview_if_needed
+    from app.nlq.rag_enrichment import enrich_query_with_rag
+
+    result = apply_regional_overview_if_needed(req.query_text, result)
+    result = await enrich_query_with_rag(
+        req.query_text,
+        result,
+        username=username,
+        session_id=req.session_id,
+    )
+    response = await _build_query_response(req, result, t0, username=username)
+    payload = response.model_dump()
+    payload["kind"] = "result"
+    return payload
+
+
+async def _build_query_response(
+    req: NLQueryRequest,
+    result: OrchestrationResult,
+    t0: float,
+    username: str | None = None,
+) -> QueryResponse:
+    if result.analysis_type == "overview":
+        return await _build_overview_response(req, result, t0, username=username)
+
+    _assert_period_has_data(result.date_from)
+    requested_from, requested_to = result.date_from, result.date_to
+    date_from, date_to, period_note = clamp_date_range_with_note(
+        result.series,
+        result.date_from,
+        result.date_to,
+        requested_from=requested_from,
+        requested_to=requested_to,
+    )
+    result.date_from = date_from
+    result.date_to = date_to
+
+    try:
+        fetched = await fetch_series_async(result.series, date_from, date_to)
+    except BcrpApiError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+    raw_by_code = fetched["observations"]
+    api_names = fetched["api_names"]
+
+    cat = get_catalog()
+    main_code = result.series[0]
+    serie_meta = cat.get(main_code)
+    if not serie_meta:
+        raise HTTPException(status_code=404, detail="No encontramos ese indicador.")
+
+    compare_code = result.series[1] if len(result.series) > 1 else None
+    compare_meta = cat.get(compare_code) if compare_code else None
+
+    main_data = process_series(
+        observations=raw_by_code[main_code],
+        date_from=result.date_from,
+        date_to=result.date_to,
+        analysis_type=result.analysis_type,
+        value_kind=serie_meta.value_kind,
+    )
+    if not main_data:
+        from app.nlq.llm_orchestrator import _years_ago
+
+        alt_from = _years_ago(5)
+        alt_to = current_month()
+        main_data = process_series(
+            observations=raw_by_code[main_code],
+            date_from=alt_from,
+            date_to=alt_to,
+            analysis_type=result.analysis_type,
+            value_kind=serie_meta.value_kind,
+        )
+        if main_data:
+            result.date_from = alt_from
+            result.date_to = alt_to
+            fallback_msg = (
+                f"No encontramos datos en el periodo solicitado; "
+                f"mostramos el rango disponible más reciente ({alt_from[:7]}–{alt_to[:7]})."
+            )
+            period_note = f"{period_note} {fallback_msg}".strip() if period_note else fallback_msg
+        else:
+            raise HTTPException(
+                status_code=404,
+                detail=(
+                    "No hay datos publicados para este indicador en el periodo solicitado. "
+                    "Prueba ampliando el rango de fechas o elige otro indicador relacionado."
+                ),
+            )
+
+    compare_data = None
+    if compare_code and compare_meta and compare_code in raw_by_code:
+        compare_data = process_series(
+            observations=raw_by_code[compare_code],
+            date_from=result.date_from,
+            date_to=result.date_to,
+            analysis_type=result.analysis_type,
+            value_kind=compare_meta.value_kind,
+        )
+
+    compare_valid = (
+        [p for p in compare_data if p["value"] is not None]
+        if compare_data
+        else []
+    )
+    has_comparison = len(compare_valid) >= 2
+
+    # Si la comparación no tiene datos suficientes, quedarse solo con la serie principal.
+    if result.analysis_type == "comparison" and not has_comparison:
+        result.analysis_type = "evolution"
+        result.series = [main_code]
+        compare_code = compare_meta = None
+        compare_data = None
+    n_points = len([p for p in main_data if p["value"] is not None]) or len(main_data)
+
+    view_plans = plan_chart_views(
+        result.analysis_type,
+        has_comparison,
+        n_points,
+        value_kind=serie_meta.value_kind,
+        frequency=serie_meta.frequency,
+        meta=serie_meta,
+    )
+    view_plans = apply_plan_variation(
+        view_plans,
+        seed=plan_seed(req.query_text, main_code, result.analysis_type),
+        is_commodity_quote=_is_commodity_quote_meta(serie_meta),
+        is_comparison=has_comparison,
+        meta=serie_meta,
+    )
+
+    chart_dicts = build_all_charts(
+        view_plans,
+        main_code=main_code,
+        serie_meta=serie_meta,
+        compare_code=compare_code,
+        compare_meta=compare_meta,
+        raw_by_code=raw_by_code,
+        api_names=api_names,
+        date_from=result.date_from,
+        date_to=result.date_to,
+    )
+
+    humanize_charts(
+        chart_dicts,
+        level=req.audience_level,
+        cat=cat,
+        query_text=req.query_text,
+    )
+
+    if len(chart_dicts) < 2:
+        raise HTTPException(
+            status_code=422,
+            detail="No fue posible generar visualizaciones suficientes para esta consulta.",
+        )
+
+    main_label = display_label(
+        api_names.get(main_code) or serie_meta.name_short,
+        level=req.audience_level,
+        meta=serie_meta,
+        query_text=req.query_text,
+    )
+    data_summary = _generate_description(
+        label=main_label,
+        unit=serie_meta.unit,
+        data=main_data,
+        analysis_type=result.analysis_type,
+        date_from=result.date_from,
+        date_to=result.date_to,
+        value_kind=serie_meta.value_kind,
+        llm_explanation=result.explanation,
+    )
+    chart_summaries = [
+        f"{c['title']}: {c['description']}" for c in chart_dicts[:4]
+    ]
+
+    web_bundle = await fetch_web_context(
+        req.query_text,
+        analysis_type=result.analysis_type,
+        username=username,
+        session_id=req.session_id,
+        indicator_labels=[main_label] + [
+            api_names.get(c, cat.get(c).name_short if cat.get(c) else c)
+            for c in result.series[1:4]
+        ],
+        date_from=result.date_from,
+        date_to=result.date_to,
+    )
+
+    economist_text, economist_used_llm, economist_tokens = await generate_economist_analysis(
+        query_text=req.query_text,
+        orchestration=result,
+        main_label=main_label,
+        unit=serie_meta.unit,
+        category_label=serie_meta.category_label or serie_meta.category,
+        date_from=result.date_from,
+        date_to=result.date_to,
+        data_summary=data_summary,
+        chart_summaries=chart_summaries,
+        audience_level=req.audience_level,
+        web_context=web_bundle,
+    )
+
+    execution_ms = int((time.monotonic() - t0) * 1000)
+    primary_chart_type = chart_dicts[0]["chart_type"]
+
+    orch_tokens = result.openai_tokens or {
+        "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "calls": 0,
+    }
+    total_openai_tokens = orch_tokens.get("total_tokens", 0) + economist_tokens.get("total_tokens", 0)
+    prompt_t = orch_tokens.get("prompt_tokens", 0) + economist_tokens.get("prompt_tokens", 0)
+    completion_t = orch_tokens.get("completion_tokens", 0) + economist_tokens.get("completion_tokens", 0)
+    estimated_cost = estimate_total_cost(prompt_tokens=prompt_t, completion_tokens=completion_t)
+
+    asyncio.create_task(
+        register_query(
+            series_codes=result.series,
+            series_names=[
+                api_names.get(c, cat.get(c).name_short if cat.get(c) else c)
+                for c in result.series
+            ],
+            date_from=result.date_from,
+            date_to=result.date_to,
+            analysis_type=result.analysis_type,
+            chart_type=primary_chart_type,
+            query_text=req.query_text,
+            session_id=req.session_id,
+            execution_ms=execution_ms,
+            username=username,
+            success=True,
+            rag_used=bool(getattr(result, "rag_used", False)),
+            web_context_used=web_bundle.has_content(),
+            chart_count=len(chart_dicts),
+            tokens_total=total_openai_tokens,
+            estimated_cost_usd=estimated_cost,
+        )
+    )
+
+    shared_metadata = {
+        "series_code": main_code,
+        "series_codes": result.series,
+        "api_name": main_label,
+        "category": serie_meta.category,
+        "category_label": serie_meta.category_label,
+        "source": BC_RP_SOURCE,
+        "frequency": serie_meta.frequency,
+        "n_points": n_points,
+        "used_llm": result.used_llm,
+        "orchestrator_used_llm": result.used_llm,
+        "confidence": result.confidence,
+        "llm_explanation": result.explanation,
+        "economist_used_llm": economist_used_llm,
+        "chart_count": len(chart_dicts),
+        "openai_model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+        "openai_usage": {
+            "orchestrator": orch_tokens,
+            "economist": economist_tokens,
+            "total_tokens": total_openai_tokens,
+            "total_calls": orch_tokens.get("calls", 0) + economist_tokens.get("calls", 0),
+        },
+        "web_sources": web_bundle.to_source_dicts(),
+        "web_context_used": web_bundle.has_content(),
+        "period_note": period_note,
+        "date_from": result.date_from,
+        "date_to": result.date_to,
+        "analysis_type": result.analysis_type,
+        "planner_explanation": result.explanation,
+    }
+
+    for chart in chart_dicts:
+        chart["metadata"].update({
+            "used_llm": result.used_llm,
+            "confidence": result.confidence,
+            "llm_explanation": result.explanation,
+        })
+
+    return QueryResponse(
+        query_text=req.query_text,
+        charts=[ChartConfig(**c) for c in chart_dicts],
+        economist_analysis=economist_text,
+        metadata=shared_metadata,
+    )
+
+
+async def _build_overview_response(
+    req: NLQueryRequest,
+    result: OrchestrationResult,
+    t0: float,
+    username: str | None = None,
+) -> QueryResponse:
+    """Panorama macroeconómico: un gráfico por indicador clave + síntesis narrativa."""
+    _assert_period_has_data(result.date_from)
+    requested_from, requested_to = result.date_from, result.date_to
+    date_from, date_to, period_note = clamp_date_range_with_note(
+        result.series,
+        result.date_from,
+        result.date_to,
+        requested_from=requested_from,
+        requested_to=requested_to,
+    )
+    result.date_from, result.date_to = date_from, date_to
+
+    try:
+        fetched = await fetch_series_async(result.series, date_from, date_to)
+    except BcrpApiError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+    raw_by_code = fetched["observations"]
+    api_names = fetched["api_names"]
+    cat = get_catalog()
+
+    palette = ["#3d8fd4", "#2dd4bf", "#f0a93a", "#a78bfa", "#4ade80", "#38bdf8"]
+    chart_dicts: list[dict] = []
+    indicators: list[dict] = []
+
+    main_code = main_label = None
+    main_unit = main_category = main_freq = ""
+    main_n = 0
+    order = 1
+    seed_h = seed_hash(plan_seed(req.query_text, *result.series))
+    used_chart_types: set[str] = set()
+
+    series_payload: list[tuple[str, object, list[dict], str]] = []
+
+    for i, code in enumerate(result.series):
+        meta = cat.get(code)
+        if not meta:
+            continue
+        data = process_series(
+            observations=raw_by_code.get(code, []),
+            date_from=date_from,
+            date_to=date_to,
+            analysis_type="evolution",
+            value_kind=meta.value_kind,
+        )
+        valid = [p for p in data if p["value"] is not None]
+        if len(valid) < 2:
+            continue
+        label = api_names.get(code) or meta.name_short
+        series_payload.append((code, meta, data, label))
+
+    # Gráfico comparado solo si hay al menos dos series con datos reales.
+    if len(series_payload) >= 2:
+        combined_series = []
+        for j, (_code, _meta, data, label) in enumerate(series_payload[:6]):
+            pts = [p for p in data if p["value"] is not None]
+            if len(pts) < 2:
+                continue
+            combined_series.append({
+                "name": label,
+                "dates": [p["date"] for p in pts],
+                "values": [p["value"] for p in pts],
+                "color": palette[j % len(palette)],
+            })
+        if len(combined_series) >= 2:
+            chart_dicts.append({
+                "chart_type": "line",
+                "title": f"Comparación conjunta ({date_from} – {date_to})",
+                "x_label": "Período",
+                "y_label": "Valor",
+                "unit": series_payload[0][1].unit,
+                "series": combined_series,
+                "description": (
+                    "Evolución comparada de las series solicitadas en un mismo panel. "
+                    "Revisa unidades distintas antes de interpretar magnitudes absolutas."
+                ),
+                "metadata": {
+                    "series_code": series_payload[0][0],
+                    "series_codes": [c for c, _, _, _ in series_payload],
+                    "api_name": "Comparación",
+                    "category": series_payload[0][1].category,
+                    "category_label": series_payload[0][1].category_label,
+                    "source": BC_RP_SOURCE,
+                    "frequency": series_payload[0][1].frequency,
+                    "n_points": max(len(s["values"]) for s in combined_series),
+                    "chart_reason": "Comparación entre indicadores del panel",
+                    "view_analysis": "comparison",
+                    "section_order": order,
+                    "section_title": "Comparación",
+                },
+            })
+            order += 1
+
+    for i, (code, meta, data, label) in enumerate(series_payload):
+        ctype = pick_overview_chart_type(meta, seed_h + i, used_chart_types)
+        used_chart_types.add(ctype)
+        plan = ChartViewPlan(
+            chart_type=ctype,
+            view_analysis="evolution",
+            title_suffix=label[:40],
+            reason="Visualización adaptada al tipo de indicador",
+            section_order=order,
+            section_title=label[:40],
+            recent_months=12 if ctype in ("hbar", "waterfall", "bar_level") else None,
+        )
+        built = build_chart_config(
+            plan,
+            main_code=code,
+            serie_meta=meta,
+            compare_code=None,
+            compare_meta=None,
+            raw_by_code=raw_by_code,
+            api_names=api_names,
+            date_from=date_from,
+            date_to=date_to,
+        )
+        if built:
+            built["title"] = f"{label} ({date_from} – {date_to})"
+            built["series"][0]["color"] = palette[i % len(palette)]
+            built["metadata"]["section_order"] = order
+            built["metadata"]["section_title"] = label[:40]
+            built["metadata"]["chart_reason"] = "Indicador incluido en la vista comparativa"
+            chart_dicts.append(built)
+        else:
+            chart_dicts.append(
+                _single_series_chart_dict(
+                    code=code,
+                    meta=meta,
+                    data=data,
+                    label=label,
+                    chart_type="line",
+                    date_from=date_from,
+                    date_to=date_to,
+                    color=palette[i % len(palette)],
+                    section_order=order,
+                    section_title=label[:40],
+                    chart_reason="Indicador incluido en la vista comparativa",
+                )
+            )
+        order += 1
+
+        valid = [p for p in data if p["value"] is not None]
+        first, last = valid[0], valid[-1]
+        category_label = meta.category_label or meta.category
+        indicators.append({
+            "code": code,
+            "label": label,
+            "unit": meta.unit,
+            "category": category_label,
+            "first": first["value"],
+            "last": last["value"],
+            "last_date": last["date"],
+        })
+        if main_code is None:
+            main_code, main_label = code, label
+            main_unit, main_category, main_freq = meta.unit, category_label, meta.frequency
+            main_n = len(valid)
+
+    min_required = 1 if len(series_payload) == 1 else 2
+    if len(chart_dicts) < min_required:
+        raise HTTPException(
+            status_code=422,
+            detail="No fue posible construir el dashboard con las series seleccionadas.",
+        )
+
+    humanize_charts(
+        chart_dicts,
+        level=req.audience_level,
+        cat=cat,
+        query_text=req.query_text,
+    )
+
+    for ind in indicators:
+        ind["label"] = display_label(
+            ind["label"],
+            level=req.audience_level,
+            meta=cat.get(ind.get("code", "")),
+            query_text=req.query_text,
+        )
+
+    web_bundle = await fetch_web_context(
+        req.query_text,
+        analysis_type=result.analysis_type,
+        username=username,
+        session_id=req.session_id,
+        indicator_labels=[ind["label"] for ind in indicators[:6]],
+        date_from=date_from,
+        date_to=date_to,
+    )
+
+    economist_text, economist_used_llm, economist_tokens = await generate_overview_analysis(
+        query_text=req.query_text,
+        indicators=indicators,
+        date_from=date_from,
+        date_to=date_to,
+        audience_level=req.audience_level,
+        web_context=web_bundle,
+    )
+
+    if main_code:
+        main_label = display_label(
+            main_label or api_names.get(main_code) or "",
+            level=req.audience_level,
+            meta=cat.get(main_code),
+            query_text=req.query_text,
+        )
+
+    execution_ms = int((time.monotonic() - t0) * 1000)
+    ov_tokens = economist_tokens.get("total_tokens", 0)
+    ov_cost = estimate_total_cost(
+        prompt_tokens=economist_tokens.get("prompt_tokens", 0),
+        completion_tokens=economist_tokens.get("completion_tokens", 0),
+    )
+    asyncio.create_task(
+        register_query(
+            series_codes=result.series,
+            series_names=[ind["label"] for ind in indicators],
+            date_from=date_from,
+            date_to=date_to,
+            analysis_type="overview",
+            chart_type="line",
+            query_text=req.query_text,
+            session_id=req.session_id,
+            execution_ms=execution_ms,
+            username=username,
+            success=True,
+            rag_used=bool(getattr(result, "rag_used", False)),
+            web_context_used=web_bundle.has_content(),
+            chart_count=len(chart_dicts),
+            tokens_total=ov_tokens,
+            estimated_cost_usd=ov_cost,
+        )
+    )
+
+    shared_metadata = {
+        "series_code": main_code,
+        "series_codes": result.series,
+        "api_name": main_label,
+        "category": main_category,
+        "category_label": main_category,
+        "source": BC_RP_SOURCE,
+        "frequency": main_freq,
+        "n_points": main_n,
+        "used_llm": result.used_llm,
+        "orchestrator_used_llm": result.used_llm,
+        "confidence": result.confidence,
+        "llm_explanation": result.explanation,
+        "economist_used_llm": economist_used_llm,
+        "chart_count": len(chart_dicts),
+        "openai_model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+        "openai_usage": {
+            "economist": economist_tokens,
+            "total_tokens": economist_tokens.get("total_tokens", 0),
+            "total_calls": economist_tokens.get("calls", 0),
+        },
+        "overview": True,
+        "web_sources": web_bundle.to_source_dicts(),
+        "web_context_used": web_bundle.has_content(),
+        "period_note": period_note,
+        "date_from": result.date_from,
+        "date_to": result.date_to,
+        "analysis_type": result.analysis_type,
+        "planner_explanation": result.explanation,
+    }
+
+    return QueryResponse(
+        query_text=req.query_text,
+        charts=[ChartConfig(**c) for c in chart_dicts],
+        economist_analysis=economist_text,
+        metadata=shared_metadata,
+    )
+
+
+@app.get("/popular")
+async def popular_series(limit: int = Query(8, ge=1, le=20)):
+    """
+    TOP series más consultadas con sparkline de los últimos 12 meses.
+    """
+    top = await get_top_series(limit=limit)
+    cat = get_catalog()
+
+    results = []
+    for item in top:
+        code = item["series_code"]
+        meta = cat.get(code)
+        unit = item.get("unit") or (meta.unit if meta else "")
+
+        sparkline = await _get_sparkline(code, months=12)
+
+        results.append({
+            "series_code": code,
+            "series_name": item["series_name"],
+            "category": item.get("category", ""),
+            "unit": unit,
+            "query_count": item["query_count"],
+            "sparkline": sparkline,
+            "avg_rating": item.get("avg_rating"),
+            "rating_count": item.get("rating_count", 0),
+            "last_queried_at": item.get("last_queried_at"),
+        })
+
+    return results
+
+
+@app.get("/series/{code}/preview")
+async def series_preview(
+    code: str,
+    months: int = Query(12, ge=1, le=60),
+):
+    """Últimos N meses de una serie para sparklines."""
+    code = code.strip().upper()
+    cat = get_catalog()
+    if not cat.get(code):
+        raise HTTPException(status_code=404, detail="No encontramos ese indicador.")
+
+    data = await _get_sparkline(code, months=months)
+    return {"series_code": code, "data": data}
+
+
+
+@app.get("/series/categories")
+def list_categories():
+    return get_catalog().list_categories()
+
+
+@app.get("/series")
+def list_series(
+    featured: bool = Query(False),
+    q: Optional[str] = Query(None),
+    category: Optional[str] = Query(None),
+    frequency: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+):
+    """Endpoint v1 mantenido para compatibilidad."""
+    cat = get_catalog()
+    if featured and not q and not category:
+        items = cat.list_featured()
+    else:
+        items = cat.search(query=q or "", category=category, frequency=frequency, limit=limit)
+    return [m.to_api_dict() for m in items]
+
+
+@app.get("/series/{code}")
+def get_series_detail(code: str):
+    meta = get_catalog().get(code)
+    if not meta:
+        raise HTTPException(status_code=404, detail="No encontramos ese indicador.")
+    return meta.to_api_dict()
+
+
+@app.post("/visualize", response_model=ChartConfig)
+def generate_visualization_v1(req: LegacyQueryRequest):
+    """Endpoint v1 mantenido para compatibilidad con clientes existentes."""
+    cat = get_catalog()
+    serie_meta = cat.get(req.series_code)
+    if not serie_meta:
+        raise HTTPException(
+            status_code=404,
+            detail="No encontramos ese indicador.",
+        )
+
+    if req.series_code == req.compare_series_code:
+        raise HTTPException(status_code=400, detail="Las dos series deben ser distintas.")
+
+    if req.analysis_type == "comparison" and not req.compare_series_code:
+        raise HTTPException(
+            status_code=400, detail="Comparación requiere una segunda serie."
+        )
+
+    compare_meta = None
+    if req.compare_series_code:
+        compare_meta = cat.get(req.compare_series_code)
+        if not compare_meta:
+            raise HTTPException(status_code=404, detail="Serie de comparación no encontrada.")
+
+    codes = [req.series_code]
+    if req.compare_series_code:
+        codes.append(req.compare_series_code)
+
+    _assert_period_has_data(req.date_from)
+    date_from, date_to = clamp_date_range(codes, req.date_from, req.date_to)
+
+    try:
+        fetched = fetch_series(codes, date_from, date_to)
+    except BcrpApiError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+    raw_by_code = fetched["observations"]
+    api_names = fetched["api_names"]
+
+    main_data = process_series(
+        observations=raw_by_code[req.series_code],
+        date_from=date_from,
+        date_to=date_to,
+        analysis_type=req.analysis_type,
+        value_kind=serie_meta.value_kind,
+    )
+    if not main_data:
+        raise HTTPException(status_code=404, detail="No hay datos en el rango solicitado.")
+
+    compare_data = None
+    if req.compare_series_code and compare_meta:
+        compare_data = process_series(
+            observations=raw_by_code[req.compare_series_code],
+            date_from=date_from,
+            date_to=date_to,
+            analysis_type=req.analysis_type,
+            value_kind=compare_meta.value_kind,
+        )
+
+    has_comparison = bool(compare_data and len(compare_data) > 0)
+    n_points = len([p for p in main_data if p["value"] is not None]) or len(main_data)
+    chart_type = req.chart_override or select_chart_type(req.analysis_type, has_comparison, n_points)
+
+    colors = ["#3d8fd4", "#e57373", "#66bb6a", "#ffb74d"]
+    main_label = api_names.get(req.series_code) or serie_meta.name_short
+    plotly_series = [
+        {
+            "name": main_label,
+            "dates": [p["date"] for p in main_data],
+            "values": [p["value"] for p in main_data],
+            "color": colors[0],
+        }
+    ]
+    if compare_data and compare_meta and req.compare_series_code:
+        compare_label = api_names.get(req.compare_series_code) or compare_meta.name_short
+        plotly_series.append({
+            "name": compare_label,
+            "dates": [p["date"] for p in compare_data],
+            "values": [p["value"] for p in compare_data],
+            "color": colors[1],
+        })
+
+    description = _generate_description(
+        label=main_label, unit=serie_meta.unit, data=main_data,
+        analysis_type=req.analysis_type, date_from=date_from,
+        date_to=date_to, value_kind=serie_meta.value_kind,
+    )
+    title = _build_title(
+        analysis_type=req.analysis_type, main_label=main_label,
+        compare_label=(
+            api_names.get(req.compare_series_code) or compare_meta.name_short
+            if req.compare_series_code and compare_meta else None
+        ),
+        date_from=date_from, date_to=date_to,
+    )
+
+    return ChartConfig(
+        chart_type=chart_type, title=title,
+        x_label="Período", y_label=main_label,
+        unit=serie_meta.unit, series=plotly_series,
+        description=description,
+        metadata={
+            "series_code": req.series_code,
+            "api_name": api_names.get(req.series_code, serie_meta.name),
+            "category": serie_meta.category,
+            "category_label": serie_meta.category_label,
+            "source": BC_RP_SOURCE,
+            "frequency": serie_meta.frequency,
+            "n_points": len(main_data),
+            "chart_reason": _chart_reason(req.analysis_type, has_comparison, n_points, chart_type),
+        },
+    )
+
+
+@app.post("/report", response_model=QueryResponse)
+async def generate_report(req: LegacyQueryRequest):
+    """Consulta estructurada → múltiples gráficos contextualizados (v2)."""
+    t0 = time.monotonic()
+    cat = get_catalog()
+    serie_meta = cat.get(req.series_code)
+    if not serie_meta:
+        raise HTTPException(
+            status_code=404,
+            detail="No encontramos ese indicador.",
+        )
+
+    if req.series_code == req.compare_series_code:
+        raise HTTPException(status_code=400, detail="Las dos series deben ser distintas.")
+
+    if req.analysis_type == "comparison" and not req.compare_series_code:
+        raise HTTPException(status_code=400, detail="Comparación requiere una segunda serie.")
+
+    codes = [req.series_code]
+    if req.compare_series_code:
+        compare_meta = cat.get(req.compare_series_code)
+        if not compare_meta:
+            raise HTTPException(status_code=404, detail="Serie de comparación no encontrada.")
+        codes.append(req.compare_series_code)
+
+    main_label = serie_meta.name_short or serie_meta.name
+    rag_query = " ".join(
+        p
+        for p in (
+            main_label,
+            serie_meta.category_label or serie_meta.category,
+            serie_meta.group,
+            req.analysis_type,
+        )
+        if p
+    )
+    query_text = f"{main_label} ({req.date_from} – {req.date_to})"
+
+    result = OrchestrationResult(
+        series=codes,
+        date_from=req.date_from,
+        date_to=req.date_to,
+        analysis_type=req.analysis_type,
+        confidence=1.0,
+        explanation="Consulta estructurada desde el panel de indicador y período.",
+        used_llm=False,
+    )
+
+    nl_req = NLQueryRequest(
+        query_text=query_text,
+        session_id="structured",
+        audience_level=req.audience_level,
+    )
+    from app.nlq.rag_enrichment import enrich_query_with_rag
+    result = await enrich_query_with_rag(
+        rag_query,
+        result,
+        session_id="structured",
+        series_codes=codes,
+    )
+    return await _build_query_response(nl_req, result, t0)
+
+
+
+def _generate_description(
+    label: str,
+    unit: str,
+    data: list[dict],
+    analysis_type: str,
+    date_from: str,
+    date_to: str,
+    value_kind: str,
+    llm_explanation: str = "",
+) -> str:
+    valid = [p for p in data if p["value"] is not None]
+    if not valid:
+        return "No se encontraron datos válidos en el período seleccionado."
+
+    values = [p["value"] for p in valid]
+    first, last = valid[0], valid[-1]
+    mn, mx = min(values), max(values)
+    avg = sum(values) / len(values)
+
+    if analysis_type == "evolution":
+        change = last["value"] - first["value"]
+        direction = "incrementó" if change > 0 else "disminuyó"
+        base = (
+            f"Entre {date_from} y {date_to}, {label} {direction} "
+            f"de {first['value']:.2f} a {last['value']:.2f} {unit} "
+            f"(variación de {change:+.2f}). "
+            f"Máximo {mx:.2f}, mínimo {mn:.2f}, promedio {avg:.2f}. "
+            f"Fuente: {BC_RP_SOURCE}."
+        )
+    elif analysis_type == "variation":
+        if value_kind in ("monthly_pct", "annual_pct", "cumulative_pct"):
+            intro = f"{label} expresa variación en % según metadatos BCRP."
+        else:
+            intro = f"Variación calculada desde niveles de {label}."
+        positive = sum(1 for v in values if v > 0)
+        base = (
+            f"{intro} Entre {date_from} y {date_to}: "
+            f"{positive} de {len(values)} períodos con variación positiva; "
+            f"máxima {mx:+.2f}%, mínima {mn:+.2f}%. Fuente: {BC_RP_SOURCE}."
+        )
+    elif analysis_type == "point":
+        base = (
+            f"Último valor disponible de {label}: {last['value']:.2f} {unit} "
+            f"({last['date']}). Fuente: {BC_RP_SOURCE}."
+        )
+    else:
+        base = (
+            f"{label}: promedio {avg:.2f} {unit} en {date_from}–{date_to}. "
+            f"Fuente: {BC_RP_SOURCE}."
+        )
+
+    return base
+
+
+def _build_title(
+    analysis_type: str,
+    main_label: str,
+    compare_label: Optional[str],
+    date_from: str,
+    date_to: str,
+) -> str:
+    labels = {
+        "evolution": "Evolución",
+        "variation": "Variación",
+        "comparison": "Comparación",
+        "point": "Valor puntual",
+    }
+    prefix = labels.get(analysis_type, "Serie")
+    base = f"{prefix}: {main_label}"
+    if compare_label:
+        base += f" vs {compare_label}"
+    return f"{base} ({date_from} – {date_to})"
+
+
+def _chart_reason(
+    analysis_type: str, has_comparison: bool, n_points: int, chart_type: str
+) -> str:
+    reasons = {
+        ("point", False): "Valor del último período disponible",
+        ("variation", False): "Variación respecto al período anterior",
+        ("variation", True): "Variación de dos indicadores en barras agrupadas",
+        ("comparison", True): (
+            "Relación entre indicadores (≥24 observaciones)" if chart_type == "scatter"
+            else "Comparación período a período"
+        ),
+        ("evolution", False): "Evolución en el tiempo",
+        ("evolution", True): "Evolución de dos indicadores en el tiempo",
+    }
+    return reasons.get((analysis_type, has_comparison), "Evolución histórica")

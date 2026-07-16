@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-bcrp-dark-bg text-bcrp-dark-text antialiased;
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-bcrp-dark-surface/95 border border-bcrp-dark-border rounded-card shadow-card backdrop-blur-sm;
+  }
+
+  .card-section-title {
+    @apply text-[11px] font-semibold text-bcrp-dark-muted uppercase tracking-[0.12em];
+  }
+
+  .btn-primary {
+    @apply w-full bg-bcrp-blue hover:bg-bcrp-navy text-white font-medium py-2.5 rounded-card text-sm tracking-wide transition-colors disabled:opacity-50 disabled:cursor-not-allowed border border-bcrp-blue/30;
+  }
+
+  .input-field {
+    @apply w-full border border-bcrp-dark-border rounded-card px-3 py-2 text-sm text-bcrp-dark-text bg-bcrp-dark-elevated focus:outline-none focus:ring-1 focus:ring-bcrp-blue focus:border-bcrp-blue;
+  }
+
+  .label-field {
+    @apply block text-xs font-medium text-bcrp-dark-muted mb-1.5;
+  }
+
+  .option-choice {
+    @apply flex items-start gap-3 border border-bcrp-dark-border rounded-card p-3 cursor-pointer hover:border-bcrp-blue/60 transition-colors has-[:checked]:border-bcrp-blue has-[:checked]:bg-bcrp-dark-elevated;
+  }
+}

@@ -1,0 +1,422 @@
+﻿"""Catálogo CSV BCRP — carga, búsqueda y metadatos por código."""
+
+from __future__ import annotations
+
+import csv
+import os
+import re
+import unicodedata
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import Optional
+
+FEATURED_CODES: list[str] = [
+    "PN01270PM",
+    "PN01271PM",
+    "PN01217PM",
+    "PN01218PM",
+    "PD04722MM",
+    "PD39793AM",
+]
+
+from app.paths import DATA_DIR
+
+DEFAULT_CSV = DATA_DIR / "BCRPData-metadata.csv"
+
+HEADER_FIELD_HINTS: dict[str, tuple[str, ...]] = {
+    "code": ("codigo de serie", "codigo serie", "code"),
+    "category": ("categoria de serie", "categoria serie", "category"),
+    "group": ("grupo de serie", "grupo serie", "group"),
+    "name": ("nombre de serie", "nombre serie", "name"),
+    "unit": ("unidad de medida", "unit"),
+    "source": ("fuente", "source"),
+    "frequency": ("frecuencia", "frequency"),
+    "date_start": ("fecha de inicio", "fecha inicio", "start"),
+    "date_end": ("fecha de fin", "fecha fin", "end"),
+}
+
+REQUIRED_FIELDS = ("code", "name")
+
+
+@dataclass(frozen=True)
+class SeriesMeta:
+    code: str
+    name: str
+    name_short: str
+    category: str
+    category_label: str
+    group: str
+    unit: str
+    frequency: str
+    value_kind: str
+    date_start: str
+    date_end: str
+    source: str
+
+    def to_api_dict(self) -> dict:
+        return {
+            "code": self.code,
+            "name": self.name,
+            "name_short": self.name_short,
+            "category": self.category,
+            "category_label": self.category_label,
+            "group": self.group,
+            "unit": self.unit,
+            "frequency": self.frequency,
+            "value_kind": self.value_kind,
+            "date_start": self.date_start,
+            "date_end": self.date_end,
+        }
+
+
+def _normalize_text(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    return re.sub(r"\s+", " ", text.lower().strip())
+
+
+def _slug(text: str) -> str:
+    text = _normalize_text(text)
+    return re.sub(r"[^a-z0-9]+", "_", text).strip("_") or "otros"
+
+
+def _cell(row: list[str], index: Optional[int]) -> str:
+    if index is None or index >= len(row):
+        return ""
+    return row[index].strip()
+
+
+def _normalize_header_label(label: str) -> str:
+    return _normalize_text(label.replace("\ufeff", ""))
+
+
+def _detect_columns(header: list[str]) -> dict[str, int]:
+    """Mapea campos lógicos a índices según los títulos del CSV."""
+    normalized = [_normalize_header_label(col) for col in header]
+    columns: dict[str, int] = {}
+
+    for field, hints in HEADER_FIELD_HINTS.items():
+        for idx, label in enumerate(normalized):
+            if any(hint in label or label in hint for hint in hints):
+                columns[field] = idx
+                break
+
+    missing = [field for field in REQUIRED_FIELDS if field not in columns]
+    if missing:
+        raise ValueError(
+            "No se reconocieron columnas obligatorias en el CSV BCRP: "
+            f"{', '.join(missing)}. Encabezado: {header[:8]}"
+        )
+    return columns
+
+
+def _infer_unit(name: str, group: str, unit_col: str) -> str:
+    if unit_col:
+        return unit_col
+    combined = f"{group} {name}".lower()
+    if "s/. por us" in combined or "s/ por us" in combined:
+        return "S/. / USD"
+    if "%" in name or "var%" in group.lower():
+        return "%"
+    if "indice" in combined:
+        return "Índice"
+    return "—"
+
+
+def _infer_value_kind(name: str, group: str) -> str:
+    blob = f"{group} {name}".lower()
+    if "var%" in blob or "variacion" in blob:
+        if "12 meses" in blob:
+            return "annual_pct"
+        if "acumulad" in blob:
+            return "cumulative_pct"
+        if "mensual" in blob:
+            return "monthly_pct"
+        return "monthly_pct"
+    if re.search(r"\b%\b", name) and ("vari" in blob or "var " in blob):
+        return "monthly_pct"
+    return "level"
+
+
+def _normalize_frequency(raw: str) -> str:
+    f = _normalize_text(raw)
+    mapping = {
+        "mensual": "mensual",
+        "diaria": "diaria",
+        "diario": "diaria",
+        "trimestral": "trimestral",
+        "anual": "anual",
+        "semestral": "semestral",
+    }
+    return mapping.get(f, f or "desconocida")
+
+
+def _search_score(meta: SeriesMeta, query_norm: str, tokens: list[str]) -> int:
+    code = meta.code.lower()
+    haystack = _normalize_text(
+        " ".join([meta.code, meta.name, meta.name_short, meta.group, meta.category_label])
+    )
+    cat_group = _normalize_text(f"{meta.category_label} {meta.group}")
+    name_blob = _normalize_text(f"{meta.name_short} {meta.group} {meta.name}")
+
+    score = 0
+
+    if query_norm == code:
+        score += 1000
+    elif code.startswith(query_norm) and len(query_norm) >= 3:
+        score += 900
+    elif query_norm in code:
+        score += 850
+
+    if query_norm in haystack:
+        score += 700
+
+    if query_norm in cat_group:
+        score += 250
+
+    if tokens:
+        matched = sum(1 for token in tokens if token in haystack)
+        if matched == len(tokens):
+            score += 500 + matched * 15
+        elif matched > 0:
+            score += 150 + matched * 20
+
+        matched_cat = sum(1 for token in tokens if token in cat_group)
+        score += matched_cat * 35
+
+        matched_name = sum(1 for token in tokens if token in name_blob)
+        score += matched_name * 45
+
+        if tokens and matched_name == len(tokens):
+            score += 120
+
+        for i in range(len(tokens) - 1):
+            phrase = f"{tokens[i]} {tokens[i + 1]}"
+            if phrase in haystack:
+                score += 90
+            if phrase in cat_group:
+                score += 60
+
+    return score
+
+
+class MetadataCatalog:
+    def __init__(
+        self,
+        *,
+        records: dict[str, SeriesMeta],
+        categories: dict[str, str],
+        columns: dict[str, int],
+        source: str,
+        header: list[str] | None = None,
+    ):
+        self._by_code = records
+        self._categories = categories
+        self._columns = columns
+        self._source = source
+        self._header = header or []
+
+    @classmethod
+    def from_csv(cls, csv_path: Path) -> "MetadataCatalog":
+        records, categories, columns, header = parse_csv_file(csv_path)
+        return cls(
+            records=records,
+            categories=categories,
+            columns=columns,
+            source=str(csv_path),
+            header=header,
+        )
+
+    @classmethod
+    def from_records(
+        cls,
+        records: dict[str, SeriesMeta],
+        *,
+        categories: dict[str, str],
+        columns: dict[str, int],
+        source: str,
+    ) -> "MetadataCatalog":
+        return cls(
+            records=records,
+            categories=categories,
+            columns=columns,
+            source=source,
+        )
+
+    @property
+    def source(self) -> str:
+        return self._source
+
+    @property
+    def csv_path(self) -> Path:
+        """Compatibilidad: ruta CSV o etiqueta Supabase."""
+        if self._source.endswith(".csv") or Path(self._source).suffix == ".csv":
+            return Path(self._source)
+        return Path("series_metadata (Supabase)")
+
+    @property
+    def source_label(self) -> str:
+        if self._source.startswith("supabase:"):
+            return "Supabase · series_metadata"
+        return Path(self._source).name
+
+    @property
+    def size(self) -> int:
+        return len(self._by_code)
+
+    @property
+    def columns(self) -> dict[str, int]:
+        return dict(self._columns)
+
+    def get(self, code: str) -> Optional[SeriesMeta]:
+        return self._by_code.get(code.strip().upper())
+
+    def require(self, code: str) -> SeriesMeta:
+        meta = self.get(code)
+        if not meta:
+            raise KeyError(f"Serie '{code}' no está en el catálogo de metadatos BCRP.")
+        return meta
+
+    def list_categories(self) -> list[dict]:
+        return [
+            {"id": slug, "label": label}
+            for slug, label in sorted(self._categories.items(), key=lambda x: x[1])
+        ]
+
+    def list_featured(self) -> list[SeriesMeta]:
+        out: list[SeriesMeta] = []
+        for code in FEATURED_CODES:
+            meta = self.get(code)
+            if meta:
+                out.append(meta)
+        return out
+
+    def search(
+        self,
+        query: str = "",
+        *,
+        q: Optional[str] = None,
+        category: Optional[str] = None,
+        frequency: Optional[str] = None,
+        limit: int = 50,
+    ) -> list[SeriesMeta]:
+        """Busca series por código o texto. Acepta `query` o alias `q` (API)."""
+        raw_query = (q if q is not None else query).strip()
+        query_norm = _normalize_text(raw_query)
+        tokens = [t for t in re.split(r"\W+", query_norm) if len(t) >= 2]
+        limit = max(1, min(limit, 200))
+
+        scored: list[tuple[int, SeriesMeta]] = []
+
+        for meta in self._by_code.values():
+            if category and meta.category != category:
+                continue
+            if frequency and meta.frequency != frequency:
+                continue
+
+            if query_norm:
+                score = _search_score(meta, query_norm, tokens)
+                if score <= 0:
+                    continue
+                scored.append((score, meta))
+            else:
+                scored.append((0, meta))
+
+        def _tiebreak(item: tuple[int, "SeriesMeta"]) -> tuple[int, int, str]:
+            score, meta = item
+            # Prioridad de frecuencia: mensual > trimestral > anual > diaria > otras
+            freq_rank = {"mensual": 0, "trimestral": 1, "anual": 2, "diaria": 3}.get(
+                meta.frequency, 4
+            )
+            # Penalizar series con fecha de fin muy antigua
+            # Formato del CSV: "Dic-2025" → tomar la última parte numérica
+            try:
+                parts = (meta.date_end or "").split("-")
+                end_year = int(parts[-1]) if parts and parts[-1].strip().isdigit() else 0
+                age_penalty = 1 if end_year >= 2020 else 2 if end_year >= 2010 else 3
+            except (ValueError, AttributeError):
+                age_penalty = 1
+            return (-score, freq_rank * age_penalty, meta.code)
+
+        scored.sort(key=_tiebreak)
+        return [meta for _, meta in scored[:limit]]
+
+
+def parse_csv_file(csv_path: Path) -> tuple[dict[str, SeriesMeta], dict[str, str], dict[str, int], list[str]]:
+    """Lee el CSV BCRP y devuelve registros, categorías, columnas y encabezado."""
+    if not csv_path.is_file():
+        raise FileNotFoundError(
+            f"No se encontró el CSV de metadatos: {csv_path}. "
+            "Descárguelo desde BCRPData o impórtelo a Supabase."
+        )
+
+    records: dict[str, SeriesMeta] = {}
+    categories: dict[str, str] = {}
+
+    with csv_path.open(encoding="latin-1", newline="") as f:
+        reader = csv.reader(f, delimiter=";")
+        header = next(reader, None) or []
+        if not header:
+            raise ValueError("CSV de metadatos vacío.")
+
+        columns = _detect_columns(header)
+
+        for row in reader:
+            code = _cell(row, columns.get("code")).upper()
+            name = _cell(row, columns.get("name"))
+            if not code or not name:
+                continue
+
+            category_label = _cell(row, columns.get("category"))
+            group = _cell(row, columns.get("group"))
+            category = _slug(category_label or group or "otros")
+            categories[category] = category_label or category
+
+            unit = _infer_unit(name, group, _cell(row, columns.get("unit")))
+            frequency = _normalize_frequency(_cell(row, columns.get("frequency")))
+            full_name = f"{group} — {name}" if group else name
+            short = name if len(name) <= 60 else name[:57] + "…"
+
+            records[code] = SeriesMeta(
+                code=code,
+                name=full_name,
+                name_short=short,
+                category=category,
+                category_label=category_label or category,
+                group=group,
+                unit=unit,
+                frequency=frequency,
+                value_kind=_infer_value_kind(name, group),
+                date_start=_cell(row, columns.get("date_start")),
+                date_end=_cell(row, columns.get("date_end")),
+                source=_cell(row, columns.get("source")) or "BCRP",
+            )
+
+    return records, categories, columns, header
+
+
+_catalog_singleton: MetadataCatalog | None = None
+
+
+def set_catalog(catalog: MetadataCatalog) -> None:
+    global _catalog_singleton
+    _catalog_singleton = catalog
+    get_catalog.cache_clear()
+
+
+@lru_cache(maxsize=1)
+def get_catalog(csv_path: Optional[str] = None) -> MetadataCatalog:
+    if _catalog_singleton is not None:
+        return _catalog_singleton
+    path = Path(csv_path or os.environ.get("BCRP_METADATA_CSV", DEFAULT_CSV))
+    catalog = MetadataCatalog.from_csv(path)
+    set_catalog(catalog)
+    return catalog
+
+
+def reload_catalog(csv_path: Optional[str] = None) -> MetadataCatalog:
+    """Recarga el catálogo (p. ej. tras reimportar en Supabase)."""
+    get_catalog.cache_clear()
+    global _catalog_singleton
+    _catalog_singleton = None
+    return get_catalog(csv_path)
