@@ -74,37 +74,10 @@ Generar `AUTH_SECRET`:
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-## Subir a GitHub (primera vez)
-
-Desde la carpeta del proyecto:
-
-```bash
-git init
-git add .
-git status
-```
-
-Verifica que **no** aparezcan `.env`, `.env.local` ni `BCRPData-metadata.csv`. Si aparecen, no los subas.
-
-```bash
-git commit -m "Initial commit: MacroAnalytics"
-git branch -M main
-git remote add origin https://github.com/TU_USUARIO/macro-analytics.git
-git push -u origin main
-```
-
-Pasos previos en GitHub:
-
-1. Entra a https://github.com/new
-2. Nombre del repositorio: `macro-analytics`
-3. No marques "Add a README" (ya tienes uno local)
-4. Crea el repo y usa la URL en `git remote add origin`
-
-Si GitHub pide autenticación, usa un Personal Access Token como contraseña o GitHub CLI (`gh auth login`).
 
 ## Seguridad
 
-No subas secretos ni el CSV de metadatos. Cambia `ADMIN_PASSWORD` y `AUTH_SECRET` antes de desplegar.
+Cambia `ADMIN_PASSWORD` y `AUTH_SECRET` antes de desplegar.
 
 ## Licencia y datos
 
