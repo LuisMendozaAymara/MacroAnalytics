@@ -1,0 +1,284 @@
+{
+  "procedencia": {
+    "fecha_utc": "2026-10-13T23:08:12+00:00",
+    "git": {
+      "commit": "b0589c9a6a806d2159811ae72d6d001bbf615267",
+      "commit_corto": "b0589c9",
+      "rama": "evaluacion-tesis",
+      "codigo_produccion_modificado": false
+    },
+    "modelos": {
+      "generador": "gpt-4o-mini",
+      "juez": "gpt-4o",
+      "embeddings": "text-embedding-3-small",
+      "dimension_embeddings": 1024
+    },
+    "corpus": {
+      "fuente": "csv+rag_corpus",
+      "n_documentos": 16951,
+      "por_tipo": {
+        "glossary": 22,
+        "methodology": 7,
+        "series": 16922
+      },
+      "hash": "e50a1614f683fec8f806e1b0d40da1fa970240059cc40a96d6cc7e1f5fb87470"
+    },
+    "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+    "config_sha256": "63879218f3d387e989aa5f49ed650d3be061d5b635af9ccf01cc43d154121c6b",
+    "golden_set_sha256": "7aa1b4d7eb89269623cc9ca98b5fdf8c3d24cd853223502d4cf29fb330ae857c",
+    "semilla": 42,
+    "python": "3.11.0",
+    "plataforma": "Windows-10-10.0.26300-SP0",
+    "fase": "oe4_ejecucion"
+  },
+  "resultados": {
+    "run_id": "10132307",
+    "split": "test",
+    "backend": "http://127.0.0.1:8000",
+    "registros": [
+      {
+        "id": "can_02",
+        "tipo": "canonica",
+        "texto": "¿Cuál fue la inflación a 12 meses en diciembre de 2024?",
+        "perfil": "profesional",
+        "comportamiento_esperado": "responder",
+        "session_id": "eval-oe4-10132307-can_02",
+        "usuario": "eval_oe4",
+        "http_status": 200,
+        "respuesta": {
+          "query_text": "¿Cuál fue la inflación a 12 meses en diciembre de 2024?",
+          "charts": [
+            {
+              "chart_type": "kpi",
+              "title": "Indicador puntual: inflación (IPC) (2024-12)",
+              "x_label": "Período",
+              "y_label": "inflación (IPC)",
+              "unit": "—",
+              "series": [
+                {
+                  "name": "inflación (IPC)",
+                  "dates": [
+                    "2024-12"
+                  ],
+                  "values": [
+                    2.45
+                  ],
+                  "color": "#3d8fd4"
+                }
+              ],
+              "description": "Último valor de Expectativas macroeconómicas - Expectativa de Inflación a 12 meses: 2.45 — (2024-12).",
+              "metadata": {
+                "series_code": "PD12912AM",
+                "series_codes": [
+                  "PD12912AM"
+                ],
+                "api_name": "inflación (IPC)",
+                "category": "expectativas_macroeconomicas",
+                "category_label": "Expectativas Macroeconómicas",
+                "source": "Banco Central de Reserva del Perú",
+                "frequency": "mensual",
+                "n_points": 1,
+                "chart_reason": "Valor del último período disponible",
+                "view_analysis": "evolution",
+                "section_order": 1,
+                "section_title": "Resumen",
+                "featured": false,
+                "score": 100.0,
+                "technical_name": "Expectativas macroeconómicas - Expectativa de Inflación a 12 meses",
+                "used_llm": true,
+                "confidence": 0.95,
+                "llm_explanation": "El usuario pregunta por la expectativa de inflación a 12 meses en diciembre de 2024."
+              },
+              "heatmap": null,
+              "waterfall": null
+            },
+            {
+              "chart_type": "line",
+              "title": "Contexto histórico: inflación (IPC) (2024-12)",
+              "x_label": "Período",
+              "y_label": "inflación (IPC)",
+              "unit": "—",
+              "series": [
+                {
+                  "name": "inflación (IPC)",
+                  "dates": [
+                    "2024-12"
+                  ],
+                  "values": [
+                    2.45
+                  ],
+                  "color": "#3d8fd4"
+                }
+              ],
+              "description": "Entre 2024-12 y 2024-12, Expectativas macroeconómicas - Expectativa de Inflación a 12 meses disminuyó de 2.45 a 2.45 — (Δ +0.00). Máximo 2.45, mínimo 2.45, promedio 2.45.",
+              "metadata": {
+                "series_code": "PD12912AM",
+                "series_codes": [
+                  "PD12912AM"
+                ],
+                "api_name": "inflación (IPC)",
+                "category": "expectativas_macroeconomicas",
+                "category_label": "Expectativas Macroeconómicas",
+                "source": "Banco Central de Reserva del Perú",
+                "frequency": "mensual",
+                "n_points": 1,
+                "chart_reason": "Evolución reciente para situar el dato actual",
+                "view_analysis": "evolution",
+                "section_order": 2,
+                "section_title": "Panorama",
+                "featured": true,
+                "score": 8.86,
+                "technical_name": "Expectativas macroeconómicas - Expectativa de Inflación a 12 meses",
+                "used_llm": true,
+                "confidence": 0.95,
+                "llm_explanation": "El usuario pregunta por la expectativa de inflación a 12 meses en diciembre de 2024."
+              },
+              "heatmap": null,
+              "waterfall": null
+            },
+            {
+              "chart_type": "step",
+              "title": "Contexto escalonado: inflación (IPC) (2024-12)",
+              "x_label": "Período",
+              "y_label": "inflación (IPC)",
+              "unit": "—",
+              "series": [
+                {
+                  "name": "inflación (IPC)",
+                  "dates": [
+                    "2024-12"
+                  ],
+                  "values": [
+                    2.45
+                  ],
+                  "color": "#3d8fd4"
+                }
+              ],
+              "description": "Entre 2024-12 y 2024-12, Expectativas macroeconómicas - Expectativa de Inflación a 12 meses disminuyó de 2.45 a 2.45 — (Δ +0.00). Máximo 2.45, mínimo 2.45, promedio 2.45.",
+              "metadata": {
+                "series_code": "PD12912AM",
+                "series_codes": [
+                  "PD12912AM"
+                ],
+                "api_name": "inflación (IPC)",
+                "category": "expectativas_macroeconomicas",
+                "category_label": "Expectativas Macroeconómicas",
+                "source": "Banco Central de Reserva del Perú",
+                "frequency": "mensual",
+                "n_points": 1,
+                "chart_reason": "Saltos recientes del indicador",
+                "view_analysis": "evolution",
+                "section_order": 3,
+                "section_title": "Panorama",
+                "featured": false,
+                "score": 3.21,
+                "technical_name": "Expectativas macroeconómicas - Expectativa de Inflación a 12 meses",
+                "used_llm": true,
+                "confidence": 0.95,
+                "llm_explanation": "El usuario pregunta por la expectativa de inflación a 12 meses en diciembre de 2024."
+              },
+              "heatmap": null,
+              "waterfall": null
+            }
+          ],
+          "economist_analysis": "La inflación a 12 meses en diciembre de 2024 se registró en 2.45. Este valor se mantuvo constante en comparación con el período anterior, mostrando una variación de +0.00. En términos interanuales, la inflación se presenta en un contexto donde el Instituto Nacional de Estadística e Informática (INEI) reportó una inflación de 1.97% para el mismo mes, lo que implica una disminución respecto al 2.27% de noviembre de 2024 y al 3.20% de diciembre de 2023.\n\nLa posición relativa de la inflación a 12 meses en diciembre de 2024 se sitúa en el percentil 100, dado que es el único dato disponible en el período analizado. La media del período también es de 2.45, con un mínimo y un máximo idénticos de 2.45, lo que indica una ausencia de variabilidad en los datos.\n\nLa volatilidad de este indicador es nula, con una desviación estándar de 0.00 y un coeficiente de variación de 0.0 %, lo que sugiere una estabilidad extrema en las expectativas de inflación durante este mes.\n\nLos drivers de esta estabilidad pueden estar relacionados con la política monetaria del BCRP, que mantuvo la tasa de interés de referencia en 5% durante diciembre de 2024, así como con la moderación en el crecimiento de precios observada en el contexto macroeconómico.\n\nLos riesgos a la baja podrían derivarse de un debilitamiento en la demanda interna, mientras que los riesgos al alza podrían estar asociados a presiones externas o cambios en las expectativas de inflación. La perspectiva sugiere un entorno de estabilidad, pero con atención a posibles choques que puedan alterar esta dinámica.",
+          "metadata": {
+            "series_code": "PD12912AM",
+            "series_codes": [
+              "PD12912AM"
+            ],
+            "api_name": "inflación (IPC)",
+            "category": "expectativas_macroeconomicas",
+            "category_label": "Expectativas Macroeconómicas",
+            "source": "Banco Central de Reserva del Perú",
+            "frequency": "mensual",
+            "n_points": 1,
+            "used_llm": true,
+            "orchestrator_used_llm": true,
+            "confidence": 0.95,
+            "llm_explanation": "El usuario pregunta por la expectativa de inflación a 12 meses en diciembre de 2024.",
+            "economist_used_llm": true,
+            "chart_count": 3,
+            "openai_model": "gpt-4o-mini",
+            "openai_usage": {
+              "orchestrator": {
+                "prompt_tokens": 2682,
+                "completion_tokens": 123,
+                "total_tokens": 2805,
+                "calls": 1
+              },
+              "economist": {
+                "prompt_tokens": 1297,
+                "completion_tokens": 367,
+                "total_tokens": 1664,
+                "calls": 1,
+                "model": "gpt-4o-mini"
+              },
+              "total_tokens": 4469,
+              "total_calls": 2
+            },
+            "web_sources": [
+              {
+                "title": "La inflación en Perú de diciembre del 2024 se ubica en 1.97%",
+                "publisher": "Tyba",
+                "url": "https://tyba.pe/blog/capsula-inflacion-en-peru-de-diciembre-del-2024/",
+                "snippet": ""
+              },
+              {
+                "title": "BCRP mantuvo en 5% la tasa de interés de referencia | Economía | La República",
+                "publisher": "La República",
+                "url": "https://larepublica.pe/economia/2024/12/13/bcrp-mantuvo-en-5-la-tasa-de-interes-de-referencia-805077",
+                "snippet": ""
+              },
+              {
+                "title": "MEF proyecta una tasa de crecimiento de 5% para el PBI en diciembre 2024, impulsando un cierre del año 2024 con un PBI de 3,3% - Noticias - Ministerio de Economía y Finanzas - Plataforma del Estado Pe",
+                "publisher": "Gob",
+                "url": "https://www.gob.pe/institucion/mef/noticias/1099320-mef-proyecta-una-tasa-de-crecimiento-de-5-para-el-pbi-en-diciembre-2024-impulsando-un-cierre-del-ano-2024-con-un-pbi-de-3-3",
+                "snippet": ""
+              }
+            ],
+            "web_context_used": true,
+            "period_note": null,
+            "date_from": "2024-12",
+            "date_to": "2024-12",
+            "analysis_type": "point",
+            "planner_explanation": "El usuario pregunta por la expectativa de inflación a 12 meses en diciembre de 2024."
+          },
+          "kind": "result"
+        },
+        "inicio_utc": "2026-10-13T23:07:38.750252+00:00",
+        "fin_utc": "2026-10-13T23:08:12.560984+00:00",
+        "latencia_s": 33.812,
+        "estado": "ejecutada",
+        "web_search_estimado": true,
+        "gasto_estimado_usd": 0.025893
+      }
+    ],
+    "gasto": {
+      "presupuesto_usd": 1.0,
+      "gasto_estimado_usd": 0.025893,
+      "llamadas": 3,
+      "por_modelo": {
+        "gpt-4o-mini": {
+          "tokens_entrada": 3979,
+          "tokens_salida": 490,
+          "usd": 0.000891,
+          "llamadas": 1
+        },
+        "openai_web_search_estimado": {
+          "tokens_entrada": 1,
+          "tokens_salida": 0,
+          "usd": 0.025,
+          "llamadas": 1
+        },
+        "text-embedding-3-small": {
+          "tokens_entrada": 120,
+          "tokens_salida": 0,
+          "usd": 2e-06,
+          "llamadas": 1
+        }
+      },
+      "nota": "Estimación = tokens reportados por la API × precios de config.yaml."
+    }
+  }
+}

@@ -1,0 +1,225 @@
+# Arnés de evaluación de MacroAnalytics (capítulo V de la tesis)
+
+Experimento numérico reproducible que produce los indicadores de OE1–OE4. Todo número del
+informe debe salir de una ejecución guardada en `results/` con su procedencia (fecha UTC,
+commit, rama, modelos, huella del corpus, hash del catálogo, del golden set y de esta
+configuración).
+
+> Estado: **fundación construida** (configuración, métricas probadas, golden set en borrador,
+> validador, rúbrica, plantillas). Los scripts `run_oe1.py` … `run_oe4.py`, `run_all.py` y
+> `report.md` están pendientes.
+
+## Requisitos
+
+- Python 3.11 con el entorno del proyecto (`env\Scripts\python.exe`): `pytest`, `rank_bm25`,
+  `pandas`, `numpy`, `matplotlib`, `scipy`, `scikit-learn`, `pyyaml`, `python-dotenv` y las
+  dependencias de `backend/requirements.txt`.
+- Catálogo `backend/data/BCRPData-metadata.csv` (16 922 series). **Está en `.gitignore` del
+  repositorio**: su sha256 se registra en la procedencia de cada resultado para poder
+  comprobar que se usó el mismo archivo.
+- Para OE1 denso/planificador, OE3 y OE4: PostgreSQL con pgvector y el corpus indexado
+  (`rag_documents`), clave de OpenAI y acceso a la API pública de BCRPData.
+
+## Variables de entorno (en `backend/.env`; nunca se imprimen ni se copian)
+
+| Variable | Uso |
+|---|---|
+| `DATABASE_URL` | PostgreSQL/pgvector con `rag_documents` y `rag_query_logs` |
+| `OPENAI_API_KEY` | embeddings de consulta, generador (línea base) y juez |
+| `OPENAI_MODEL` | modelo generador de la plataforma (por defecto `gpt-4o-mini`) |
+| `EMBED_MODEL` | modelo de embeddings (por defecto `text-embedding-3-small`) |
+| `DB_SSL`, `DB_SSL_ROOT_CERT`, `DB_SSL_INSECURE`, `DB_DISABLE_STATEMENT_CACHE` | opciones de conexión (opcionales) |
+
+`common.init_backend()` carga el `.env` con python-dotenv dentro del proceso, igual que
+`backend/main.py`. Con `db=True` solo ejecuta `SELECT 1` (no crea tablas ni escribe eventos);
+`full_init_db=True` replica `init_db()` del arranque de FastAPI.
+
+## Estructura
+
+```
+evaluation/
+  config.yaml             semilla, modelos, precios, k, umbrales, barrido, tolerancias, split
+  common.py               configuración, procedencia, cachés, guardado, costos, init del backend
+  metrics.py              P@k, R@k, MRR, nDCG@k graduado, agregación, percentiles, kappa, Spearman
+  build_golden_set.py     genera data/golden_set.jsonl de forma determinista (semilla 42)
+  validate_golden_set.py  valida el golden set (sale con código 1 ante cualquier error)
+  rubric.md               rúbrica 1–5 del juez, esquema JSON y mitigación de sesgos
+  data/golden_set.jsonl   70 instancias (BORRADOR pendiente de revisión con el asesor)
+  data/tiempos_manual.csv plantilla para cronometrar el proceso manual en BCRPData
+  data/revision_humana.csv  (la generará run_oe3.py: muestra de 20 respuestas, semilla fija)
+  tests/                  pruebas de métricas (valores a mano) y del validador
+  results/                JSON/CSV crudos: <nombre>_<AAAAmmdd-HHMMSS>_<commit>.json|csv
+  figures/                gráficos PNG
+  .cache/                 caché SQLite de la API de BCRPData y de embeddings (ignorado por git)
+```
+
+Nota: durante la construcción del arnés se generó un prototipo exploratorio
+(`run_offline.py`, `run_online.py`, `resultados_offline.json`) sin procedencia ni golden
+set validado. Se eliminó para que ninguna de sus cifras llegue a la tesis.
+
+## Cómo correr cada paso (desde la raíz del repositorio)
+
+```powershell
+# 1) Pruebas del arnés (métricas calculadas a mano + validador)
+env\Scripts\python.exe -m pytest evaluation/tests -q
+
+# 2) Regenerar el golden set (determinista) y validarlo
+env\Scripts\python.exe evaluation/build_golden_set.py
+env\Scripts\python.exe evaluation/validate_golden_set.py
+
+# 3) Pruebas existentes del backend (no deben romperse)
+cd backend; ..\env\Scripts\python.exe -m pytest tests -q
+```
+
+Pendiente (fases siguientes): `run_oe1.py` (BM25 vs. denso vs. denso+expansión vs.
+plataforma completa; barrido de umbral; planificador extremo a extremo), `run_oe2.py`
+(vistas 3–6, reglas del selector, transformaciones vs. pandas, latencias), `run_oe4.py` (cifras vs. API, informe del economista, línea base sin
+plataforma, atribución de fuente, trazas, negativas/aclaraciones), `run_all.py`, `report.md`.
+
+## OE3 — `run_oe3.py` (explicación con/sin RAG + LLM juez)
+
+```powershell
+env\Scripts\python.exe evaluation/run_oe3.py   # usa cachés: repetir no vuelve a pagar
+```
+
+- Instancias: 12 conceptuales (se reporta test = 8; dev+test como complemento) y 8 consultas
+  con informe (canónica/regional/comparación, split test, semilla 42).
+- Condiciones: **A** `assistant.answer_question` tal cual (k=5, dist ≤ 0,75, temperatura 0,3
+  de producción); **B** mismo modelo/temperatura/max_tokens/prompt de sistema y plantilla
+  copiados de la llamada real de A, con CONTEXTO vacío; **B2** (sensibilidad) prompt sin las
+  cláusulas que remiten al contexto; **D** (solo diagnóstico, fuera del veredicto) A con
+  búsqueda vectorial exacta en lugar de HNSW. Informe del economista: una sola condición
+  (descriptiva), porque `generate_economist_analysis` no usa `_rag_context` (solo el panorama).
+- Juez `gpt-4o` (temperatura 0, seed 42, JSON validado + 1 reintento), una respuesta por
+  llamada, orden aleatorio con semilla, sin etiqueta de condición, instrucción de neutralidad
+  de longitud. Material de referencia del juez: contexto que recuperó A + respuesta de
+  referencia (en D, su propio contexto exacto: asimetría declarada).
+- Interceptor de OpenAI: todo token pasa por `CostTracker` (tope `oe3.presupuesto_usd` =
+  1,50 USD); la API Responses (búsqueda web) se bloquea y `WEB_CONTEXT_ENABLED=false`.
+- No escribe en la BD de producción: `save_rag_log`, `log_event` y `register_query` se anulan
+  dentro del proceso.
+- Salidas: `results/oe3_explicacion_<fecha>_<commit>.json|csv` (respuestas, contextos,
+  solicitudes exactas, JSON y razonamiento del juez, estadísticos, procedencia),
+  `figures/oe3_puntajes_por_criterio.png`, `data/revision_humana.csv` (20 respuestas, semilla
+  42; solo se crea si no existe y nunca se sobrescribe; cuando el autor complete los 4
+  puntajes de todas las filas, volver a correr calcula kappa ponderado cuadrático y Spearman).
+- Gasto real de la primera ejecución completa: 0,347 USD + 0,091 USD al añadir D = 0,438 USD.
+
+## OE4 — `run_oe4.py` (trazabilidad de cifras) y PASO 6 — `run_system.py`
+
+```powershell
+env\Scripts\python.exe evaluation/run_oe4.py ejecutar   # POST /query al backend en marcha (cuesta)
+env\Scripts\python.exe evaluation/run_oe4.py analizar   # métricas (reutiliza respuestas crudas)
+cd backend; ..\env\Scripts\python.exe ..\evaluation\run_system.py   # latencia, costo, caída IA
+```
+
+- Requiere el backend en `http://127.0.0.1:8000` (o `MACRO_EVAL_BACKEND`). Autentica con un JWT
+  firmado en proceso para el usuario técnico `eval_oe4` (usa `AUTH_SECRET` de `.env` sin
+  imprimirlo; no usa contraseñas). Cada consulta lleva `session_id = eval-oe4-<corrida>-<id>`,
+  con el que se buscan sus trazas en `rag_query_logs` y `user_queries` (lectura READ ONLY).
+- Split `test`, todas las instancias salvo las conceptuales (41). `ejecutar` no repite las
+  consultas ya ejecutadas en corridas previas; `analizar` combina las corridas crudas.
+- Verdad: descarga propia de la API de BCRPData por código (parser independiente del
+  backend, caché `.cache/oe4_bcrp_crudo`); variaciones recalculadas aparte. Regla de
+  tolerancia de `config.yaml`; extracción de cifras en texto documentada en `cifras.py`
+  (pruebas en `tests/test_cifras.py`).
+- Presupuesto propio de 1,00 USD con libro de gasto `.cache/gasto_oe4_sistema.json`; la
+  búsqueda web de OpenAI que hace la plataforma se estima en 0,025 USD por consulta enriquecida
+  (no la registra la plataforma).
+- Caída del proveedor: subprocesos con `OPENAI_API_KEY` vacía (`sin_clave`) o con
+  `OPENAI_BASE_URL` a un puerto cerrado (`proveedor_caido`); no se toca `.env` ni el servidor y
+  se anulan las escrituras de trazas durante la simulación.
+- Salidas: `results/oe4_*`, `results/sistema_*`,
+  `figures/oe4_exactitud_cifras_plataforma_vs_linea_base.png`.
+
+## Golden set
+
+- Esquema por línea: `id, tipo, texto, perfil, series_relevantes [{codigo, grado 2|1}],
+  documentos_relevantes, periodo_esperado, analisis_esperado, respuesta_referencia,
+  comportamiento_esperado, split, estado_anotacion`.
+- `documentos_relevantes` usa `<doc_type>:<ref_id>` tal como en `rag_documents`
+  (p. ej. `glossary:inflacion`, `methodology:desagregacion_geografica_en_el_bcrp`).
+- `periodo_esperado` es `{"desde","hasta"}` en `AAAA-MM` (o `null` si la consulta no fija
+  periodo); se usan periodos ya publicados para que el resultado no dependa de la fecha.
+- `analisis_esperado` es `null` cuando no aplica (conceptuales, fuera de dominio, ambiguas a
+  aclarar). Correspondencia con el planificador: ver `mapa_analisis` en `config.yaml`
+  (`panorama` no tiene `analysis_type` propio: se acierta si el plan trae ≥ 3 series).
+- `respuesta_referencia` describe la respuesta esperada **sin cifras** (las cifras se toman
+  de la API durante la evaluación).
+- Criterio en ambiguas: `responder` si hay una lectura dominante (dólar, reservas, precios,
+  panorama); `aclarar` si hay varias lecturas con series distintas (tasas de interés, cobre,
+  crédito) o si lo pedido no existe (inflación por departamento).
+- Partición estratificada por tipo, semilla 42: dev 21 / test 49. **Los umbrales y
+  parámetros solo se ajustan con `dev`; se reporta `test`.**
+
+| tipo | total | dev | test |
+|---|---|---|---|
+| canonica | 12 | 4 | 8 |
+| regional | 10 | 3 | 7 |
+| comparacion | 10 | 3 | 7 |
+| conceptual | 12 | 4 | 8 |
+| ambigua | 8 | 2 | 6 |
+| typo | 8 | 2 | 6 |
+| fuera_de_dominio | 10 | 3 | 7 |
+| **total** | **70** | **21** | **49** |
+
+Todas las instancias tienen `estado_anotacion = "borrador_claude_pendiente_revision"`: el
+autor debe revisarlas con su asesor y cambiar el estado a `revisado_autor` /
+`revisado_asesor` (el validador acepta esos valores).
+
+## Costos
+
+- Precios por 1M de tokens en `config.yaml` (gpt-4o-mini 0,15/0,60; gpt-4o 2,50/10,00;
+  text-embedding-3-small 0,02 USD). Verificarlos antes de una corrida grande.
+- `common.CostTracker` estima el gasto con los tokens reportados por la API y **aborta**
+  (`PresupuestoExcedido`) si el acumulado supera `presupuesto.usd_maximo` (5 USD).
+- Los embeddings de consulta y las respuestas de BCRPData se cachean en `.cache/`: repetir
+  una corrida no vuelve a pagar.
+- Esta fase (fundación) **no hizo ninguna llamada a LLM ni a embeddings** (costo 0 USD).
+
+## Procedencia registrada en cada resultado
+
+`fecha_utc`, `git` (commit, rama, si hay cambios sin confirmar en `backend/`/`frontend/`),
+`modelos` (generador, juez, embeddings, dimensión), `corpus` (fuente, n.º de documentos por
+tipo y hash sha256 de las líneas `doc_type|ref_id|content_hash` ordenadas), sha256 del CSV del
+catálogo, de `config.yaml` y del golden set, semilla, versión de Python y plataforma.
+
+## Discrepancias y hallazgos del reconocimiento (commit b0589c9, rama `evaluacion-tesis`)
+
+1. **Pruebas existentes: 24, no 19.** `cd backend && python -m pytest tests -q` → 24 pasan
+   (9 en `tests/test_backend.py` + 15 en `tests/test_economist_analyst.py`). La tesis
+   menciona 19 en `test_backend.py`; actualizar el texto.
+2. **Corpus: 16 951 documentos, no 16 950.** BD (`rag_documents`) = 16 922 series + 22 términos
+   de glosario + 7 notas metodológicas = 16 951, igual que el corpus reconstruido desde el CSV.
+3. **El índice de la BD está desactualizado respecto al código actual en 785 documentos de
+   series.** La huella de la BD (`5b4f9e23…`) difiere de la reconstruida desde el CSV
+   (`e50a1614…`): los mismos 16 951 ids, pero 785 documentos `series` tienen otro contenido
+   (p. ej. `PN01725AM`: la BD dice `Unidad: —` y el código actual genera `Unidad: %`; cambió la
+   inferencia de unidades después de indexar). Consecuencia para OE1: la línea base BM25 debe
+   construirse sobre el **texto almacenado en `rag_documents`** (el que realmente se embebió),
+   no sobre el reconstruido, para comparar en igualdad de condiciones. No se reindexó (costaría
+   embeddings y modificaría la BD de producción); queda a decisión del autor.
+4. **Nombres de módulos confirmados**: `app/analysis/rag.py` (`retrieve`,
+   `series_candidates_for_query`, `fetch_rag_context_for_planner`, `expand_query_for_rag`,
+   `_rerank_series_hits`, `expand_regional_candidates`), `app/nlq/llm_orchestrator.py`,
+   `app/nlq/query_planner.py`, `app/charts/chart_selector.py` (`plan_chart_views`),
+   `app/bcrp/data_processor.py` (`process_series`), `app/analysis/assistant.py`,
+   `app/analysis/economist_analyst.py`, tabla `rag_query_logs` (`app/core/models.py`).
+   Nota: `series_candidates_for_query` tiene por defecto `k=10, max_distance=0.65`, pero el
+   planificador la invoca con `k=12, max_distance=0.72` (`llm_orchestrator.py`), que son los
+   valores que se evalúan.
+5. **Selector de gráficos**: se evalúa la rama actual (selección por puntaje + audiencia); la
+   Tabla 23 de la tesis debe actualizarse para reflejarla.
+6. **Catálogo**: el IPC solo existe para Lima Metropolitana (no hay inflación departamental;
+   la instancia `amb_04` lo prueba); las series de arribos a hospedajes terminan en 2019;
+   algunos nombres del CSV van sin tilde (p. ej. "Apurimac"). El CSV está en latin-1 con `;`.
+7. Sin `backend/.env`, importar `app.core.db` emite el aviso "DATABASE_URL no está definido";
+   es inocuo para las pruebas offline.
+
+## Lo que debe hacer el autor a mano
+
+1. Revisar `data/golden_set.jsonl` con el asesor (series idóneas/aceptables, comportamiento en
+   ambiguas) y actualizar `estado_anotacion`; volver a correr el validador.
+2. Cronometrar el proceso manual en BCRPData y completar `data/tiempos_manual.csv`
+   (`inicio`/`fin` en ISO 8601 o `segundos`).
+3. Calificar la muestra de `data/revision_humana.csv` (cuando exista) con `rubric.md`.

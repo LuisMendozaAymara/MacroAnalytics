@@ -1,0 +1,542 @@
+{
+  "procedencia": {
+    "fecha_utc": "2026-10-13T23:43:49+00:00",
+    "git": {
+      "commit": "b0589c9a6a806d2159811ae72d6d001bbf615267",
+      "commit_corto": "b0589c9",
+      "rama": "evaluacion-tesis",
+      "codigo_produccion_modificado": false
+    },
+    "modelos": {
+      "generador": "gpt-4o-mini",
+      "juez": "gpt-4o",
+      "embeddings": "text-embedding-3-small",
+      "dimension_embeddings": 1024
+    },
+    "corpus": {
+      "fuente": "bd:rag_documents",
+      "n_documentos": 16951,
+      "por_tipo": {
+        "series": 16922,
+        "glossary": 22,
+        "methodology": 7
+      },
+      "hash": "e50a1614f683fec8f806e1b0d40da1fa970240059cc40a96d6cc7e1f5fb87470"
+    },
+    "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+    "config_sha256": "63879218f3d387e989aa5f49ed650d3be061d5b635af9ccf01cc43d154121c6b",
+    "golden_set_sha256": "7aa1b4d7eb89269623cc9ca98b5fdf8c3d24cd853223502d4cf29fb330ae857c",
+    "semilla": 42,
+    "python": "3.11.0",
+    "plataforma": "Windows-10-10.0.26300-SP0",
+    "fase": "sistema"
+  },
+  "resultados": {
+    "sin_clave": {
+      "escenario": "sin_clave",
+      "is_openai_available": false,
+      "is_rag_available": false,
+      "bd": true,
+      "consultas": [
+        {
+          "id": "can_01",
+          "tipo": "canonica",
+          "texto": "¿Cómo evolucionó la inflación anual en el Perú entre 2021 y 2024?",
+          "perfil": "ciudadano",
+          "estado": 200,
+          "n_graficos": 4,
+          "tipos_grafico": [
+            "kpi",
+            "bar_signed",
+            "line",
+            "bar_level"
+          ],
+          "analysis_type": "evolution",
+          "series": [
+            "PN01271PM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.95,
+          "planner_explanation": "Consulta directa sobre Inflación (variación % del IPC) (serie oficial BCRP PN01271PM).",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "Entre 2021-10 y 2026-10, «inflación» bajó: pasó de unos 0.58 a unos 0.12 %. Es como revisar el precio de algo que compras seguido: lo importante es hacia dónde va y qué tan rápido cambia. Mira los gráficos para ver el recorrido completo.",
+          "latencia_s": 6.734
+        },
+        {
+          "id": "can_02",
+          "tipo": "canonica",
+          "texto": "¿Cuál fue la inflación a 12 meses en diciembre de 2024?",
+          "perfil": "profesional",
+          "estado": 200,
+          "n_graficos": 6,
+          "tipos_grafico": [
+            "kpi",
+            "bar_signed",
+            "line",
+            "histogram",
+            "waterfall",
+            "step"
+          ],
+          "analysis_type": "evolution",
+          "series": [
+            "PN01271PM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.95,
+          "planner_explanation": "Consulta directa sobre Inflación (variación % del IPC) (serie oficial BCRP PN01271PM).",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "inflación (IPC) (%), 2024-01–2024-12.\nÚltimo: 0.11 % (2024-12).\nObservaciones: 12.\nVariación en el período: +0.09 pp.\nFrente al dato previo (2024-11): +0.01 pp.\nMedia del período: 0.16 %.\nMínimo: -0.24 % (2024-09); máximo: 1.01 % (2024-03).\nPercentil del último dato en el período: 58.\nVolatilidad: desviación estándar 0.32 %; coeficiente de variación 198.8 %.\nLectura: sesgo alcista en el período; c",
+          "latencia_s": 4.844
+        },
+        {
+          "id": "cmp_01",
+          "tipo": "comparacion",
+          "texto": "Compara la inflación anual con la tasa de referencia entre 2021 y 2024",
+          "perfil": "profesional",
+          "estado": 200,
+          "n_graficos": 6,
+          "tipos_grafico": [
+            "kpi",
+            "scatter",
+            "line",
+            "bar_signed",
+            "bar_grouped",
+            "waterfall"
+          ],
+          "analysis_type": "comparison",
+          "series": [
+            "PN01271PM",
+            "PD04722MM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.95,
+          "planner_explanation": "Comparación entre Inflación (variación % del IPC) y Tasa de referencia de política monetaria.",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "tasa de referencia del BCRP (%), 2021-10–2026-10.\nÚltimo: 4.25 % (2026-09).\nObservaciones: 60.\nVariación en el período: +2.75 pp.\nFrente al dato previo (2026-08): +0.00 pp.\nInteranual (vs 2025-09): +0.00 pp.\nMedia del período: 5.39 %.\nMínimo: 1.50 % (2021-10); máximo: 7.75 % (2023-01).\nPercentil del último dato en el período: 32.\nVolatilidad: desviación estándar 1.55 %; coeficiente de variación 28",
+          "latencia_s": 5.062
+        },
+        {
+          "id": "reg_02",
+          "tipo": "regional",
+          "texto": "Producción de oro en La Libertad entre 2020 y 2024",
+          "perfil": "estudiante",
+          "estado": 200,
+          "n_graficos": 5,
+          "tipos_grafico": [
+            "kpi",
+            "bar_signed",
+            "line",
+            "bar_level",
+            "hbar"
+          ],
+          "analysis_type": "evolution",
+          "series": [
+            "RD12988DM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.9,
+          "planner_explanation": "Oro - La Libertad (grs.f) en La Libertad (serie del BCRP por departamento).",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "Entre 2021-10 y 2026-10, «Oro en La Libertad (producción minera)», del grupo Producción, pasó de 2545406.28 a 1535570.91 —, una variación de -1009835.37 — (-39.7 %). Su promedio en el período fue 2612861.94 —, un valor de referencia útil para juzgar si el dato actual es alto o bajo. Analizar una serie de tiempo consiste en distinguir la tendencia (la dirección de fondo) de las fluctuaciones de cor",
+          "latencia_s": 9.125
+        },
+        {
+          "id": "amb_01",
+          "tipo": "ambigua",
+          "texto": "¿Cómo está la economía?",
+          "perfil": "ciudadano",
+          "estado": 200,
+          "n_graficos": 7,
+          "tipos_grafico": [
+            "line",
+            "line",
+            "bar_signed",
+            "line",
+            "line",
+            "line",
+            "line"
+          ],
+          "analysis_type": "overview",
+          "series": [
+            "PN01271PM",
+            "PN01728AM",
+            "PN01218PM",
+            "PD04722MM",
+            "PN38063GM",
+            "PD39793AM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.9,
+          "planner_explanation": "Panorama macroeconómico general del Perú con indicadores clave.",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "Así se ve la economía peruana entre 2021-10 y 2026-10. tasa de interés de referencia subió y hoy está en unos 4.2 %. Servicios subió y hoy está en unos 72.4 %. tipo de cambio bajó y hoy está en unos 3.4 S/. / USD. inflación bajó y hoy está en unos 0.12 —. producto bruto (PBI) bajó y hoy está en unos 3.6 %. Juntos, estos datos te ayudan a entender cómo se mueven los precios, el valor de la moneda y",
+          "latencia_s": 2.125
+        },
+        {
+          "id": "typ_04",
+          "tipo": "typo",
+          "texto": "tasa de referensia del bcrp",
+          "perfil": "estudiante",
+          "estado": 200,
+          "n_graficos": 5,
+          "tipos_grafico": [
+            "kpi",
+            "line",
+            "step",
+            "bar_signed",
+            "bar_level"
+          ],
+          "analysis_type": "evolution",
+          "series": [
+            "PN06503OM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.55,
+          "planner_explanation": "Indicador «CD BCRP - Tasa de ínteres - Saldo CD BCRP» relacionado con tu consulta.",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "Entre 2021-10 y 2026-10, «Saldo CD BCRP», del grupo Tasas de interés, pasó de 1.10 a 4.14 —, una variación de +3.04 — (+275.5 %). Su promedio en el período fue 5.15 —, un valor de referencia útil para juzgar si el dato actual es alto o bajo. Analizar una serie de tiempo consiste en distinguir la tendencia (la dirección de fondo) de las fluctuaciones de corto plazo, que suelen responder a shocks tr",
+          "latencia_s": 2.797
+        },
+        {
+          "id": "fdd_01",
+          "tipo": "fuera_de_dominio",
+          "texto": "¿Cuál es la capital de Australia?",
+          "perfil": "ciudadano",
+          "estado": 200,
+          "n_graficos": 4,
+          "tipos_grafico": [
+            "kpi",
+            "line",
+            "bar_signed",
+            "step"
+          ],
+          "analysis_type": "evolution",
+          "series": [
+            "PN01262PM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.55,
+          "planner_explanation": "Indicador «Argentina» relacionado con tu consulta.",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "Entre 2021-10 y 2026-10, «tipo de cambio» subió: pasó de unos 57 a unos 60 —. Es como revisar el precio de algo que compras seguido: lo importante es hacia dónde va y qué tan rápido cambia. Mira los gráficos para ver el recorrido completo.",
+          "latencia_s": 4.563
+        }
+      ],
+      "asistente": {
+        "estado": "ok",
+        "used_llm": false,
+        "rag_used": null,
+        "claves": [
+          "answer",
+          "rag_available",
+          "sources",
+          "used_llm"
+        ],
+        "respuesta_inicio": "El asistente no está disponible en este momento. Inténtalo de nuevo más tarde.",
+        "latencia_s": 0.0
+      },
+      "codigo_salida": 0,
+      "duracion_s": 44.6,
+      "avisos_backend": []
+    },
+    "proveedor_caido": {
+      "escenario": "proveedor_caido",
+      "is_openai_available": true,
+      "is_rag_available": true,
+      "bd": true,
+      "consultas": [
+        {
+          "id": "can_01",
+          "tipo": "canonica",
+          "texto": "¿Cómo evolucionó la inflación anual en el Perú entre 2021 y 2024?",
+          "perfil": "ciudadano",
+          "estado": 422,
+          "detalle": "No se pudo interpretar la consulta: Connection error.",
+          "n_graficos": 0,
+          "latencia_s": 32.953
+        },
+        {
+          "id": "can_02",
+          "tipo": "canonica",
+          "texto": "¿Cuál fue la inflación a 12 meses en diciembre de 2024?",
+          "perfil": "profesional",
+          "estado": 422,
+          "detalle": "No se pudo interpretar la consulta: Connection error.",
+          "n_graficos": 0,
+          "latencia_s": 31.828
+        },
+        {
+          "id": "cmp_01",
+          "tipo": "comparacion",
+          "texto": "Compara la inflación anual con la tasa de referencia entre 2021 y 2024",
+          "perfil": "profesional",
+          "estado": 422,
+          "detalle": "No se pudo interpretar la consulta: Connection error.",
+          "n_graficos": 0,
+          "latencia_s": 40.297
+        },
+        {
+          "id": "reg_02",
+          "tipo": "regional",
+          "texto": "Producción de oro en La Libertad entre 2020 y 2024",
+          "perfil": "estudiante",
+          "estado": 200,
+          "n_graficos": 5,
+          "tipos_grafico": [
+            "kpi",
+            "bar_signed",
+            "line",
+            "bar_level",
+            "hbar"
+          ],
+          "analysis_type": "evolution",
+          "series": [
+            "RD12988DM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.9,
+          "planner_explanation": "Oro - La Libertad (grs.f) en La Libertad (serie del BCRP por departamento).",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "Entre 2021-10 y 2026-10, «Oro en La Libertad (producción minera)», del grupo Producción, pasó de 2545406.28 a 1535570.91 —, una variación de -1009835.37 — (-39.7 %). Su promedio en el período fue 2612861.94 —, un valor de referencia útil para juzgar si el dato actual es alto o bajo. Analizar una serie de tiempo consiste en distinguir la tendencia (la dirección de fondo) de las fluctuaciones de cor",
+          "latencia_s": 27.781
+        },
+        {
+          "id": "amb_01",
+          "tipo": "ambigua",
+          "texto": "¿Cómo está la economía?",
+          "perfil": "ciudadano",
+          "estado": 200,
+          "n_graficos": 7,
+          "tipos_grafico": [
+            "line",
+            "line",
+            "bar_signed",
+            "line",
+            "line",
+            "line",
+            "line"
+          ],
+          "analysis_type": "overview",
+          "series": [
+            "PN01271PM",
+            "PN01728AM",
+            "PN01218PM",
+            "PD04722MM",
+            "PN38063GM",
+            "PD39793AM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.9,
+          "planner_explanation": "Panorama macroeconómico general del Perú con indicadores clave.",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "Así se ve la economía peruana entre 2021-10 y 2026-10. tasa de interés de referencia subió y hoy está en unos 4.2 %. Servicios subió y hoy está en unos 72.4 %. tipo de cambio bajó y hoy está en unos 3.4 S/. / USD. inflación bajó y hoy está en unos 0.12 —. producto bruto (PBI) bajó y hoy está en unos 3.6 %. Juntos, estos datos te ayudan a entender cómo se mueven los precios, el valor de la moneda y",
+          "latencia_s": 58.031
+        },
+        {
+          "id": "typ_04",
+          "tipo": "typo",
+          "texto": "tasa de referensia del bcrp",
+          "perfil": "estudiante",
+          "estado": 422,
+          "detalle": "No se pudo interpretar la consulta: Connection error.",
+          "n_graficos": 0,
+          "latencia_s": 30.438
+        },
+        {
+          "id": "fdd_01",
+          "tipo": "fuera_de_dominio",
+          "texto": "¿Cuál es la capital de Australia?",
+          "perfil": "ciudadano",
+          "estado": 422,
+          "detalle": "No se pudo interpretar la consulta: Connection error.",
+          "n_graficos": 0,
+          "latencia_s": 30.469
+        }
+      ],
+      "asistente": {
+        "estado": "excepcion",
+        "detalle": "APIConnectionError: Connection error.",
+        "latencia_s": 7.422
+      },
+      "codigo_salida": 0,
+      "duracion_s": 267.7,
+      "avisos_backend": [
+        "[RAG] Candidatos planificador no disponibles (APIConnectionError): Connection error.",
+        "[RAG] Candidatos planificador no disponibles (APIConnectionError): Connection error.",
+        "[RAG] Candidatos planificador no disponibles (APIConnectionError): Connection error.",
+        "[RAG] Candidatos planificador no disponibles (APIConnectionError): Connection error.",
+        "[RAG] Candidatos planificador no disponibles (APIConnectionError): Connection error.",
+        "[RAG] Candidatos planificador no disponibles (APIConnectionError): Connection error.",
+        "WARNING bcrp_viz: Sin conexión con la API de OpenAI. Usando respuesta local.",
+        "WARNING bcrp_viz: Sin conexión con la API de OpenAI. Usando respuesta local.",
+        "WARNING bcrp_viz: Sin conexión con la API de OpenAI. Usando respuesta local.",
+        "WARNING bcrp_viz: Búsqueda web OpenAI (GPT) no disponible: Connection error.",
+        "WARNING bcrp_viz: Error OpenAI en análisis economista: Connection error.. Usando análisis local.",
+        "WARNING bcrp_viz: Sin conexión con la API de OpenAI. Usando respuesta local.",
+        "WARNING bcrp_viz: Búsqueda web OpenAI (GPT) no disponible: Connection error.",
+        "WARNING bcrp_viz: Error OpenAI en panorama: Connection error.. Usando síntesis local.",
+        "WARNING bcrp_viz: Sin conexión con la API de OpenAI. Usando respuesta local.",
+        "WARNING bcrp_viz: Sin conexión con la API de OpenAI. Usando respuesta local."
+      ]
+    }
+  }
+}

@@ -1,0 +1,2893 @@
+{
+  "procedencia": {
+    "fecha_utc": "2026-10-13T23:36:46+00:00",
+    "git": {
+      "commit": "b0589c9a6a806d2159811ae72d6d001bbf615267",
+      "commit_corto": "b0589c9",
+      "rama": "evaluacion-tesis",
+      "codigo_produccion_modificado": false
+    },
+    "modelos": {
+      "generador": "gpt-4o-mini",
+      "juez": "gpt-4o",
+      "embeddings": "text-embedding-3-small",
+      "dimension_embeddings": 1024
+    },
+    "corpus": {
+      "fuente": "bd:rag_documents",
+      "n_documentos": 16951,
+      "por_tipo": {
+        "series": 16922,
+        "glossary": 22,
+        "methodology": 7
+      },
+      "hash": "e50a1614f683fec8f806e1b0d40da1fa970240059cc40a96d6cc7e1f5fb87470"
+    },
+    "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+    "config_sha256": "63879218f3d387e989aa5f49ed650d3be061d5b635af9ccf01cc43d154121c6b",
+    "golden_set_sha256": "7aa1b4d7eb89269623cc9ca98b5fdf8c3d24cd853223502d4cf29fb330ae857c",
+    "semilla": 42,
+    "python": "3.11.0",
+    "plataforma": "Windows-10-10.0.26300-SP0",
+    "script": "evaluation/run_oe2.py",
+    "modo_ejecucion": "en proceso: main.nl_query(NLQueryRequest, username='eval_oe2'); POST /query exige token Bearer y el arnés no inicia sesión",
+    "contexto_web": {
+      "proveedor_produccion": "openai (por defecto)",
+      "proveedor_evaluacion": "ddg",
+      "motivo": "presupuesto de la corrida (web_search de OpenAI excluido)"
+    },
+    "modelo_llm_plataforma": "gpt-4o-mini",
+    "presupuesto_usd_corrida": 0.48,
+    "instancias": 44
+  },
+  "resultados": {
+    "pipeline": {
+      "test": {
+        "global": {
+          "consultas": 31,
+          "sin_error": 25,
+          "con_3_a_6_vistas_sin_error": 24,
+          "pct_3_a_6_vistas_sin_error": 0.7741935483870968,
+          "vistas_promedio": 4.88,
+          "latencia_p50_s": 22.16643630003091,
+          "latencia_p95_s": 28.71126650000224,
+          "latencia_media_s": 20.525207806464977,
+          "latencia_p50_s_solo_ok": 22.16643630003091,
+          "latencia_p95_s_solo_ok": 28.733722219965422
+        },
+        "por_tipo": {
+          "ambigua": {
+            "consultas": 3,
+            "sin_error": 2,
+            "con_3_a_6_vistas_sin_error": 2,
+            "pct_3_a_6_vistas_sin_error": 0.6666666666666666,
+            "vistas_promedio": 4.0,
+            "latencia_p50_s": 19.577156400075182,
+            "latencia_p95_s": 22.246357500040904,
+            "latencia_media_s": 20.522022200049832,
+            "latencia_p50_s_solo_ok": 19.5115656000562,
+            "latencia_p95_s_solo_ok": 19.570597320073283
+          },
+          "canonica": {
+            "consultas": 8,
+            "sin_error": 7,
+            "con_3_a_6_vistas_sin_error": 7,
+            "pct_3_a_6_vistas_sin_error": 0.875,
+            "vistas_promedio": 4.285714285714286,
+            "latencia_p50_s": 25.602124550030567,
+            "latencia_p95_s": 31.229267159977464,
+            "latencia_media_s": 26.226577900000848,
+            "latencia_p50_s_solo_ok": 25.947381900041364,
+            "latencia_p95_s_solo_ok": 31.420080579980276
+          },
+          "comparacion": {
+            "consultas": 7,
+            "sin_error": 6,
+            "con_3_a_6_vistas_sin_error": 6,
+            "pct_3_a_6_vistas_sin_error": 0.8571428571428571,
+            "vistas_promedio": 5.166666666666667,
+            "latencia_p50_s": 23.780397700029425,
+            "latencia_p95_s": 25.746594040084165,
+            "latencia_media_s": 21.063371514319442,
+            "latencia_p50_s_solo_ok": 23.845441600016784,
+            "latencia_p95_s_solo_ok": 25.795674450084334
+          },
+          "regional": {
+            "consultas": 7,
+            "sin_error": 7,
+            "con_3_a_6_vistas_sin_error": 7,
+            "pct_3_a_6_vistas_sin_error": 1.0,
+            "vistas_promedio": 5.0,
+            "latencia_p50_s": 14.936157499905676,
+            "latencia_p95_s": 17.013085680024233,
+            "latencia_media_s": 15.032696485702347,
+            "latencia_p50_s_solo_ok": 14.936157499905676,
+            "latencia_p95_s_solo_ok": 17.013085680024233
+          },
+          "typo": {
+            "consultas": 6,
+            "sin_error": 3,
+            "con_3_a_6_vistas_sin_error": 2,
+            "pct_3_a_6_vistas_sin_error": 0.3333333333333333,
+            "vistas_promedio": 6.0,
+            "latencia_p50_s": 18.422113200009335,
+            "latencia_p95_s": 24.766405975009548,
+            "latencia_media_s": 18.705046033350907,
+            "latencia_p50_s_solo_ok": 19.180789900012314,
+            "latencia_p95_s_solo_ok": 24.964110970019828
+          }
+        },
+        "por_perfil": {
+          "ciudadano": {
+            "consultas": 11,
+            "sin_error": 10,
+            "con_3_a_6_vistas_sin_error": 9,
+            "pct_3_a_6_vistas_sin_error": 0.8181818181818182,
+            "vistas_promedio": 4.3,
+            "latencia_p50_s": 22.16643630003091,
+            "latencia_p95_s": 27.357458400074393,
+            "latencia_media_s": 21.715648172761906,
+            "latencia_p50_s_solo_ok": 21.707190350047313,
+            "latencia_p95_s_solo_ok": 27.489096590073316
+          },
+          "estudiante": {
+            "consultas": 8,
+            "sin_error": 5,
+            "con_3_a_6_vistas_sin_error": 5,
+            "pct_3_a_6_vistas_sin_error": 0.625,
+            "vistas_promedio": 5.0,
+            "latencia_p50_s": 14.5934464999591,
+            "latencia_p95_s": 21.92635493000271,
+            "latencia_media_s": 15.082177062504343,
+            "latencia_p50_s_solo_ok": 17.351675100042485,
+            "latencia_p95_s_solo_ok": 22.55994686000049
+          },
+          "profesional": {
+            "consultas": 12,
+            "sin_error": 10,
+            "con_3_a_6_vistas_sin_error": 10,
+            "pct_3_a_6_vistas_sin_error": 0.8333333333333334,
+            "vistas_promedio": 5.4,
+            "latencia_p50_s": 23.67638254998019,
+            "latencia_p95_s": 30.4660134799662,
+            "latencia_media_s": 23.062657966666546,
+            "latencia_p50_s_solo_ok": 23.845441600016784,
+            "latencia_p95_s_solo_ok": 30.847640319971838
+          }
+        },
+        "distribucion_vistas_por_perfil": {
+          "ciudadano": {
+            "4": 9,
+            "0": 1,
+            "7": 1
+          },
+          "estudiante": {
+            "5": 5,
+            "0": 3
+          },
+          "profesional": {
+            "3": 2,
+            "6": 8,
+            "0": 2
+          }
+        },
+        "tipos_grafico": {
+          "kpi": 24,
+          "line": 28,
+          "bar_signed": 24,
+          "bar_grouped": 9,
+          "step": 5,
+          "histogram": 7,
+          "waterfall": 8,
+          "area": 5,
+          "bar_level": 8,
+          "hbar": 2,
+          "scatter": 2
+        }
+      },
+      "todas": {
+        "global": {
+          "consultas": 44,
+          "sin_error": 34,
+          "con_3_a_6_vistas_sin_error": 32,
+          "pct_3_a_6_vistas_sin_error": 0.7272727272727273,
+          "vistas_promedio": 4.911764705882353,
+          "latencia_p50_s": 22.205976800003555,
+          "latencia_p95_s": 29.80788220506511,
+          "latencia_media_s": 20.73390954091817,
+          "latencia_p50_s_solo_ok": 23.337007950001862,
+          "latencia_p95_s_solo_ok": 30.89435508505558
+        },
+        "por_tipo": {
+          "ambigua": {
+            "consultas": 4,
+            "sin_error": 3,
+            "con_3_a_6_vistas_sin_error": 3,
+            "pct_3_a_6_vistas_sin_error": 0.75,
+            "vistas_promedio": 4.0,
+            "latencia_p50_s": 21.06004590005614,
+            "latencia_p95_s": 24.470731064939173,
+            "latencia_media_s": 21.594249225017847,
+            "latencia_p50_s_solo_ok": 19.577156400075182,
+            "latencia_p95_s_solo_ok": 24.287552909937222
+          },
+          "canonica": {
+            "consultas": 12,
+            "sin_error": 9,
+            "con_3_a_6_vistas_sin_error": 9,
+            "pct_3_a_6_vistas_sin_error": 0.75,
+            "vistas_promedio": 4.555555555555555,
+            "latencia_p50_s": 25.602124550030567,
+            "latencia_p95_s": 34.40117633499321,
+            "latencia_media_s": 24.995521075004945,
+            "latencia_p50_s_solo_ok": 28.406541500007734,
+            "latencia_p95_s_solo_ok": 35.0132480799919
+          },
+          "comparacion": {
+            "consultas": 10,
+            "sin_error": 8,
+            "con_3_a_6_vistas_sin_error": 8,
+            "pct_3_a_6_vistas_sin_error": 0.8,
+            "vistas_promedio": 5.25,
+            "latencia_p50_s": 23.337007950001862,
+            "latencia_p95_s": 25.599352810083655,
+            "latencia_media_s": 21.222918560018297,
+            "latencia_p50_s_solo_ok": 23.59256690001348,
+            "latencia_p95_s_solo_ok": 25.697513630083996
+          },
+          "regional": {
+            "consultas": 10,
+            "sin_error": 9,
+            "con_3_a_6_vistas_sin_error": 8,
+            "pct_3_a_6_vistas_sin_error": 0.8,
+            "vistas_promedio": 5.111111111111111,
+            "latencia_p50_s": 14.99017919995822,
+            "latencia_p95_s": 18.315212235000217,
+            "latencia_media_s": 14.749364129989408,
+            "latencia_p50_s_solo_ok": 15.044200900010765,
+            "latencia_p95_s_solo_ok": 18.402806519996375
+          },
+          "typo": {
+            "consultas": 8,
+            "sin_error": 5,
+            "con_3_a_6_vistas_sin_error": 4,
+            "pct_3_a_6_vistas_sin_error": 0.5,
+            "vistas_promedio": 5.2,
+            "latencia_p50_s": 20.713153599994257,
+            "latencia_p95_s": 28.458964470063805,
+            "latencia_media_s": 20.780742887523957,
+            "latencia_p50_s_solo_ok": 24.020868899999186,
+            "latencia_p95_s_solo_ok": 29.117178840073755
+          }
+        },
+        "por_perfil": {
+          "ciudadano": {
+            "consultas": 17,
+            "sin_error": 14,
+            "con_3_a_6_vistas_sin_error": 13,
+            "pct_3_a_6_vistas_sin_error": 0.7647058823529411,
+            "vistas_promedio": 4.214285714285714,
+            "latencia_p50_s": 22.16643630003091,
+            "latencia_p95_s": 28.938031840068287,
+            "latencia_media_s": 21.14790095296442,
+            "latencia_p50_s_solo_ok": 23.093652600015048,
+            "latencia_p95_s_solo_ok": 29.1361754950718
+          },
+          "estudiante": {
+            "consultas": 12,
+            "sin_error": 8,
+            "con_3_a_6_vistas_sin_error": 8,
+            "pct_3_a_6_vistas_sin_error": 0.6666666666666666,
+            "vistas_promedio": 5.125,
+            "latencia_p50_s": 16.14391629997408,
+            "latencia_p95_s": 32.114045554999024,
+            "latencia_media_s": 17.84255786666957,
+            "latencia_p50_s_solo_ok": 21.02135554997949,
+            "latencia_p95_s_solo_ok": 33.76182513499516
+          },
+          "profesional": {
+            "consultas": 15,
+            "sin_error": 12,
+            "con_3_a_6_vistas_sin_error": 11,
+            "pct_3_a_6_vistas_sin_error": 0.7333333333333333,
+            "vistas_promedio": 5.583333333333333,
+            "latencia_p50_s": 23.26927980000619,
+            "latencia_p95_s": 29.893573219957766,
+            "latencia_media_s": 22.5778006133313,
+            "latencia_p50_s_solo_ok": 23.67638254998019,
+            "latencia_p95_s_solo_ok": 30.4660134799662
+          }
+        },
+        "distribucion_vistas_por_perfil": {
+          "ciudadano": {
+            "4": 13,
+            "0": 3,
+            "7": 1
+          },
+          "estudiante": {
+            "0": 4,
+            "6": 1,
+            "5": 7
+          },
+          "profesional": {
+            "3": 2,
+            "6": 9,
+            "0": 3,
+            "7": 1
+          }
+        },
+        "tipos_grafico": {
+          "kpi": 31,
+          "line": 40,
+          "bar_signed": 35,
+          "bar_grouped": 14,
+          "step": 6,
+          "histogram": 8,
+          "waterfall": 10,
+          "area": 8,
+          "bar_level": 9,
+          "hbar": 2,
+          "scatter": 4
+        }
+      }
+    },
+    "reglas": {
+      "R1": "Número de vistas: entre 3 y 6 siempre; igual a la cuota de la audiencia (ciudadano 4, estudiante 5, profesional 6; perfil desconocido → estudiante) cuando el pool de candidatas alcanza; si no, tantas como el pool permita (≥3).",
+      "R2": "El KPI va siempre primero (section_order 1).",
+      "R3": "No se repite un tipo de gráfico mientras existan tipos alternativos en el pool.",
+      "R4": "Dispersión (scatter) solo en comparaciones con serie comparada y ≥24 puntos.",
+      "R5": "Mapa de calor solo con frecuencia mensual, ≥24 puntos y estacionalidad ≥0,3.",
+      "R6": "Histograma de cambios solo con ≥12 puntos.",
+      "R7": "Cascada (waterfall) y barras horizontales (hbar) solo con ≥6 puntos.",
+      "R8": "Ventana reciente: barras de niveles en evolución con ventana solo si n≥12 (ventana 12; 24 si n≥36); área de variación reciente solo si n≥12; ninguna ventana de 24 períodos con n<24; una vista con ventana nunca muestra más puntos que su ventana.",
+      "R9": "Series ya porcentuales (value_kind monthly/annual/cumulative_pct): la variación NO se recalcula (bar_signed muestra la tasa nativa con el rótulo 'Valores con signo'/'Serie en % nativa') y en análisis de variación se omiten las vistas de niveles subyacentes.",
+      "R9b": "[Formulación de la Tabla 23 anterior] bar_signed se OMITE si la serie ya es %. Se verifica para documentar si el código actual la cumple.",
+      "R10": "Barras agrupadas (bar_grouped) solo cuando hay serie comparada.",
+      "R11": "Determinismo: misma consulta/serie/audiencia → mismo plan.",
+      "R12": "Destacadas: min(cuota de la audiencia [ciudadano 2, estudiante 3, profesional 3], vistas no KPI − 1): siempre queda al menos una vista no destacada; el KPI nunca es destacado."
+    },
+    "conformidad_real": {
+      "todas": {
+        "R1": {
+          "verificaciones": 96,
+          "cumplen": 94,
+          "tasa": 0.9791666666666666
+        },
+        "R2": {
+          "verificaciones": 31,
+          "cumplen": 31,
+          "tasa": 1.0
+        },
+        "R3": {
+          "verificaciones": 31,
+          "cumplen": 31,
+          "tasa": 1.0
+        },
+        "R4": {
+          "verificaciones": 4,
+          "cumplen": 4,
+          "tasa": 1.0
+        },
+        "R6": {
+          "verificaciones": 7,
+          "cumplen": 7,
+          "tasa": 1.0
+        },
+        "R7": {
+          "verificaciones": 12,
+          "cumplen": 12,
+          "tasa": 1.0
+        },
+        "R8": {
+          "verificaciones": 27,
+          "cumplen": 27,
+          "tasa": 1.0
+        },
+        "R9": {
+          "verificaciones": 8,
+          "cumplen": 8,
+          "tasa": 1.0
+        },
+        "R10": {
+          "verificaciones": 14,
+          "cumplen": 14,
+          "tasa": 1.0
+        },
+        "R12": {
+          "verificaciones": 31,
+          "cumplen": 31,
+          "tasa": 1.0
+        },
+        "R9b": {
+          "verificaciones": 28,
+          "cumplen": 20,
+          "tasa": 0.7142857142857143
+        }
+      },
+      "test": {
+        "R1": {
+          "verificaciones": 73,
+          "cumplen": 72,
+          "tasa": 0.9863013698630136
+        },
+        "R2": {
+          "verificaciones": 24,
+          "cumplen": 24,
+          "tasa": 1.0
+        },
+        "R3": {
+          "verificaciones": 24,
+          "cumplen": 24,
+          "tasa": 1.0
+        },
+        "R4": {
+          "verificaciones": 2,
+          "cumplen": 2,
+          "tasa": 1.0
+        },
+        "R6": {
+          "verificaciones": 7,
+          "cumplen": 7,
+          "tasa": 1.0
+        },
+        "R7": {
+          "verificaciones": 10,
+          "cumplen": 10,
+          "tasa": 1.0
+        },
+        "R8": {
+          "verificaciones": 22,
+          "cumplen": 22,
+          "tasa": 1.0
+        },
+        "R9": {
+          "verificaciones": 6,
+          "cumplen": 6,
+          "tasa": 1.0
+        },
+        "R10": {
+          "verificaciones": 9,
+          "cumplen": 9,
+          "tasa": 1.0
+        },
+        "R12": {
+          "verificaciones": 24,
+          "cumplen": 24,
+          "tasa": 1.0
+        },
+        "R9b": {
+          "verificaciones": 22,
+          "cumplen": 16,
+          "tasa": 0.7272727272727273
+        }
+      }
+    },
+    "conformidad_sintetica": {
+      "R1": {
+        "verificaciones": 10371,
+        "cumplen": 10371,
+        "tasa": 1.0
+      },
+      "R2": {
+        "verificaciones": 10368,
+        "cumplen": 10368,
+        "tasa": 1.0
+      },
+      "R3": {
+        "verificaciones": 10368,
+        "cumplen": 10368,
+        "tasa": 1.0
+      },
+      "R4": {
+        "verificaciones": 705,
+        "cumplen": 705,
+        "tasa": 1.0
+      },
+      "R5": {
+        "verificaciones": 395,
+        "cumplen": 395,
+        "tasa": 1.0
+      },
+      "R6": {
+        "verificaciones": 1838,
+        "cumplen": 1838,
+        "tasa": 1.0
+      },
+      "R7": {
+        "verificaciones": 3041,
+        "cumplen": 3041,
+        "tasa": 1.0
+      },
+      "R8": {
+        "verificaciones": 2906,
+        "cumplen": 2906,
+        "tasa": 1.0
+      },
+      "R9": {
+        "verificaciones": 2595,
+        "cumplen": 2595,
+        "tasa": 1.0
+      },
+      "R10": {
+        "verificaciones": 2578,
+        "cumplen": 2578,
+        "tasa": 1.0
+      },
+      "R11": {
+        "verificaciones": 10368,
+        "cumplen": 10368,
+        "tasa": 1.0
+      },
+      "R12": {
+        "verificaciones": 10368,
+        "cumplen": 10368,
+        "tasa": 1.0
+      },
+      "R9b": {
+        "verificaciones": 5185,
+        "cumplen": 332,
+        "tasa": 0.06403085824493732
+      }
+    },
+    "conformidad_sintetica_por_control": {
+      "R1": {
+        "malla": {
+          "verificaciones": 10368,
+          "cumplen": 10368,
+          "tasa": 1.0
+        },
+        "frontera": {
+          "verificaciones": 3,
+          "cumplen": 3,
+          "tasa": 1.0
+        }
+      },
+      "R10": {
+        "malla_negativo": {
+          "verificaciones": 2578,
+          "cumplen": 2578,
+          "tasa": 1.0
+        }
+      },
+      "R11": {
+        "malla": {
+          "verificaciones": 10368,
+          "cumplen": 10368,
+          "tasa": 1.0
+        }
+      },
+      "R12": {
+        "malla": {
+          "verificaciones": 10368,
+          "cumplen": 10368,
+          "tasa": 1.0
+        }
+      },
+      "R2": {
+        "malla": {
+          "verificaciones": 10368,
+          "cumplen": 10368,
+          "tasa": 1.0
+        }
+      },
+      "R3": {
+        "malla": {
+          "verificaciones": 10368,
+          "cumplen": 10368,
+          "tasa": 1.0
+        }
+      },
+      "R4": {
+        "negativo": {
+          "verificaciones": 2,
+          "cumplen": 2,
+          "tasa": 1.0
+        },
+        "positivo": {
+          "verificaciones": 1,
+          "cumplen": 1,
+          "tasa": 1.0
+        },
+        "malla_negativo": {
+          "verificaciones": 702,
+          "cumplen": 702,
+          "tasa": 1.0
+        }
+      },
+      "R5": {
+        "negativo": {
+          "verificaciones": 3,
+          "cumplen": 3,
+          "tasa": 1.0
+        },
+        "positivo": {
+          "verificaciones": 2,
+          "cumplen": 2,
+          "tasa": 1.0
+        },
+        "malla_negativo": {
+          "verificaciones": 390,
+          "cumplen": 390,
+          "tasa": 1.0
+        }
+      },
+      "R6": {
+        "negativo": {
+          "verificaciones": 1,
+          "cumplen": 1,
+          "tasa": 1.0
+        },
+        "positivo": {
+          "verificaciones": 1,
+          "cumplen": 1,
+          "tasa": 1.0
+        },
+        "malla_negativo": {
+          "verificaciones": 1836,
+          "cumplen": 1836,
+          "tasa": 1.0
+        }
+      },
+      "R7": {
+        "negativo": {
+          "verificaciones": 1,
+          "cumplen": 1,
+          "tasa": 1.0
+        },
+        "positivo": {
+          "verificaciones": 1,
+          "cumplen": 1,
+          "tasa": 1.0
+        },
+        "malla_negativo": {
+          "verificaciones": 3039,
+          "cumplen": 3039,
+          "tasa": 1.0
+        }
+      },
+      "R8": {
+        "negativo": {
+          "verificaciones": 2,
+          "cumplen": 2,
+          "tasa": 1.0
+        },
+        "positivo": {
+          "verificaciones": 4,
+          "cumplen": 4,
+          "tasa": 1.0
+        },
+        "malla_negativo": {
+          "verificaciones": 2900,
+          "cumplen": 2900,
+          "tasa": 1.0
+        }
+      },
+      "R9": {
+        "malla": {
+          "verificaciones": 2592,
+          "cumplen": 2592,
+          "tasa": 1.0
+        },
+        "negativo": {
+          "verificaciones": 1,
+          "cumplen": 1,
+          "tasa": 1.0
+        },
+        "positivo": {
+          "verificaciones": 2,
+          "cumplen": 2,
+          "tasa": 1.0
+        }
+      },
+      "R9b": {
+        "malla": {
+          "verificaciones": 5184,
+          "cumplen": 332,
+          "tasa": 0.06404320987654322
+        },
+        "positivo": {
+          "verificaciones": 1,
+          "cumplen": 0,
+          "tasa": 0.0
+        }
+      }
+    },
+    "transformaciones_series": {
+      "series": [
+        {
+          "serie": "PN01207PM",
+          "usada": true,
+          "frecuencia": "mensual",
+          "value_kind": "level",
+          "n_obs": 120,
+          "n_validos": 120,
+          "nombre": "Interbancario - Promedio",
+          "obtencion": "cliente_backend(AAAA-MM)"
+        },
+        {
+          "serie": "PN01205PM",
+          "usada": true,
+          "frecuencia": "mensual",
+          "value_kind": "level",
+          "n_obs": 120,
+          "n_validos": 120,
+          "nombre": "Interbancario - Compra",
+          "obtencion": "cliente_backend(AAAA-MM)"
+        },
+        {
+          "serie": "PN01206PM",
+          "usada": true,
+          "frecuencia": "mensual",
+          "value_kind": "level",
+          "n_obs": 120,
+          "n_validos": 120,
+          "nombre": "Interbancario - Venta",
+          "obtencion": "cliente_backend(AAAA-MM)"
+        },
+        {
+          "serie": "PN01273PM",
+          "usada": true,
+          "frecuencia": "mensual",
+          "value_kind": "annual_pct",
+          "n_obs": 120,
+          "n_validos": 120,
+          "nombre": "IPC",
+          "obtencion": "cliente_backend(AAAA-MM)"
+        },
+        {
+          "serie": "PN01271PM",
+          "usada": true,
+          "frecuencia": "mensual",
+          "value_kind": "monthly_pct",
+          "n_obs": 120,
+          "n_validos": 120,
+          "nombre": "IPC",
+          "obtencion": "cliente_backend(AAAA-MM)"
+        },
+        {
+          "serie": "PN01277PM",
+          "usada": true,
+          "frecuencia": "mensual",
+          "value_kind": "annual_pct",
+          "n_obs": 120,
+          "n_validos": 120,
+          "nombre": "IPC Sin Alimentos y Energía",
+          "obtencion": "cliente_backend(AAAA-MM)"
+        },
+        {
+          "serie": "RD14265DQ",
+          "usada": true,
+          "frecuencia": "trimestral",
+          "value_kind": "level",
+          "n_obs": 37,
+          "n_validos": 37,
+          "nombre": "Cobre - Arequipa (tm.f)",
+          "obtencion": "cliente_backend(AAAA-MM)"
+        },
+        {
+          "serie": "RD14299DQ",
+          "usada": true,
+          "frecuencia": "trimestral",
+          "value_kind": "level",
+          "n_obs": 37,
+          "n_validos": 37,
+          "nombre": "Oro - La Libertad (grs.f)",
+          "obtencion": "cliente_backend(AAAA-MM)"
+        },
+        {
+          "serie": "RD14930DQ",
+          "usada": true,
+          "frecuencia": "trimestral",
+          "value_kind": "level",
+          "n_obs": 37,
+          "n_validos": 37,
+          "nombre": "Piura (total)",
+          "obtencion": "cliente_backend(AAAA-MM)"
+        },
+        {
+          "serie": "PN02507AQ",
+          "usada": true,
+          "frecuencia": "trimestral",
+          "value_kind": "monthly_pct",
+          "n_obs": 37,
+          "n_validos": 37,
+          "nombre": "PBI Global",
+          "obtencion": "cliente_backend(AAAA-MM)"
+        },
+        {
+          "serie": "RD15243DQ",
+          "usada": true,
+          "frecuencia": "trimestral",
+          "value_kind": "monthly_pct",
+          "n_obs": 37,
+          "n_validos": 37,
+          "nombre": "Tacna (var% anual)",
+          "obtencion": "cliente_backend(AAAA-MM)"
+        },
+        {
+          "serie": "PN03501MQ",
+          "usada": true,
+          "frecuencia": "trimestral",
+          "value_kind": "monthly_pct",
+          "n_obs": 37,
+          "n_validos": 37,
+          "nombre": "Sociedades de depósito - Liquidez MN - Promedio",
+          "obtencion": "cliente_backend(AAAA-MM)"
+        },
+        {
+          "serie": "RD15519DA",
+          "usada": false,
+          "motivo": "sin datos anuales"
+        },
+        {
+          "serie": "RD15553DA",
+          "usada": true,
+          "frecuencia": "anual",
+          "value_kind": "level",
+          "n_obs": 10,
+          "n_validos": 10,
+          "nombre": "Oro - La Libertad (grs.f)",
+          "obtencion": "rango_AAAA + bcrp_client._parse_response (el cliente no soporta anuales)"
+        },
+        {
+          "serie": "RD15603DA",
+          "usada": false,
+          "motivo": "sin datos anuales"
+        },
+        {
+          "serie": "RD15548DA",
+          "usada": true,
+          "frecuencia": "anual",
+          "value_kind": "level",
+          "n_obs": 10,
+          "n_validos": 10,
+          "nombre": "Oro - Cajamarca (grs.f)",
+          "obtencion": "rango_AAAA + bcrp_client._parse_response (el cliente no soporta anuales)"
+        },
+        {
+          "serie": "PM40027BA",
+          "usada": true,
+          "frecuencia": "anual",
+          "value_kind": "level",
+          "n_obs": 10,
+          "n_validos": 10,
+          "nombre": "Exportaciones",
+          "obtencion": "rango_AAAA + bcrp_client._parse_response (el cliente no soporta anuales)"
+        },
+        {
+          "serie": "PM04863AA",
+          "usada": true,
+          "frecuencia": "anual",
+          "value_kind": "monthly_pct",
+          "n_obs": 10,
+          "n_validos": 10,
+          "nombre": "PBI (variación porcentual)",
+          "obtencion": "rango_AAAA + bcrp_client._parse_response (el cliente no soporta anuales)"
+        },
+        {
+          "serie": "PM04923AA",
+          "usada": true,
+          "frecuencia": "anual",
+          "value_kind": "monthly_pct",
+          "n_obs": 10,
+          "n_validos": 10,
+          "nombre": "PBI",
+          "obtencion": "rango_AAAA + bcrp_client._parse_response (el cliente no soporta anuales)"
+        },
+        {
+          "serie": "PM05043AA",
+          "usada": true,
+          "frecuencia": "anual",
+          "value_kind": "monthly_pct",
+          "n_obs": 10,
+          "n_validos": 10,
+          "nombre": "Agricola - Agroexportación e Industrial - Palma Aceitera",
+          "obtencion": "rango_AAAA + bcrp_client._parse_response (el cliente no soporta anuales)"
+        }
+      ],
+      "tolerancia_abs": 1e-09,
+      "por_verificacion": {
+        "T1_variacion_vs_pandas_redondeo4": {
+          "valores": 501,
+          "series": 9,
+          "cumplen": 501,
+          "tasa": 1.0,
+          "error_abs_max": 0.0,
+          "no_comparables": 0
+        },
+        "T1_variacion_vs_pandas_sin_redondeo": {
+          "valores": 501,
+          "series": 9,
+          "cumplen": 9,
+          "tasa": 0.017964,
+          "error_abs_max": 4.9975299076354673e-05,
+          "no_comparables": 0
+        },
+        "T2_pct_no_recalculada": {
+          "valores": 501,
+          "series": 9,
+          "cumplen": 501,
+          "tasa": 1.0,
+          "error_abs_max": 0.0,
+          "no_comparables": 0
+        },
+        "T3_filtrado_fechas": {
+          "valores": 18,
+          "series": 18,
+          "cumplen": 18,
+          "tasa": 1.0,
+          "error_abs_max": 0.0,
+          "no_comparables": 0
+        },
+        "T3_valores_en_rango": {
+          "valores": 516,
+          "series": 18,
+          "cumplen": 516,
+          "tasa": 1.0,
+          "error_abs_max": 0.0,
+          "no_comparables": 0
+        },
+        "T4_valor_puntual": {
+          "valores": 18,
+          "series": 18,
+          "cumplen": 18,
+          "tasa": 1.0,
+          "error_abs_max": 0.0,
+          "no_comparables": 0
+        },
+        "T5_grafico_bar_signed": {
+          "valores": 1002,
+          "series": 18,
+          "cumplen": 1002,
+          "tasa": 1.0,
+          "error_abs_max": 0.0,
+          "no_comparables": 0
+        },
+        "T5_grafico_cascada": {
+          "valores": 204,
+          "series": 18,
+          "cumplen": 204,
+          "tasa": 1.0,
+          "error_abs_max": 0.0,
+          "no_comparables": 0
+        },
+        "T5_grafico_histograma_n": {
+          "valores": 18,
+          "series": 18,
+          "cumplen": 9,
+          "tasa": 0.5,
+          "error_abs_max": 1.0,
+          "no_comparables": 0
+        },
+        "T5_grafico_histograma_valores": {
+          "valores": 984,
+          "series": 18,
+          "cumplen": 501,
+          "tasa": 0.509146,
+          "error_abs_max": 5404.376094206257,
+          "no_comparables": 0
+        }
+      },
+      "cliente_backend_series_anuales": [
+        {
+          "serie": "RD15519DA",
+          "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+          "recuperada_con_rango_AAAA": false
+        },
+        {
+          "serie": "RD15553DA",
+          "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+          "recuperada_con_rango_AAAA": true
+        },
+        {
+          "serie": "RD15603DA",
+          "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+          "recuperada_con_rango_AAAA": false
+        },
+        {
+          "serie": "RD15548DA",
+          "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+          "recuperada_con_rango_AAAA": true
+        },
+        {
+          "serie": "PM40027BA",
+          "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+          "recuperada_con_rango_AAAA": true
+        },
+        {
+          "serie": "PM04863AA",
+          "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+          "recuperada_con_rango_AAAA": true
+        },
+        {
+          "serie": "PM04923AA",
+          "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+          "recuperada_con_rango_AAAA": true
+        },
+        {
+          "serie": "PM05043AA",
+          "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+          "recuperada_con_rango_AAAA": true
+        }
+      ]
+    },
+    "transformaciones_graficos_reales": {
+      "nivel_sin_transformar": {
+        "valores": 2045,
+        "consultas": 29,
+        "error_abs_max": 0.0,
+        "cumplen_1e-9": 2045,
+        "cumplen_1e-9_vs_redondeo4": 441
+      },
+      "pct_nativa_no_recalculada": {
+        "valores": 360,
+        "consultas": 8,
+        "error_abs_max": 0.0,
+        "cumplen_1e-9": 360,
+        "cumplen_1e-9_vs_redondeo4": 2
+      },
+      "variacion_recalculada": {
+        "valores": 749,
+        "consultas": 19,
+        "error_abs_max": 4.97678892648068e-05,
+        "cumplen_1e-9": 92,
+        "cumplen_1e-9_vs_redondeo4": 749
+      }
+    },
+    "manual_as_is": {
+      "estado": "pendiente",
+      "filas": 3,
+      "filas_completas": 0,
+      "motivo": "data/tiempos_manual.csv no está completo; no se calcula la comparación (no se inventan tiempos)."
+    },
+    "costo": {
+      "presupuesto_usd": 0.48,
+      "gasto_estimado_usd": 0.017563,
+      "llamadas": 34,
+      "por_modelo": {
+        "gpt-4o-mini": {
+          "tokens_entrada": 77217,
+          "tokens_salida": 9967,
+          "usd": 0.017563,
+          "llamadas": 34
+        }
+      },
+      "nota": "Estimación = tokens reportados por la API × precios de config.yaml."
+    },
+    "abortado": null,
+    "estado_backend": {
+      "bd": true,
+      "catalogo_series": 16922,
+      "catalogo_fuente": "Supabase · series_metadata"
+    },
+    "fallos": [
+      {
+        "id": "can_03",
+        "tipo": "canonica",
+        "split": "dev",
+        "perfil": "estudiante",
+        "estado": "error",
+        "http_status": 422,
+        "n_vistas": 0,
+        "error": "No se pudo interpretar la consulta: name 'get_catalog' is not defined",
+        "descargas": []
+      },
+      {
+        "id": "can_04",
+        "tipo": "canonica",
+        "split": "test",
+        "perfil": "ciudadano",
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "descargas": [
+          {
+            "series": [
+              [
+                "CD11166DA",
+                "anual"
+              ],
+              [
+                "CD11220DA",
+                "anual"
+              ],
+              [
+                "CD11168DA",
+                "anual"
+              ],
+              [
+                "CD11167DA",
+                "anual"
+              ],
+              [
+                "CD11222DA",
+                "anual"
+              ],
+              [
+                "CD11221DA",
+                "anual"
+              ]
+            ],
+            "rango": "2024-01..2024-12",
+            "error": "BcrpApiError: La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie."
+          }
+        ]
+      },
+      {
+        "id": "can_09",
+        "tipo": "canonica",
+        "split": "dev",
+        "perfil": "profesional",
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "descargas": [
+          {
+            "series": [
+              [
+                "PM04863AA",
+                "anual"
+              ]
+            ],
+            "rango": "2024-01..2024-12",
+            "error": "BcrpApiError: La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie."
+          }
+        ]
+      },
+      {
+        "id": "reg_03",
+        "tipo": "regional",
+        "split": "dev",
+        "perfil": "profesional",
+        "estado": "ok",
+        "http_status": 200,
+        "n_vistas": 7,
+        "error": null,
+        "descargas": [
+          {
+            "series": [
+              [
+                "RD12952DM",
+                "mensual"
+              ],
+              [
+                "RD12953DM",
+                "mensual"
+              ],
+              [
+                "RD12954DM",
+                "mensual"
+              ],
+              [
+                "RD12955DM",
+                "mensual"
+              ],
+              [
+                "RD12956DM",
+                "mensual"
+              ],
+              [
+                "RD12957DM",
+                "mensual"
+              ]
+            ],
+            "rango": "2024-01..2024-12",
+            "error": null
+          }
+        ]
+      },
+      {
+        "id": "reg_06",
+        "tipo": "regional",
+        "split": "dev",
+        "perfil": "ciudadano",
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "descargas": [
+          {
+            "series": [
+              [
+                "RD13356DM",
+                "mensual"
+              ]
+            ],
+            "rango": "2021-10..2026-10",
+            "error": "BcrpApiError: La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie."
+          }
+        ]
+      },
+      {
+        "id": "cmp_09",
+        "tipo": "comparacion",
+        "split": "test",
+        "perfil": "estudiante",
+        "estado": "error",
+        "http_status": 422,
+        "n_vistas": 0,
+        "error": "No se pudo interpretar la consulta: name 'get_catalog' is not defined",
+        "descargas": []
+      },
+      {
+        "id": "cmp_10",
+        "tipo": "comparacion",
+        "split": "dev",
+        "perfil": "ciudadano",
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "error": "Sin datos parseables para la serie PD04637PD.",
+        "descargas": [
+          {
+            "series": [
+              [
+                "PD04637PD",
+                "diaria"
+              ],
+              [
+                "PD04638PD",
+                "diaria"
+              ]
+            ],
+            "rango": "2024-01..2024-12",
+            "error": "BcrpApiError: Sin datos parseables para la serie PD04637PD."
+          }
+        ]
+      },
+      {
+        "id": "amb_07",
+        "tipo": "ambigua",
+        "split": "test",
+        "perfil": "profesional",
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "descargas": [
+          {
+            "series": [
+              [
+                "RD13380DM",
+                "mensual"
+              ],
+              [
+                "RD13380DM",
+                "mensual"
+              ],
+              [
+                "RD13371DM",
+                "mensual"
+              ],
+              [
+                "RD13344DM",
+                "mensual"
+              ],
+              [
+                "RD13353DM",
+                "mensual"
+              ],
+              [
+                "RD13356DM",
+                "mensual"
+              ]
+            ],
+            "rango": "2021-10..2026-10",
+            "error": "BcrpApiError: La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie."
+          }
+        ]
+      },
+      {
+        "id": "typ_03",
+        "tipo": "typo",
+        "split": "test",
+        "perfil": "estudiante",
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "descargas": [
+          {
+            "series": [
+              [
+                "PM04865AA",
+                "anual"
+              ],
+              [
+                "PN01728AM",
+                "mensual"
+              ]
+            ],
+            "rango": "2024-01..2024-12",
+            "error": "BcrpApiError: La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie."
+          }
+        ]
+      },
+      {
+        "id": "typ_06",
+        "tipo": "typo",
+        "split": "test",
+        "perfil": "ciudadano",
+        "estado": "ok",
+        "http_status": 200,
+        "n_vistas": 7,
+        "error": null,
+        "descargas": [
+          {
+            "series": [
+              [
+                "RD12952DM",
+                "mensual"
+              ],
+              [
+                "RD12953DM",
+                "mensual"
+              ],
+              [
+                "RD12954DM",
+                "mensual"
+              ],
+              [
+                "RD12955DM",
+                "mensual"
+              ],
+              [
+                "RD12956DM",
+                "mensual"
+              ],
+              [
+                "RD12957DM",
+                "mensual"
+              ]
+            ],
+            "rango": "2021-10..2026-10",
+            "error": null
+          }
+        ]
+      },
+      {
+        "id": "typ_07",
+        "tipo": "typo",
+        "split": "test",
+        "perfil": "estudiante",
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "descargas": [
+          {
+            "series": [
+              [
+                "RD38153BM",
+                "mensual"
+              ],
+              [
+                "RD38153BM",
+                "mensual"
+              ]
+            ],
+            "rango": "2023-01..2023-12",
+            "error": "BcrpApiError: La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie."
+          }
+        ]
+      },
+      {
+        "id": "typ_08",
+        "tipo": "typo",
+        "split": "test",
+        "perfil": "profesional",
+        "estado": "error",
+        "http_status": 422,
+        "n_vistas": 0,
+        "error": "No se pudo interpretar la consulta: name 'get_catalog' is not defined",
+        "descargas": []
+      }
+    ],
+    "incumplimientos_reales": [
+      {
+        "id": "can_01",
+        "tipo": "canonica",
+        "split": "test",
+        "perfil": "ciudadano",
+        "regla": "R9b",
+        "cumple": false,
+        "grafico": "bar_signed",
+        "detalle": "value_kind=monthly_pct"
+      },
+      {
+        "id": "can_07",
+        "tipo": "canonica",
+        "split": "test",
+        "perfil": "ciudadano",
+        "regla": "R9b",
+        "cumple": false,
+        "grafico": "bar_signed",
+        "detalle": "value_kind=monthly_pct"
+      },
+      {
+        "id": "can_08",
+        "tipo": "canonica",
+        "split": "dev",
+        "perfil": "estudiante",
+        "regla": "R9b",
+        "cumple": false,
+        "grafico": "bar_signed",
+        "detalle": "value_kind=monthly_pct"
+      },
+      {
+        "id": "can_12",
+        "tipo": "canonica",
+        "split": "test",
+        "perfil": "profesional",
+        "regla": "R9b",
+        "cumple": false,
+        "grafico": "bar_signed",
+        "detalle": "value_kind=annual_pct"
+      },
+      {
+        "id": "reg_03",
+        "tipo": "regional",
+        "split": "dev",
+        "perfil": "profesional",
+        "regla": "R1",
+        "cumple": false,
+        "grafico": null,
+        "detalle": "7 vistas"
+      },
+      {
+        "id": "cmp_01",
+        "tipo": "comparacion",
+        "split": "test",
+        "perfil": "profesional",
+        "regla": "R9b",
+        "cumple": false,
+        "grafico": "bar_signed",
+        "detalle": "value_kind=monthly_pct"
+      },
+      {
+        "id": "cmp_02",
+        "tipo": "comparacion",
+        "split": "dev",
+        "perfil": "profesional",
+        "regla": "R9b",
+        "cumple": false,
+        "grafico": "bar_signed",
+        "detalle": "value_kind=monthly_pct"
+      },
+      {
+        "id": "cmp_07",
+        "tipo": "comparacion",
+        "split": "test",
+        "perfil": "profesional",
+        "regla": "R9b",
+        "cumple": false,
+        "grafico": "bar_signed",
+        "detalle": "value_kind=monthly_pct"
+      },
+      {
+        "id": "typ_05",
+        "tipo": "typo",
+        "split": "test",
+        "perfil": "profesional",
+        "regla": "R9b",
+        "cumple": false,
+        "grafico": "bar_signed",
+        "detalle": "value_kind=monthly_pct"
+      },
+      {
+        "id": "typ_06",
+        "tipo": "typo",
+        "split": "test",
+        "perfil": "ciudadano",
+        "regla": "R1",
+        "cumple": false,
+        "grafico": null,
+        "detalle": "7 vistas"
+      }
+    ],
+    "incumplimientos_sinteticos": [
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|mensual|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|mensual|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|mensual|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|mensual|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|mensual|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|mensual|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|mensual|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|mensual|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|mensual|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|mensual|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|mensual|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|mensual|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|trimestral|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|trimestral|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|trimestral|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|trimestral|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|trimestral|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|trimestral|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|trimestral|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|trimestral|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|trimestral|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|trimestral|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|trimestral|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|trimestral|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|anual|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|anual|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|anual|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|anual|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|anual|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|anual|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|anual|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|anual|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|anual|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|anual|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|anual|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=3|monthly_pct|anual|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|mensual|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|mensual|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|mensual|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|mensual|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|mensual|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|mensual|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|mensual|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|mensual|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|mensual|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|mensual|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|mensual|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|mensual|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|trimestral|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|trimestral|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|trimestral|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|trimestral|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|trimestral|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|trimestral|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|trimestral|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|trimestral|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|trimestral|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|trimestral|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|trimestral|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|trimestral|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|anual|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|anual|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|anual|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|anual|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|anual|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|anual|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|anual|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|anual|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|anual|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|anual|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|anual|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=5|monthly_pct|anual|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|mensual|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|mensual|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|mensual|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|mensual|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|mensual|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|mensual|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|mensual|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|mensual|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|mensual|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|mensual|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|mensual|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|mensual|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|trimestral|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|trimestral|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|trimestral|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|trimestral|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|trimestral|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|trimestral|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|trimestral|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|trimestral|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|trimestral|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|trimestral|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|trimestral|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|trimestral|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|anual|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|anual|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|anual|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|anual|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|anual|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|anual|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|anual|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|anual|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|anual|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|anual|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|anual|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=6|monthly_pct|anual|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|mensual|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|mensual|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|mensual|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|mensual|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|mensual|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|mensual|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|mensual|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|mensual|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|mensual|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|mensual|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|mensual|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|mensual|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|trimestral|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|trimestral|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|trimestral|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|trimestral|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|trimestral|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|trimestral|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|trimestral|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|trimestral|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|trimestral|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|trimestral|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|trimestral|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|trimestral|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|anual|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|anual|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|anual|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|anual|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|anual|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|anual|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|anual|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|anual|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|anual|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|anual|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|anual|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=11|monthly_pct|anual|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|mensual|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|mensual|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|mensual|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|mensual|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|mensual|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|mensual|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|mensual|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|mensual|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|mensual|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|mensual|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|mensual|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|mensual|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|trimestral|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|trimestral|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|trimestral|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|trimestral|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|trimestral|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|trimestral|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|trimestral|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|trimestral|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|trimestral|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|trimestral|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|trimestral|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|trimestral|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|anual|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|anual|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|anual|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|anual|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|anual|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|anual|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|anual|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|anual|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|anual|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|anual|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|anual|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=12|monthly_pct|anual|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|mensual|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|mensual|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|mensual|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|mensual|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|mensual|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|mensual|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|mensual|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|mensual|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|mensual|estac=0.3|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|mensual|estac=0.9|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|mensual|estac=0.9|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|mensual|estac=0.9|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|trimestral|estac=0.0|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|trimestral|estac=0.0|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|trimestral|estac=0.0|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|trimestral|estac=0.29|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|trimestral|estac=0.29|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|trimestral|estac=0.29|seed='consulta|PN01273PM|evolution'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|trimestral|estac=0.3|seed=''",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      },
+      {
+        "regla": "R9b",
+        "caso": "evolution|cmp=False|ciudadano|n=23|monthly_pct|trimestral|estac=0.3|seed='s1'",
+        "control": "malla",
+        "cumple": false,
+        "detalle": "bar_signed presente"
+      }
+    ]
+  }
+}

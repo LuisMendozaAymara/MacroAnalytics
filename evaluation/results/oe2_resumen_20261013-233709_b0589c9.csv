@@ -1,0 +1,45 @@
+id,tipo,split,perfil,analisis_esperado,analysis_type,estado,http_status,n_vistas,latencia_s,overview,frequency,date_from,date_to,tokens_entrada,tokens_salida,error,tipos,series_codes
+can_01,canonica,test,ciudadano,evolucion,evolution,ok,200,4,28.673840300063603,False,mensual,2021-01,2024-12,3659.0,262.0,,kpi|line|bar_signed|bar_grouped,PN01271PM|PN01276PM
+can_02,canonica,test,profesional,dato_puntual,point,ok,200,3,28.748692699940875,False,mensual,2024-12,2024-12,3891.0,440.0,,kpi|line|step,PD12912AM
+can_03,canonica,dev,estudiante,variacion,,error,422,0,5.539375800057314,,,,,,,No se pudo interpretar la consulta: name 'get_catalog' is not defined,,
+can_04,canonica,test,ciudadano,evolucion,,error,502,0,22.882076299982145,,,,,,,La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.,,
+can_05,canonica,test,profesional,evolucion,evolution,ok,200,6,23.572367399930954,False,mensual,2022-01,2024-12,3783.0,501.0,,kpi|bar_signed|histogram|step|waterfall|line,PN01215PM
+can_06,canonica,dev,estudiante,dato_puntual,overview,ok,200,6,36.64543939998839,True,mensual,2023-01,2023-12,1148.0,263.0,,line|line|step|bar_signed|area|line,PN01256PM|PN37908XM|PN01230XM|PN01234PM|PM05279PA|PN01234PM
+can_07,canonica,test,ciudadano,dato_puntual,evolution,ok,200,4,25.25686720001977,False,mensual,2023-01,2023-12,3685.0,266.0,,kpi|bar_signed|line|bar_grouped,PN01731AM|PN38082AM
+can_08,canonica,dev,estudiante,evolucion,evolution,ok,200,5,28.406541500007734,False,mensual,2019-01,2024-12,3794.0,361.0,,kpi|bar_signed|line|bar_level|waterfall,PN01728AM
+can_09,canonica,dev,profesional,variacion,,error,502,0,19.542272999999113,,,,,,,La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.,,
+can_10,canonica,test,ciudadano,evolucion,evolution,ok,200,4,22.16643630003091,False,mensual,2020-01,2026-10,3918.0,267.0,,kpi|line|area|bar_signed,PD04722MM
+can_11,canonica,test,profesional,dato_puntual,point,ok,200,3,25.947381900041364,False,mensual,2024-12,2024-12,4091.0,461.0,,kpi|line|step,PD04722MM|PD04722MM
+can_12,canonica,test,profesional,evolucion,evolution,ok,200,6,32.56496109999716,False,mensual,2024-01,2024-12,4238.0,506.0,,kpi|bar_signed|line|histogram|bar_grouped|waterfall,PN01277PM|PN01276PM
+reg_01,regional,test,ciudadano,evolucion,evolution,ok,200,4,15.044200900010765,False,mensual,2024-01,2024-12,945.0,127.0,,kpi|bar_signed|line|bar_level,RD12954DM
+reg_02,regional,test,estudiante,evolucion,evolution,ok,200,5,17.351675100042485,False,mensual,2021-10,2026-10,1263.0,236.0,,kpi|bar_signed|line|bar_level|hbar,RD12988DM
+reg_03,regional,dev,profesional,panorama,overview,ok,200,7,19.103560799965635,True,mensual,2024-01,2024-12,1379.0,374.0,,line|bar_signed|line|histogram|bar_signed|bar_signed|bar_signed,RD12952DM|RD12953DM|RD12954DM|RD12955DM|RD12956DM|RD12957DM
+reg_04,regional,dev,ciudadano,evolucion,evolution,ok,200,4,15.563546099932864,False,mensual,2021-10,2026-10,975.0,120.0,,kpi|line|bar_signed|area,RD13619DM
+reg_05,regional,test,estudiante,evolucion,evolution,ok,200,5,14.936157499905676,False,mensual,2021-10,2026-10,1191.0,242.0,,kpi|line|bar_signed|area|bar_level,RD13682DM
+reg_06,regional,dev,ciudadano,evolucion,,error,502,0,7.5976590000791475,,,,,,,La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.,,
+reg_07,regional,test,profesional,evolucion,evolution,ok,200,6,14.493208099971525,False,mensual,2021-10,2026-10,1423.0,359.0,,kpi|bar_signed|line|waterfall|histogram|bar_level,RD13046DM
+reg_08,regional,test,estudiante,evolucion,evolution,ok,200,5,14.250735500012524,False,mensual,2022-01,2024-12,1228.0,235.0,,kpi|bar_signed|line|bar_level|hbar,RD13038DM
+reg_09,regional,test,profesional,evolucion,evolution,ok,200,6,16.223043699981645,False,mensual,2021-10,2026-10,1418.0,378.0,,kpi|bar_signed|histogram|line|waterfall|step,RD13790DM
+reg_10,regional,test,ciudadano,evolucion,evolution,ok,200,4,12.929854599991813,False,mensual,2024-01,2024-12,946.0,128.0,,kpi|line|bar_signed|bar_level,RD12983DM
+cmp_01,comparacion,test,profesional,comparacion,comparison,ok,200,6,25.05946830008179,False,mensual,2021-10,2026-10,1434.0,339.0,,kpi|bar_signed|line|scatter|histogram|waterfall,PN01296PM|PN06542OM
+cmp_02,comparacion,dev,profesional,comparacion,comparison,ok,200,6,23.26927980000619,False,mensual,2021-10,2026-10,1367.0,369.0,,kpi|bar_signed|scatter|line|waterfall|bar_grouped,PN01036MM|PN00028MM
+cmp_03,comparacion,test,estudiante,comparacion,comparison,ok,200,5,23.404736099997535,False,mensual,2024-01,2024-12,1232.0,236.0,,kpi|line|bar_grouped|bar_signed|area,RD12953DM|RD12954DM
+cmp_04,comparacion,test,ciudadano,comparacion,comparison,ok,200,4,26.041076500085182,False,trimestral,2022-01,2024-12,917.0,122.0,,kpi|line|bar_signed|bar_grouped,PN39195BQ|PN39215BQ
+cmp_05,comparacion,test,profesional,comparacion,evolution,ok,200,6,23.780397700029425,False,mensual,2021-10,2026-10,1510.0,341.0,,kpi|line|bar_signed|waterfall|histogram|area,PN38784BM
+cmp_06,comparacion,dev,estudiante,comparacion,comparison,ok,200,5,22.861921199946664,False,mensual,2021-10,2026-10,1200.0,239.0,,kpi|line|bar_signed|scatter|bar_grouped,PN38858BM|PN01061MM
+cmp_07,comparacion,test,profesional,comparacion,evolution,ok,200,6,23.910485500004143,False,mensual,2022-01,2024-12,1398.0,337.0,,kpi|bar_signed|line|histogram|waterfall|bar_level,PN01296PM
+cmp_08,comparacion,test,ciudadano,comparacion,comparison,ok,200,4,21.247944400063716,False,mensual,2021-10,2026-10,959.0,130.0,,kpi|line|bar_signed|bar_grouped,RD13583DM|RD13619DM
+cmp_09,comparacion,test,estudiante,comparacion,,error,422,0,3.9994920999743044,,,,,,,No se pudo interpretar la consulta: name 'get_catalog' is not defined,,
+cmp_10,comparacion,dev,ciudadano,comparacion,,error,502,0,18.654383999994025,,,,,,,Sin datos parseables para la serie PD04637PD.,,
+amb_01,ambigua,test,ciudadano,panorama,evolution,ok,200,4,19.44597480003722,False,trimestral,2021-10,2026-10,4043.0,305.0,,kpi|line|bar_signed|bar_grouped,PN02443FQ|PN39866FQ|PN39868FQ|PN02445FQ
+amb_02,ambigua,test,ciudadano,evolucion,evolution,ok,200,4,19.577156400075182,False,mensual,2021-10,2026-10,3401.0,289.0,,kpi|line|bar_signed|bar_grouped,PN01234PM|PN01234PM|PN01234PM
+amb_07,ambigua,test,profesional,evolucion,,error,502,0,22.542935400037095,,,,,,,La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.,,
+amb_08,ambigua,dev,ciudadano,evolucion,evolution,ok,200,4,24.810930299921893,False,mensual,2021-10,2026-10,3739.0,293.0,,kpi|line|bar_grouped|area,PN01270PM|PN01286PM|PN01286PM|PN01287PM
+typ_01,typo,dev,ciudadano,evolucion,comparison,ok,200,4,24.020868899999186,False,trimestral,2021-10,2026-10,746.0,128.0,,kpi|line|bar_signed|bar_grouped,PN02465FQ|PN02440FQ
+typ_02,typo,dev,ciudadano,evolucion,evolution,ok,200,4,29.99479800008703,False,mensual,2023-01,2023-12,3539.0,288.0,,kpi|line|bar_signed|bar_grouped,PN01234PM|PN01205PM|PN01206PM|PN01207PM
+typ_03,typo,test,estudiante,variacion,,error,502,0,14.107759700040333,,,,,,,La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.,,
+typ_04,typo,test,estudiante,evolucion,evolution,ok,200,5,19.180789900012314,False,mensual,2021-10,2026-10,3889.0,348.0,,kpi|line|bar_signed|step|bar_level,PD04722MM
+typ_05,typo,test,profesional,evolucion,evolution,ok,200,6,17.663436500006355,False,mensual,2021-10,2026-10,3692.0,529.0,,kpi|bar_signed|line|scatter|waterfall|bar_grouped,PN01051MM|PD04650MD|PN06481IM|PN00026MM|PN00027MM
+typ_06,typo,test,ciudadano,evolucion,overview,ok,200,7,25.606702200020663,True,mensual,2021-10,2026-10,1176.0,148.0,,line|bar_signed|line|area|line|line|bar_signed,RD12952DM|RD12953DM|RD12954DM|RD12955DM|RD12956DM|RD12957DM
+typ_07,typo,test,estudiante,evolucion,,error,502,0,13.42607060004957,,,,,,,La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.,,
+typ_08,typo,test,profesional,evolucion,,error,422,0,22.2455172999762,,,,,,,No se pudo interpretar la consulta: name 'get_catalog' is not defined,,

@@ -1,0 +1,4 @@
+# Cachés locales del arnés (respuestas de la API de BCRPData y embeddings de consulta)
+.cache/
+__pycache__/
+.pytest_cache/

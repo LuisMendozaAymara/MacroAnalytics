@@ -38,3 +38,6 @@ Thumbs.db
 .idea/
 *.log
 .cache/
+
+# Herramientas locales del editor (no forman parte de la aplicación)
+.claude/

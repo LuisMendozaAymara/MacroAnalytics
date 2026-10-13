@@ -1,0 +1,4 @@
+participante,tarea,series,inicio,fin,segundos,observaciones
+P01,Encontrar y graficar la inflación a 12 meses de Lima 2021-2024 en BCRPData,PN01273PM,,,,
+P01,Encontrar el tipo de cambio interbancario promedio de 2024 y su variación,PN01207PM,,,,
+P01,Comparar la tasa de referencia con la inflación a 12 meses 2021-2024,PD04722MM;PN01273PM,,,,

@@ -1,0 +1,105 @@
+# Configuración del arnés de evaluación de MacroAnalytics (capítulo V de la tesis).
+# Todos los scripts run_oe*.py leen este archivo vía evaluation/common.py.
+# Cambiar un valor aquí cambia el experimento: queda registrado en la procedencia
+# (hash de este archivo) de cada resultado guardado en results/.
+
+semilla: 42
+
+modelos:
+  generador: gpt-4o-mini          # mismo modelo que usa la plataforma (OPENAI_MODEL por defecto)
+  juez: gpt-4o                    # distinto al generador; riesgo de autopreferencia documentado en rubric.md
+  temperatura_juez: 0
+  temperatura_generador_linea_base: 0
+  embeddings: text-embedding-3-small
+  dimension_embeddings: 1024      # debe coincidir con EMBED_DIM de backend/app/core/models.py
+
+# Precios publicados por OpenAI (USD por 1M de tokens) usados SOLO para estimar costos.
+# Verificar contra https://openai.com/api/pricing antes de cada corrida grande.
+precios_usd_por_millon:
+  gpt-4o-mini:
+    entrada: 0.15
+    salida: 0.60
+  gpt-4o:
+    entrada: 2.50
+    salida: 10.00
+  text-embedding-3-small:
+    entrada: 0.02
+    salida: 0.0
+
+presupuesto:
+  usd_maximo: 5.0                 # el rastreador de costos aborta si la estimación acumulada lo supera
+
+recuperacion:
+  valores_k: [5, 8, 12]
+  # Parámetros por defecto de la plataforma (confirmados en el código, commit b0589c9):
+  planificador:                   # app/analysis/rag.py :: fetch_rag_context_for_planner
+    k: 8
+    distancia_maxima: 0.76
+    tipos_doc: [glossary, methodology, series]
+  candidatas_series:              # app/nlq/llm_orchestrator.py :: series_candidates_for_query(k=12, max_distance=0.72)
+    k: 12
+    distancia_maxima: 0.72
+    tipos_doc: [series]
+  asistente:                      # app/analysis/assistant.py
+    k: 5
+    distancia_maxima: 0.75
+  barrido_umbral:                 # sensibilidad de la distancia coseno máxima
+    desde: 0.60
+    hasta: 0.85
+    paso: 0.05
+  # Profundidad con la que se piden vecinos a pgvector antes de aplicar el umbral
+  # (permite medir cuántos documentos descarta cada umbral).
+  profundidad_candidatos: 50
+
+# Correspondencia entre el tipo de análisis del golden set y el analysis_type interno
+# del planificador (OrchestrationResult.analysis_type). "panorama" no tiene un valor
+# interno propio: se considera acertado si el plan contiene 3 o más series.
+mapa_analisis:
+  evolucion: evolution
+  variacion: variation
+  comparacion: comparison
+  dato_puntual: point
+  panorama: null
+
+tolerancias:
+  # Transformaciones (data_processor vs. pandas independiente)
+  transformaciones_abs: 1.0e-9
+  # Cifras mostradas vs. valor de la API de BCRPData.
+  # Regla declarada: una cifra mostrada c coincide con el valor de la API v si
+  #   |c - v| <= max(relativa * |v|, 0.5 * 10^(-d))
+  # donde d es el número de decimales con que se muestra c (media unidad del último
+  # dígito visible; p. ej. "3,45" -> d=2 -> 0.005). Para porcentajes se compara en
+  # puntos porcentuales con la misma regla.
+  cifras_relativa: 0.005          # 0,5 %
+  cifras_regla_redondeo: media_unidad_ultimo_digito
+
+golden_set:
+  ruta: data/golden_set.jsonl
+  proporcion_dev: 0.3
+  proporcion_test: 0.7
+  estratificar_por: tipo
+  # Tipos que se usan en OE1 (localización de series)
+  tipos_series: [canonica, regional, comparacion, ambigua, typo]
+  tipos_conceptuales: [conceptual]
+  tipos_fuera_dominio: [fuera_de_dominio]
+
+oe2:
+  vistas_min: 3
+  vistas_max: 6
+  ventana_reciente_min_puntos: 12
+  dispersion_min_puntos: 24
+
+oe3:
+  muestra_revision_humana: 20
+  presupuesto_usd: 1.50           # tope de ESTA corrida (decidido por el autor); aborta si se supera
+  muestra_informes: 8             # consultas con informe del economista (split test, semilla)
+  tipos_informe: [canonica, regional, comparacion]
+  bootstrap_reps: 10000           # IC 95 % de la diferencia pareada A - B
+  juez_max_tokens: 900
+
+rutas:
+  cache: .cache
+  resultados: results
+  figuras: figures
+  backend: ../backend
+  catalogo_csv: ../backend/data/BCRPData-metadata.csv
