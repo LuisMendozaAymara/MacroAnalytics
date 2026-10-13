@@ -1,6 +1,8 @@
 
 from __future__ import annotations
 
+import os
+
 from app.nlq.llm_orchestrator import OrchestrationResult, get_openai_client, is_openai_available
 from app.core.runtime_log import debug, warn
 
@@ -21,11 +23,12 @@ async def _rag_context(query: str, k: int = 3) -> str:
 _ECONOMIST_SYSTEM = """\
 Eres economista del BCRP. El usuario YA ve varios gráficos con los datos numéricos.
 
-Escribe 2 a 3 oraciones breves (máximo 95 palabras en total):
-- Oración 1: tendencia o patrón principal del período según los datos (sin repetir cifras exactas).
-- Oración 2 (y 3 si hay coyuntura): integra de forma natural hechos de contexto peruano \
+Escribe un informe breve pero completo (4 a 6 oraciones, hasta ~180 palabras):
+- Oraciones 1-2: tendencia o patrón principal del período según los datos (sin repetir cifras exactas).
+- Oraciones siguientes: integra de forma natural hechos de contexto peruano \
 (noticias, políticas, shocks sectoriales o regionales) cuando se proporcionen. \
 Redáctalo como parte del informe, sin decir "según la web", "fuentes externas" ni citar URLs.
+- Cierra con una lectura sintética (implicación o perspectiva), sin dejar la idea a medias.
 - Las cifras oficiales son las de los gráficos BCRP; el contexto web solo explica el entorno.
 
 Reglas:
@@ -33,7 +36,7 @@ Reglas:
 - Usa el nombre legible del indicador (ej. «precio del oro»), NUNCA el título técnico del catálogo.
 - No repitas lo obvio en los gráficos (niveles, picos, fechas puntuales).
 - No cites fuente ni menciones "BCRPData".
-- Sin markdown ni listas.
+- Sin markdown ni listas. Texto corrido que termine en punto final.
 """
 
 _LEVEL_STYLE = {
@@ -203,8 +206,6 @@ async def _overview_with_openai(
     audience_level: str = "ciudadano",
     web_block: str = "",
 ) -> tuple[str, dict[str, int]]:
-    import os
-
     client = get_openai_client()
     model = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
 
@@ -285,14 +286,18 @@ def _build_context(
     return block
 
 
+def _trim_to_last_sentence(text: str) -> str:
+    """Si el modelo se cortó por max_tokens, termina el texto en la última oración completa."""
+    cut = text.rfind(".")
+    return text[: cut + 1] if cut > len(text) // 2 else text
+
+
 async def _analyze_with_openai(
     context: str,
     audience_level: str = "ciudadano",
     *,
     has_web_context: bool = False,
 ) -> tuple[str, dict[str, int]]:
-    import os
-
     client = get_openai_client()
     model = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
     style = _LEVEL_STYLE.get(audience_level, _LEVEL_STYLE["ciudadano"])
@@ -301,15 +306,19 @@ async def _analyze_with_openai(
     response = await client.chat.completions.create(
         model=model,
         temperature=0.3,
-        max_tokens=200 if has_web_context else 120,
+        # ~180 palabras (~250 tokens en español) con margen; más si hay contexto web.
+        max_tokens=420 if has_web_context else 320,
         messages=[
             {"role": "system", "content": system},
             {"role": "user", "content": context},
         ],
     )
-    text = (response.choices[0].message.content or "").strip()
+    choice = response.choices[0]
+    text = (choice.message.content or "").strip()
     if not text:
         raise ValueError("OpenAI devolvió análisis vacío.")
+    if choice.finish_reason == "length":
+        text = _trim_to_last_sentence(text)
 
     u = getattr(response, "usage", None)
     usage = {
@@ -319,7 +328,7 @@ async def _analyze_with_openai(
         "calls": 1,
         "model": model,
     }
-    return text[:480], usage
+    return text, usage
 
 
 def _fallback_analysis(

@@ -127,6 +127,9 @@ export async function fetchAdminMetadataAnalytics(): Promise<MetadataAnalytics> 
   return adminFetch('/admin/analytics/metadata')
 }
 
+/** Clases de sentimiento que emite el backend (normalizadas en minúsculas). */
+export type SentimentKey = 'positive' | 'neutral' | 'negative'
+
 export interface FeedbackSentimentItem {
   id: number | string
   series_code: string
@@ -153,7 +156,7 @@ export interface FeedbackSentimentAnalytics {
   }
   gpt_summary: string | null
   distribution: {
-    sentiment: Array<{ label: string; key: string; count: number }>
+    sentiment: Array<{ label: string; key: SentimentKey; count: number }>
     stars: Array<{ label: string; count: number }>
   }
   by_series: Array<{

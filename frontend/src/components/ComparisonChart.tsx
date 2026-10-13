@@ -1,23 +1,32 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import dynamic from 'next/dynamic'
+import { defineChart, lineY } from '@tanstack/charts'
+import { scaleUtc } from 'd3-scale'
 import { rebaseBase100, type MainSeries } from '@/lib/seriesAnalytics'
+import {
+  CHART_COLORS,
+  CHART_THEME,
+  SMOOTH,
+  cleanAxis,
+  dateGroupTooltip,
+  formatMonthYear,
+  seriesColor,
+  timeExtent,
+  toTimeRows,
+  valueScale,
+  type TimeRow,
+} from '@/lib/chartTheme'
+import AnimatedChart from '@/components/charts/AnimatedChart'
+import ChartLegend from '@/components/charts/ChartLegend'
+import SegmentedButton from '@/components/charts/SegmentedButton'
+import { useTimeZoom, ZoomHint } from '@/components/charts/useTimeZoom'
 
-const Plot = dynamic(() => import('react-plotly.js'), { ssr: false })
-
-const COLORS = ['#3d8fd4', '#2dd4bf', '#f0a93a', '#a78bfa', '#4ade80', '#38bdf8', '#f472b6']
-
-const PALETTE = {
-  bg: '#121c2e',
-  grid: '#2a3f5f',
-  text: '#e8edf4',
-  gray: '#5c7290',
-}
-const FONT_FAMILY = "'IBM Plex Sans', system-ui, sans-serif"
-
-function toDateAxis(d: string): string {
-  return /^\d{4}-\d{2}$/.test(d) ? `${d}-01` : d
+interface CompTrace {
+  id: string
+  name: string
+  color: string
+  rows: TimeRow[]
 }
 
 interface Props {
@@ -45,58 +54,52 @@ export default function ComparisonChart({ series }: Props) {
       return next
     })
 
-  const traces = useMemo(() => {
+  const traces = useMemo<CompTrace[]>(() => {
     return series
       .map((s, i) => ({ s, i }))
       .filter(({ i }) => active.has(i))
-      .map(({ s, i }) => {
-        const color = COLORS[i % COLORS.length]
-        const values = mode === 'base100' ? rebaseBase100(s.values) : s.values
-        return {
-          type: 'scatter' as const,
-          mode: 'lines' as const,
-          name: s.name.length > 42 ? `${s.name.slice(0, 42)}…` : s.name,
-          x: s.dates.map(toDateAxis),
-          y: values,
-          line: { color, width: 2 },
-          connectgaps: true,
-          hovertemplate: '%{x|%b %Y}: %{y:.2f}<extra></extra>',
-        }
-      })
+      .map(({ s, i }) => ({
+        id: `s${i}`,
+        name: s.name.length > 42 ? `${s.name.slice(0, 42)}…` : s.name,
+        // Color estable según la posición de la serie, no según cuáles estén activas.
+        color: seriesColor(i),
+        // La línea une los puntos válidos: los períodos sin dato se omiten.
+        rows: toTimeRows(s.dates, mode === 'base100' ? rebaseBase100(s.values) : s.values),
+      }))
   }, [series, active, mode])
 
-  const layout: Partial<Plotly.Layout> = {
-    paper_bgcolor: PALETTE.bg,
-    plot_bgcolor: PALETTE.bg,
-    font: { family: FONT_FAMILY, color: PALETTE.text, size: 11 },
-    margin: { l: 56, r: 20, t: 12, b: 40 },
-    xaxis: {
-      type: 'date',
-      gridcolor: PALETTE.grid,
-      linecolor: PALETTE.grid,
-      tickfont: { size: 10, color: PALETTE.gray },
-      rangeslider: { visible: true, thickness: 0.06, bgcolor: '#0a0f1a' },
-    },
-    yaxis: {
-      title: {
-        text: mode === 'base100' ? 'Índice (100 = inicio)' : series[0]?.unit || 'Valor',
-        font: { size: 10, color: PALETTE.gray, family: FONT_FAMILY },
+  // Extensión temporal común a las series activas (nunca de ancho cero, aunque
+  // todas tengan una sola fecha).
+  const extent = useMemo(() => timeExtent(traces.flatMap(t => t.rows)), [traces])
+
+  // Zoom (Ctrl+rueda / arrastre); se descarta al cambiar el modo o la extensión.
+  const zoom = useTimeZoom(extent, mode, 'Zoom temporal de la comparación')
+
+  const yTitle = mode === 'base100' ? 'Índice (100 = inicio)' : series[0]?.unit || 'Valor'
+
+  const definition = useMemo(() => {
+    const labels: Record<string, string> = {}
+    for (const t of traces) labels[t.id] = t.name
+
+    return defineChart({
+      marks: traces.map(t =>
+        lineY(t.rows, { id: t.id, x: 'date', y: 'value', stroke: t.color, strokeWidth: 2, curve: SMOOTH }),
+      ),
+      scales: {
+        x: {
+          scale: scaleUtc().domain([zoom.domain[0], zoom.domain[1]]),
+          axis: cleanAxis({ format: formatMonthYear }),
+        },
+        y: valueScale({ label: yTitle }),
       },
-      gridcolor: PALETTE.grid,
-      linecolor: PALETTE.grid,
-      tickfont: { size: 10, color: PALETTE.gray },
-    },
-    legend: {
-      orientation: 'h',
-      y: -0.22,
-      font: { size: 10, family: FONT_FAMILY, color: PALETTE.text },
-      bgcolor: 'rgba(0,0,0,0)',
-    },
-    showlegend: true,
-    hovermode: 'x unified',
-    hoverlabel: { font: { family: FONT_FAMILY, size: 11, color: PALETTE.text }, bgcolor: '#1a2840', bordercolor: PALETTE.grid },
-    dragmode: 'zoom',
-  }
+      controls: zoom.controls,
+      clip: true,
+      // Tooltip único por fecha con una fila por serie activa.
+      focus: 'group-x',
+      theme: CHART_THEME,
+      tooltip: dateGroupTooltip(labels),
+    })
+  }, [traces, zoom.domain, zoom.controls, yTitle])
 
   return (
     <div className="card overflow-hidden">
@@ -105,29 +108,17 @@ export default function ComparisonChart({ series }: Props) {
           Comparación de indicadores
         </span>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
+          <SegmentedButton
+            tone="teal"
+            active={mode === 'level'}
             onClick={() => setMode('level')}
-            className={`px-2 py-1 text-[11px] rounded transition-colors ${
-              mode === 'level'
-                ? 'bg-bcrp-teal text-bcrp-dark-bg font-semibold'
-                : 'text-bcrp-dark-muted hover:text-bcrp-dark-text hover:bg-bcrp-dark-elevated'
-            }`}
             title={sameUnit ? undefined : 'Los indicadores tienen unidades distintas; usa Índice 100 para comparar'}
           >
             Nivel
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('base100')}
-            className={`px-2 py-1 text-[11px] rounded transition-colors ${
-              mode === 'base100'
-                ? 'bg-bcrp-teal text-bcrp-dark-bg font-semibold'
-                : 'text-bcrp-dark-muted hover:text-bcrp-dark-text hover:bg-bcrp-dark-elevated'
-            }`}
-          >
+          </SegmentedButton>
+          <SegmentedButton tone="teal" active={mode === 'base100'} onClick={() => setMode('base100')}>
             Índice 100
-          </button>
+          </SegmentedButton>
         </div>
       </div>
 
@@ -135,7 +126,7 @@ export default function ComparisonChart({ series }: Props) {
       <div className="px-3 py-2 border-b border-bcrp-dark-border/60 flex flex-wrap gap-1.5">
         {series.map((s, i) => {
           const on = active.has(i)
-          const color = COLORS[i % COLORS.length]
+          const color = seriesColor(i)
           return (
             <button
               key={`${s.code}-${i}`}
@@ -145,14 +136,14 @@ export default function ComparisonChart({ series }: Props) {
                 on ? 'text-bcrp-dark-text' : 'text-bcrp-dark-subtle'
               }`}
               style={{
-                borderColor: on ? color : '#2a3f5f',
+                borderColor: on ? color : CHART_COLORS.grid,
                 backgroundColor: on ? `${color}1f` : 'transparent',
               }}
               title={s.name}
             >
               <span
                 className="h-2 w-2 rounded-full shrink-0"
-                style={{ backgroundColor: on ? color : '#3a4a63' }}
+                style={{ backgroundColor: on ? color : CHART_COLORS.gray }}
               />
               <span className="max-w-[220px] truncate">{s.name}</span>
             </button>
@@ -160,18 +151,16 @@ export default function ComparisonChart({ series }: Props) {
         })}
       </div>
 
-      <div className="p-2">
-        <Plot
-          data={traces}
-          layout={layout}
-          config={{
-            responsive: true,
-            displaylogo: false,
-            displayModeBar: true,
-            modeBarButtonsToRemove: ['select2d', 'lasso2d', 'autoScale2d'],
-          }}
-          style={{ width: '100%', height: '420px' }}
-          useResizeHandler
+      <div className="p-2 text-bcrp-dark-text">
+        <ChartLegend
+          items={traces.map(t => ({ label: t.name, color: t.color, kind: 'line' as const }))}
+          trailing={<ZoomHint isZoomed={zoom.isZoomed} onReset={zoom.reset} />}
+        />
+        <AnimatedChart
+          definition={definition}
+          height={420}
+          ariaLabel={`Comparación de indicadores: ${yTitle}`}
+          ariaDescription={`${traces.length} series: ${traces.map(t => t.name).join(', ')}`}
         />
       </div>
     </div>

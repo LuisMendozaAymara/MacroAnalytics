@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { QueryResponse, WebSourceItem } from '@/types'
 import { useLearningProfile } from '@/context/LearningProfileContext'
 import { findTermsInText } from '@/lib/glossary'
@@ -12,6 +12,76 @@ import GlossaryText from './GlossaryText'
 interface Props {
   response: QueryResponse
   main: MainSeries | null
+}
+
+/** Líneas visibles del informe colapsado. */
+const REPORT_PREVIEW_LINES = 6
+
+/** Clases literales por tono (Tailwind necesita los nombres completos en el código). */
+const DISCLOSURE_TONES = {
+  violet: { dot: 'bg-bcrp-violet', text: 'text-bcrp-violet' },
+  amber: { dot: 'bg-bcrp-amber', text: 'text-bcrp-amber' },
+} as const
+
+/** Panel plegable con cabecera en mayúsculas y punto de color. */
+function Disclosure({
+  title,
+  tone,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string
+  tone: keyof typeof DISCLOSURE_TONES
+  open: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  return (
+    <div className="rounded-card border border-bcrp-dark-border/70 bg-bcrp-dark-elevated/30">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="w-full flex items-center justify-between px-3 py-2 text-left hover:bg-bcrp-dark-elevated/40 transition-colors"
+      >
+        <span
+          className={`text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5 ${DISCLOSURE_TONES[tone].text}`}
+        >
+          <span className={`h-1.5 w-1.5 rounded-full ${DISCLOSURE_TONES[tone].dot}`} />
+          {title}
+        </span>
+        <span className="text-bcrp-dark-subtle text-xs">{open ? '▾' : '▸'}</span>
+      </button>
+      {open && children}
+    </div>
+  )
+}
+
+/**
+ * true si el párrafo dentro de `ref` ocupa más de REPORT_PREVIEW_LINES líneas.
+ * Mide alto real (no caracteres), así el botón solo aparece si de verdad recorta.
+ */
+function useOverflowsLines(text: string) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [overflows, setOverflows] = useState(false)
+
+  useLayoutEffect(() => {
+    const box = ref.current
+    if (!box) return
+    const measure = () => {
+      const p = box.firstElementChild
+      if (!(p instanceof HTMLElement)) return
+      const lineHeight = parseFloat(getComputedStyle(p).lineHeight) || 20
+      setOverflows(p.scrollHeight > lineHeight * REPORT_PREVIEW_LINES + 2)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [text])
+
+  return { ref, overflows }
 }
 
 function buildChallenge(
@@ -89,6 +159,13 @@ export default function AnalystReport({ response, main }: Props) {
 
   const [glossaryOpen, setGlossaryOpen] = useState(info.glossaryOpen)
   const [sourcesOpen, setSourcesOpen] = useState(false)
+  const [reportExpanded, setReportExpanded] = useState(false)
+
+  const reportText = sanitizeUserText(economist_analysis)
+  const { ref: reportRef, overflows: reportIsLong } = useOverflowsLines(reportText)
+  // Colapsado se muestra texto plano: line-clamp aplica overflow:hidden y
+  // recortaría los tooltips del glosario.
+  const showPreview = reportIsLong && !reportExpanded
 
   const relevantTerms = useMemo(() => {
     const source = [
@@ -121,27 +198,43 @@ export default function AnalystReport({ response, main }: Props) {
         </p>
       )}
 
-      <GlossaryText
-        text={sanitizeUserText(economist_analysis)}
-        simplify={info.simplify}
-        accent={info.accent}
-        className="text-[13px] text-bcrp-dark-muted leading-relaxed whitespace-pre-line break-words"
-      />
-
-      {webSources.length > 0 && (
-        <div className="rounded-card border border-bcrp-dark-border/70 bg-bcrp-dark-elevated/30">
+      <div className="rounded-card border border-bcrp-dark-border/70 bg-bcrp-dark-elevated/20">
+        <div ref={reportRef} className={`px-3 pt-3 ${showPreview ? 'pb-1' : 'pb-3'}`}>
+          {showPreview ? (
+            <p className="text-[13px] text-bcrp-dark-muted leading-relaxed whitespace-pre-line break-words line-clamp-6">
+              {reportText}
+            </p>
+          ) : (
+            <GlossaryText
+              text={reportText}
+              simplify={info.simplify}
+              accent={info.accent}
+              className="text-[13px] text-bcrp-dark-muted leading-relaxed whitespace-pre-line break-words"
+            />
+          )}
+        </div>
+        {reportIsLong && (
           <button
             type="button"
-            onClick={() => setSourcesOpen(o => !o)}
-            className="w-full flex items-center justify-between px-3 py-2 text-left"
+            onClick={() => setReportExpanded(o => !o)}
+            className="w-full flex items-center justify-between px-3 py-2 text-left border-t border-bcrp-dark-border/50 hover:bg-bcrp-dark-elevated/40 transition-colors"
+            aria-expanded={reportExpanded}
           >
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-bcrp-violet flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-bcrp-violet" />
-              Fuentes consultadas ({webSources.length})
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-bcrp-blue">
+              {reportExpanded ? 'Ocultar informe' : 'Ver informe completo'}
             </span>
-            <span className="text-bcrp-dark-subtle text-xs">{sourcesOpen ? '▾' : '▸'}</span>
+            <span className="text-bcrp-dark-subtle text-xs">{reportExpanded ? '▾' : '▸'}</span>
           </button>
-          {sourcesOpen && (
+        )}
+      </div>
+
+      {webSources.length > 0 && (
+        <Disclosure
+          title={`Fuentes consultadas (${webSources.length})`}
+          tone="violet"
+          open={sourcesOpen}
+          onToggle={() => setSourcesOpen(o => !o)}
+        >
             <ul className="px-3 pb-3 space-y-2.5 border-t border-bcrp-dark-border/50">
               {webSources.map(src => (
                 <li key={src.url || src.title} className="pt-2 first:pt-2.5">
@@ -168,24 +261,16 @@ export default function AnalystReport({ response, main }: Props) {
                 </li>
               ))}
             </ul>
-          )}
-        </div>
+        </Disclosure>
       )}
 
       {relevantTerms.length > 0 && (
-        <div className="rounded-card border border-bcrp-dark-border/70 bg-bcrp-dark-elevated/30">
-          <button
-            type="button"
-            onClick={() => setGlossaryOpen(o => !o)}
-            className="w-full flex items-center justify-between px-3 py-2 text-left"
-          >
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-bcrp-amber flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-bcrp-amber" />
-              Glosario de esta consulta ({relevantTerms.length})
-            </span>
-            <span className="text-bcrp-dark-subtle text-xs">{glossaryOpen ? '▾' : '▸'}</span>
-          </button>
-          {glossaryOpen && (
+        <Disclosure
+          title={`Glosario de esta consulta (${relevantTerms.length})`}
+          tone="amber"
+          open={glossaryOpen}
+          onToggle={() => setGlossaryOpen(o => !o)}
+        >
             <dl className="px-3 pb-3 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
               {relevantTerms.map(t => (
                 <div key={t.term}>
@@ -196,8 +281,7 @@ export default function AnalystReport({ response, main }: Props) {
                 </div>
               ))}
             </dl>
-          )}
-        </div>
+        </Disclosure>
       )}
 
       <div className="rounded-card border border-dashed border-bcrp-dark-border px-3 py-2.5 flex items-start gap-2.5">

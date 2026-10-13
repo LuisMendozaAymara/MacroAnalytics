@@ -11,7 +11,8 @@ import jwt
 from fastapi import Header, HTTPException, Depends
 
 DEFAULT_ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin").strip().lower()
-_DEFAULT_ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin123")
+# `or`: un ADMIN_PASSWORD vacío en .env no debe dejar la cuenta sin contraseña.
+_DEFAULT_ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD") or "admin123"
 
 _WEAK_SECRETS = frozenset({"", "macro-analytics-dev-secret", "changeme", "secret"})
 _TOKEN_TTL_HOURS = int(os.getenv("AUTH_TOKEN_TTL_HOURS", "168"))  # 7 días

@@ -2,11 +2,11 @@
 
 Plataforma web para consultar indicadores macroeconómicos del Banco Central de Reserva del Perú (BCRP) en lenguaje natural o de forma guiada. Los valores numéricos vienen de la API oficial BCRPData.
 
-Stack: FastAPI · PostgreSQL/pgvector · OpenAI · Next.js · Plotly
+Stack: FastAPI · PostgreSQL/pgvector · OpenAI · Next.js · TanStack Charts
 
 ## Requisitos
 
-- Docker Desktop (recomendado) o Python 3.11+ y Node.js 20+
+- Docker Desktop con Compose v2.20+ (recomendado) o Python 3.11+ y Node.js 20+
 - Clave OpenAI opcional (sin ella la app funciona con reglas locales)
 
 ## Arranque con Docker
@@ -17,10 +17,16 @@ cd macro-analytics
 cp backend/.env.example backend/.env
 ```
 
-Edita `backend/.env`: define `AUTH_SECRET` y, si quieres IA completa, `OPENAI_API_KEY`.
+Edita `backend/.env`: define `AUTH_SECRET`, `DATABASE_URL` (Supabase, pooler 6543) y, si quieres IA completa, `OPENAI_API_KEY`.
 
 ```bash
 docker compose up --build
+```
+
+Para usar Postgres local en vez de Supabase, pon `DATABASE_URL=postgresql://macroanalytics:macroanalytics@db:5432/macroanalytics` y levanta el perfil `local-db`:
+
+```bash
+docker compose --profile local-db up --build
 ```
 
 - Frontend: http://localhost:3000

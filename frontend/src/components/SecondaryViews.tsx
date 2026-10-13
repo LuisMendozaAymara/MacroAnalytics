@@ -92,13 +92,15 @@ export default function SecondaryViews({ response }: { response: QueryResponse }
     setActive(defaultTab)
   }, [defaultTab, response.query_text])
 
+  // Antes del retorno temprano: el orden de hooks debe ser estable.
+  const activeIdx = Math.max(0, Math.min(active, sections.length - 1))
+  const palette = useMemo(() => rotatedPalette(activeIdx), [activeIdx])
+
   if (sections.length === 0) return null
 
-  const activeIdx = Math.min(active, sections.length - 1)
   const current = sections[activeIdx]
   const single = current.charts.length === 1
   const accent = SECTION_ACCENTS[activeIdx % SECTION_ACCENTS.length]
-  const palette = rotatedPalette(activeIdx)
 
   return (
     <div>

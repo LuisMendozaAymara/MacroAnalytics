@@ -37,3 +37,15 @@
     @apply flex items-start gap-3 border border-bcrp-dark-border rounded-card p-3 cursor-pointer hover:border-bcrp-blue/60 transition-colors has-[:checked]:border-bcrp-blue has-[:checked]:bg-bcrp-dark-elevated;
   }
 }
+
+/* Tooltip de gráficos TanStack Charts (clase TOOLTIP_CLASS en lib/chartTheme.ts) */
+.ma-chart-tooltip {
+  --ts-chart-tooltip-background: rgba(18, 28, 46, 0.96);
+  --ts-chart-tooltip-color: #e8edf4;
+  --ts-chart-tooltip-border: 1px solid #2a3f5f;
+  --ts-chart-tooltip-border-radius: 0.5rem;
+  --ts-chart-tooltip-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --ts-chart-tooltip-padding: 0.5rem 0.75rem;
+  --ts-chart-tooltip-font: 500 12px/1.4 var(--font-sans), system-ui, sans-serif;
+  backdrop-filter: blur(6px);
+}

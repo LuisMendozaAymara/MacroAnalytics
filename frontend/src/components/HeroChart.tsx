@@ -1,7 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import dynamic from 'next/dynamic'
+import { areaY, defineChart, lineY } from '@tanstack/charts'
+import { scaleUtc } from 'd3-scale'
 import {
   linearTrend,
   movingAverage,
@@ -11,22 +12,24 @@ import {
   type MainSeries,
   type TransformKind,
 } from '@/lib/seriesAnalytics'
-
-const Plot = dynamic(() => import('react-plotly.js'), { ssr: false })
-
-const PALETTE = {
-  blue: '#3d8fd4',
-  violet: '#a78bfa',
-  amber: '#f0a93a',
-  green: '#4ade80',
-  red: '#f87171',
-  gray: '#5c7290',
-  bg: '#121c2e',
-  grid: '#2a3f5f',
-  text: '#e8edf4',
-}
-
-const FONT_FAMILY = "'IBM Plex Sans', system-ui, sans-serif"
+import {
+  CHART_COLORS as PALETTE,
+  CHART_THEME,
+  SMOOTH,
+  areaBaseline,
+  cleanAxis,
+  dateGroupTooltip,
+  formatMonthYear,
+  signedBarMarks,
+  timeExtent,
+  toTimeRows,
+  valueScale,
+  verticalGradient,
+} from '@/lib/chartTheme'
+import AnimatedChart from '@/components/charts/AnimatedChart'
+import ChartLegend, { type LegendItem } from '@/components/charts/ChartLegend'
+import SegmentedButton from '@/components/charts/SegmentedButton'
+import { useTimeZoom, ZoomHint } from '@/components/charts/useTimeZoom'
 
 interface Props {
   main: MainSeries
@@ -40,10 +43,6 @@ const TRANSFORMS: { key: TransformKind; label: string; hint: string }[] = [
 ]
 
 const MA_OPTIONS = [0, 3, 6, 12]
-
-function toDateAxis(d: string): string {
-  return /^\d{4}-\d{2}$/.test(d) ? `${d}-01` : d
-}
 
 export default function HeroChart({ main }: Props) {
   const ppy = periodsPerYear(main.frequency)
@@ -75,15 +74,27 @@ export default function HeroChart({ main }: Props) {
     const count = rangeYears === 'max' ? main.dates.length : Math.min(main.dates.length, rangeYears * ppy)
     const start = main.dates.length - count
 
-    const dates = main.dates.slice(start).map(toDateAxis)
+    // Se conservan todas las fechas (también las nulas) para que la media móvil y
+    // la tendencia queden alineadas; cada serie descarta luego sus propios huecos.
+    const dates = main.dates.slice(start)
     let values = fullTransformed.slice(start)
     if (transform === 'base100') values = rebaseBase100(values)
 
     const ma = maWindow > 1 ? movingAverage(values, maWindow) : null
     const trend = showTrend ? linearTrend(values) : null
 
-    return { isBar, dates, values, ma, trend }
+    // Cada fila ocupa su período: de su fecha a la siguiente de la lista completa.
+    const rows = toTimeRows(dates, values)
+    const maRows = ma ? toTimeRows(dates, ma) : null
+    const trendRows = trend ? toTimeRows(dates, trend) : null
+    // Las barras llegan al fin del último período; nunca es un rango de ancho cero.
+    const extent = timeExtent(rows, { includeEnd: isBar })
+
+    return { isBar, rows, maRows, trendRows, extent, periods: dates.length }
   }, [main, transform, ppy, rangeYears, maWindow, showTrend])
+
+  // Zoom (Ctrl+rueda / arrastre); se descarta al cambiar de serie, rango o transformación.
+  const zoom = useTimeZoom(chart.extent, `${main.code}|${rangeYears}|${transform}`, 'Zoom temporal del gráfico')
 
   const yTitle = useMemo(() => {
     if (transform === 'base100') return 'Índice (100 = inicio)'
@@ -92,99 +103,71 @@ export default function HeroChart({ main }: Props) {
     return main.unit || 'Valor'
   }, [transform, main.isPct, main.unit])
 
-  const traces = useMemo(() => {
-    const data: Plotly.Data[] = []
+  const lineColor = transform === 'base100' ? PALETTE.violet : PALETTE.blue
+  const maLabel = `Media móvil ${maWindow}`
 
-    if (chart.isBar) {
-      data.push({
-        type: 'bar',
-        name: main.name,
-        x: chart.dates,
-        y: chart.values,
-        marker: {
-          color: chart.values.map(v =>
-            v === null ? PALETTE.gray : v >= 0 ? PALETTE.green : PALETTE.red,
-          ),
-          line: { width: 0 },
+  const definition = useMemo(() => {
+    const { rows, maRows, trendRows } = chart
+    const overlays = [
+      ...(maRows
+        ? [lineY(maRows, {
+            id: 'ma', x: 'date', y: 'value', stroke: PALETTE.amber, strokeWidth: 1.75, strokeDasharray: '2 4', curve: SMOOTH,
+          })]
+        : []),
+      ...(trendRows
+        ? [lineY(trendRows, {
+            id: 'trend', x: 'date', y: 'value', stroke: PALETTE.violet, strokeWidth: 1.5, strokeDasharray: '6 4',
+          })]
+        : []),
+    ]
+
+    const marks = chart.isBar
+      ? [
+          ...signedBarMarks(rows, { x: r => r.date, x1: r => r.date, x2: r => r.end }, { id: 'bars' }),
+          ...overlays,
+        ]
+      : [
+          areaY(rows, {
+            id: 'area', x: 'date', y1: areaBaseline(rows.map(r => r.value)), y2: 'value',
+            fill: 'url(#hero-fill)', fillOpacity: 1, curve: SMOOTH,
+          }),
+          lineY(rows, { id: 'main', x: 'date', y: 'value', stroke: lineColor, strokeWidth: 2.25, curve: SMOOTH }),
+          ...overlays,
+        ]
+
+    // Área, línea y barras son la misma serie: una sola fila en el tooltip.
+    const mainLabel = { label: main.name, series: 'main' }
+
+    return defineChart({
+      marks,
+      scales: {
+        x: {
+          scale: scaleUtc().domain([zoom.domain[0], zoom.domain[1]]),
+          axis: cleanAxis({ format: formatMonthYear }),
         },
-        hovertemplate: '%{x|%b %Y}: %{y:.2f}<extra></extra>',
-      })
-    } else {
-      const lineColor = transform === 'base100' ? PALETTE.violet : PALETTE.blue
-      data.push({
-        type: 'scatter',
-        mode: 'lines',
-        name: main.name,
-        x: chart.dates,
-        y: chart.values,
-        line: { color: lineColor, width: 2.2 },
-        fill: 'tozeroy',
-        fillcolor: `${lineColor}1f`,
-        connectgaps: true,
-        hovertemplate: '%{x|%b %Y}: %{y:.2f}<extra></extra>',
-      })
-    }
+        y: valueScale({ label: yTitle }),
+      },
+      controls: zoom.controls,
+      gradients: [verticalGradient('hero-fill', lineColor)],
+      clip: true,
+      focus: 'group-x',
+      theme: CHART_THEME,
+      tooltip: dateGroupTooltip({
+        area: { ...mainLabel, color: lineColor },
+        main: mainLabel,
+        'bars-up': mainLabel,
+        'bars-down': mainLabel,
+        ma: maLabel,
+        trend: 'Tendencia',
+      }),
+    })
+  }, [chart, zoom.domain, zoom.controls, yTitle, lineColor, main.name, maLabel])
 
-    if (chart.ma) {
-      data.push({
-        type: 'scatter',
-        mode: 'lines',
-        name: `Media móvil ${maWindow}`,
-        x: chart.dates,
-        y: chart.ma,
-        line: { color: PALETTE.amber, width: 1.5, dash: 'dot' },
-        connectgaps: true,
-        hoverinfo: 'skip',
-      })
-    }
-
-    if (chart.trend) {
-      data.push({
-        type: 'scatter',
-        mode: 'lines',
-        name: 'Tendencia',
-        x: chart.dates,
-        y: chart.trend,
-        line: { color: PALETTE.violet, width: 1.5, dash: 'dash' },
-        hoverinfo: 'skip',
-      })
-    }
-
-    return data
-  }, [chart, main.name, transform, maWindow])
-
-  const layout: Partial<Plotly.Layout> = {
-    paper_bgcolor: PALETTE.bg,
-    plot_bgcolor: PALETTE.bg,
-    font: { family: FONT_FAMILY, color: PALETTE.text, size: 11 },
-    margin: { l: 56, r: 20, t: 12, b: 40 },
-    xaxis: {
-      type: 'date',
-      gridcolor: PALETTE.grid,
-      linecolor: PALETTE.grid,
-      tickfont: { size: 10, color: PALETTE.gray },
-      rangeslider: { visible: true, thickness: 0.06, bgcolor: '#0a0f1a' },
-    },
-    yaxis: {
-      title: { text: yTitle, font: { size: 10, color: PALETTE.gray, family: FONT_FAMILY } },
-      gridcolor: PALETTE.grid,
-      linecolor: PALETTE.grid,
-      zeroline: chart.isBar,
-      zerolinecolor: PALETTE.text,
-      tickfont: { size: 10, color: PALETTE.gray },
-    },
-    legend: {
-      orientation: 'h',
-      y: 1.08,
-      x: 0,
-      font: { size: 10, family: FONT_FAMILY, color: PALETTE.text },
-      bgcolor: 'rgba(0,0,0,0)',
-    },
-    showlegend: traces.length > 1,
-    hovermode: 'x unified',
-    hoverlabel: { font: { family: FONT_FAMILY, size: 11, color: PALETTE.text }, bgcolor: '#1a2840', bordercolor: PALETTE.grid },
-    dragmode: 'zoom',
-  }
+  const legend: LegendItem[] = [
+    { label: main.name, color: chart.isBar ? PALETTE.green : lineColor, kind: chart.isBar ? 'box' : 'line' },
+    ...(chart.maRows ? [{ label: maLabel, color: PALETTE.amber, kind: 'dash' as const }] : []),
+    ...(chart.trendRows ? [{ label: 'Tendencia', color: PALETTE.violet, kind: 'dash' as const }] : []),
+  ]
 
   return (
     <div className="card overflow-hidden">
@@ -193,18 +176,9 @@ export default function HeroChart({ main }: Props) {
         {/* Rango temporal */}
         <div className="flex items-center gap-1">
           {rangeButtons.map(r => (
-            <button
-              key={String(r)}
-              type="button"
-              onClick={() => setRangeYears(r)}
-              className={`px-2 py-1 text-[11px] rounded transition-colors ${
-                rangeYears === r
-                  ? 'bg-bcrp-cyan text-bcrp-dark-bg font-semibold'
-                  : 'text-bcrp-dark-muted hover:text-bcrp-dark-text hover:bg-bcrp-dark-elevated'
-              }`}
-            >
+            <SegmentedButton key={String(r)} tone="cyan" active={rangeYears === r} onClick={() => setRangeYears(r)}>
               {r === 'max' ? 'MÁX' : `${r}A`}
-            </button>
+            </SegmentedButton>
           ))}
         </div>
 
@@ -213,19 +187,15 @@ export default function HeroChart({ main }: Props) {
         {/* Transformaciones */}
         <div className="flex items-center gap-1 flex-wrap">
           {TRANSFORMS.map(t => (
-            <button
+            <SegmentedButton
               key={t.key}
-              type="button"
+              tone="blue"
+              active={transform === t.key}
               onClick={() => setTransform(t.key)}
               title={t.hint}
-              className={`px-2 py-1 text-[11px] rounded transition-colors ${
-                transform === t.key
-                  ? 'bg-bcrp-blue text-white font-semibold'
-                  : 'text-bcrp-dark-muted hover:text-bcrp-dark-text hover:bg-bcrp-dark-elevated'
-              }`}
             >
               {t.label}
-            </button>
+            </SegmentedButton>
           ))}
         </div>
 
@@ -235,49 +205,35 @@ export default function HeroChart({ main }: Props) {
         <div className="flex items-center gap-1">
           <span className="text-[10px] text-bcrp-dark-subtle uppercase tracking-wide">MM</span>
           {MA_OPTIONS.map(w => (
-            <button
-              key={w}
-              type="button"
-              onClick={() => setMaWindow(w)}
-              className={`px-2 py-1 text-[11px] rounded transition-colors ${
-                maWindow === w
-                  ? 'bg-bcrp-amber text-bcrp-dark-bg font-semibold'
-                  : 'text-bcrp-dark-muted hover:text-bcrp-dark-text hover:bg-bcrp-dark-elevated'
-              }`}
-            >
+            <SegmentedButton key={w} tone="amber" active={maWindow === w} onClick={() => setMaWindow(w)}>
               {w === 0 ? 'Off' : w}
-            </button>
+            </SegmentedButton>
           ))}
         </div>
 
         {/* Tendencia */}
-        <button
-          type="button"
+        <SegmentedButton
+          tone="violet"
+          outlined
+          className="ml-auto"
+          active={showTrend}
           onClick={() => setShowTrend(v => !v)}
-          className={`ml-auto px-2 py-1 text-[11px] rounded border transition-colors ${
-            showTrend
-              ? 'bg-bcrp-violet text-white border-bcrp-violet font-semibold'
-              : 'text-bcrp-dark-muted border-bcrp-dark-border hover:text-bcrp-dark-text'
-          }`}
         >
           Tendencia
-        </button>
+        </SegmentedButton>
       </div>
 
       {/* Gráfico */}
-      <div className="p-2">
-        <Plot
-          data={traces}
-          layout={layout}
-          config={{
-            responsive: true,
-            displaylogo: false,
-            displayModeBar: true,
-            modeBarButtonsToRemove: ['select2d', 'lasso2d', 'autoScale2d'],
-            toImageButtonOptions: { format: 'png', filename: main.code, scale: 2 },
-          }}
-          style={{ width: '100%', height: '460px' }}
-          useResizeHandler
+      <div className="p-2 text-bcrp-dark-text">
+        <ChartLegend
+          items={legend.length > 1 ? legend : []}
+          trailing={<ZoomHint isZoomed={zoom.isZoomed} onReset={zoom.reset} />}
+        />
+        <AnimatedChart
+          definition={definition}
+          height={440}
+          ariaLabel={`${main.name}: ${yTitle}`}
+          ariaDescription={`Serie ${main.code}, ${chart.periods} períodos`}
         />
       </div>
     </div>

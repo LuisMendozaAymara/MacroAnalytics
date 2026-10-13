@@ -1,22 +1,71 @@
 'use client'
 
+import { useId, useMemo } from 'react'
+import { areaY, defineChart, lineY } from '@tanstack/charts'
+import { scaleLinear } from '@tanstack/charts/scales/linear'
+import { scaleUtc } from 'd3-scale'
 import { PopularSeries } from '@/types'
-import dynamic from 'next/dynamic'
-
-const Plot = dynamic(() => import('react-plotly.js'), { ssr: false })
+import {
+  CHART_COLORS,
+  CHART_THEME,
+  SMOOTH,
+  areaBaseline,
+  timeExtent,
+  toTimeRows,
+  verticalGradient,
+  type TimeRow,
+} from '@/lib/chartTheme'
+import AnimatedChart from '@/components/charts/AnimatedChart'
 
 interface Props {
   item: PopularSeries
   onClick: (queryText: string) => void
 }
 
-const SPARK_COLOR = '#3d8fd4'
-const BG = '#121c2e'
-const GRID = '#1e2e47'
+type Trend = 'up' | 'down' | 'flat'
 
-function Sparkline({ data }: { data: { date: string; value: number | null }[] }) {
-  const valid = data.filter(p => p.value !== null)
-  if (valid.length < 2) {
+/** Presentación de la tendencia, compartida por el sparkline y la flecha del pie. */
+const TREND_STYLE: Record<Trend, { color: string; arrow: string; label: string }> = {
+  up: { color: CHART_COLORS.green, arrow: '↑', label: 'al alza' },
+  down: { color: CHART_COLORS.red, arrow: '↓', label: 'a la baja' },
+  flat: { color: CHART_COLORS.muted, arrow: '→', label: 'estable' },
+}
+
+function Sparkline({ rows, trend, name }: { rows: readonly TimeRow[]; trend: Trend; name: string }) {
+  const lineColor = TREND_STYLE[trend].color
+
+  // Id de degradado único por tarjeta: varias PopularCard conviven en la página.
+  const gradientId = `spark-fill-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`
+
+  const definition = useMemo(() => {
+    const [start, end] = timeExtent(rows)
+    return defineChart({
+      marks: [
+        areaY(rows, {
+          id: 'area', x: 'date', y1: areaBaseline(rows.map(r => r.value)), y2: 'value',
+          fill: `url(#${gradientId})`, fillOpacity: 1, curve: SMOOTH,
+        }),
+        lineY(rows, { id: 'line', x: 'date', y: 'value', stroke: lineColor, strokeWidth: 2, curve: SMOOTH }),
+      ],
+      scales: {
+        x: { scale: scaleUtc().domain([start, end]), axis: false },
+        y: { scale: scaleLinear, axis: false },
+      },
+      gradients: [verticalGradient(gradientId, lineColor, 0.35, 0)],
+      // Sparkline estático: sin ejes, foco ni tooltip. Margen mínimo para que
+      // el trazo no se recorte en los bordes.
+      guides: false,
+      margin: { top: 2, right: 1, bottom: 0, left: 1 },
+      clip: true,
+      focus: false,
+      pointer: false,
+      keyboard: false,
+      tooltip: false,
+      theme: CHART_THEME,
+    })
+  }, [rows, lineColor, gradientId])
+
+  if (rows.length < 2) {
     return (
       <div className="h-14 flex items-center justify-center text-[10px] text-bcrp-dark-subtle">
         Sin datos recientes
@@ -24,63 +73,35 @@ function Sparkline({ data }: { data: { date: string; value: number | null }[] })
     )
   }
 
-  const first = valid[0].value as number
-  const last = valid[valid.length - 1].value as number
-  const up = last >= first
-  const lineColor = up ? '#66bb6a' : '#e57373'
-
   return (
-    <Plot
-      data={[
-        {
-          type: 'scatter',
-          mode: 'lines',
-          x: valid.map(p => p.date),
-          y: valid.map(p => p.value),
-          line: { color: lineColor, width: 1.5 },
-          fill: 'tozeroy',
-          fillcolor: `${lineColor}18`,
-          hoverinfo: 'skip',
-          connectgaps: true,
-        },
-      ]}
-      layout={{
-        paper_bgcolor: BG,
-        plot_bgcolor: BG,
-        margin: { l: 0, r: 0, t: 0, b: 0 },
-        xaxis: { visible: false },
-        yaxis: { visible: false },
-        showlegend: false,
-        height: 56,
-      }}
-      config={{ displayModeBar: false, responsive: true }}
-      style={{ width: '100%', height: '56px' }}
-    />
+    <div className="text-bcrp-dark-text">
+      <AnimatedChart
+        definition={definition}
+        height={56}
+        tabIndex={-1}
+        ariaLabel={`Evolución reciente de ${name}`}
+        ariaDescription={`${rows.length} observaciones, tendencia ${TREND_STYLE[trend].label}`}
+      />
+    </div>
   )
 }
 
 export default function PopularCard({ item, onClick }: Props) {
-  const sparkData = item.sparkline.map(p => ({ date: p.date, value: p.value }))
-  const valid = sparkData.filter(p => p.value !== null)
-  const lastValue = valid.length > 0 ? (valid[valid.length - 1].value as number) : null
-  const prevValue = valid.length > 1 ? (valid[valid.length - 2].value as number) : null
-  const trend =
-    lastValue !== null && prevValue !== null
-      ? lastValue > prevValue
+  // Solo puntos válidos: la línea une los períodos con dato y omite los huecos.
+  const rows = useMemo(
+    () => toTimeRows(item.sparkline.map(p => p.date), item.sparkline.map(p => p.value)),
+    [item.sparkline],
+  )
+  // Una sola comparación (último vs. anterior) colorea el sparkline y la flecha.
+  const lastValue = rows.length > 0 ? rows[rows.length - 1].value : null
+  const prevValue = rows.length > 1 ? rows[rows.length - 2].value : null
+  const trend: Trend =
+    lastValue === null || prevValue === null || lastValue === prevValue
+      ? 'flat'
+      : lastValue > prevValue
         ? 'up'
-        : lastValue < prevValue
-          ? 'down'
-          : 'flat'
-      : 'flat'
-
-  const trendClass =
-    trend === 'up'
-      ? 'text-emerald-400'
-      : trend === 'down'
-        ? 'text-red-400'
-        : 'text-bcrp-dark-subtle'
-
-  const trendArrow = trend === 'up' ? '↑' : trend === 'down' ? '↓' : '→'
+        : 'down'
+  const trendStyle = TREND_STYLE[trend]
 
   return (
     <button
@@ -100,7 +121,7 @@ export default function PopularCard({ item, onClick }: Props) {
 
       {/* Sparkline */}
       <div className="my-2 -mx-1">
-        <Sparkline data={sparkData} />
+        <Sparkline rows={rows} trend={trend} name={item.series_name} />
       </div>
 
       {/* Pie */}
@@ -108,8 +129,8 @@ export default function PopularCard({ item, onClick }: Props) {
         <div className="flex items-baseline gap-1">
           {lastValue !== null && (
             <>
-              <span className={`text-sm font-semibold tabular-nums ${trendClass}`}>
-                {trendArrow} {lastValue.toFixed(2)}
+              <span className="text-sm font-semibold tabular-nums" style={{ color: trendStyle.color }}>
+                {trendStyle.arrow} {lastValue.toFixed(2)}
               </span>
               <span className="text-[10px] text-bcrp-dark-subtle">{item.unit}</span>
             </>

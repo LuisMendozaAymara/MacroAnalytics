@@ -5,7 +5,8 @@ import os
 import ssl
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import SplitResult, parse_qsl, urlencode, urlsplit, urlunsplit
+from uuid import uuid4
 
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -13,17 +14,24 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import NullPool
 from sqlalchemy import text
 
 from app.core.runtime_log import debug, warn
 
-_RAW_DATABASE_URL: str = os.getenv(
-    "DATABASE_URL",
-    "postgresql+asyncpg://macroanalytics:macroanalytics@localhost:5432/macroanalytics",
-)
+_LOCAL_DATABASE_URL = "postgresql+asyncpg://macroanalytics:macroanalytics@localhost:5432/macroanalytics"
+
+# `or` y no default de getenv: env_file de Docker exporta DATABASE_URL="" si está vacío.
+_RAW_DATABASE_URL: str = os.getenv("DATABASE_URL") or _LOCAL_DATABASE_URL
+if _RAW_DATABASE_URL == _LOCAL_DATABASE_URL:
+    warn(
+        "DATABASE_URL no está definido en backend/.env: se intentará Postgres en localhost. "
+        "Para Supabase copia la cadena del Transaction pooler; para Docker local usa "
+        "...@db:5432/macroanalytics con --profile local-db."
+    )
 
 
-def _normalize_db_url(raw: str) -> tuple[str, object]:
+def _normalize_db_url(raw: str) -> tuple[str, SplitResult]:
     """
     Normaliza la URL para el driver asyncpg y devuelve (url, split_parts).
     - Acepta esquemas postgres:// y postgresql:// (Supabase entrega estos).
@@ -48,11 +56,11 @@ def _normalize_db_url(raw: str) -> tuple[str, object]:
     return normalized, parts
 
 
-def _build_connect_args(parts: object) -> dict:
+def _build_connect_args(parts: SplitResult, pooler: bool) -> dict:
     """SSL y compatibilidad con el pooler (pgBouncer) de Supabase para asyncpg."""
-    host = getattr(parts, "hostname", None) or ""
-    port = getattr(parts, "port", None)
-    is_local = host in ("localhost", "127.0.0.1", "::1", "")
+    host = parts.hostname or ""
+    # "db" es el servicio Postgres del perfil Docker local-db (sin SSL).
+    is_local = host in ("localhost", "127.0.0.1", "::1", "", "db")
 
     connect_args: dict = {}
 
@@ -97,35 +105,51 @@ def _build_connect_args(parts: object) -> dict:
 
         connect_args["ssl"] = ctx
 
-    # Pooler en modo transaction (pgBouncer): desactivar caché de prepared statements.
-    pooler = (
-        port == 6543
-        or "pooler.supabase" in host
-        or os.getenv("DB_DISABLE_STATEMENT_CACHE", "false").lower() == "true"
-    )
+    # Pooler en modo transaction (pgBouncer): desactivar caché de prepared statements
+    # y usar nombres únicos (asyncpg + Supabase pooler 6543).
     if pooler:
         connect_args["statement_cache_size"] = 0
+        connect_args["prepared_statement_name_func"] = (
+            lambda: f"__asyncpg_{uuid4().hex}__"
+        )
 
     return connect_args
 
 
+def _uses_transaction_pooler(parts: SplitResult) -> bool:
+    host = parts.hostname or ""
+    return (
+        parts.port == 6543
+        or "pooler.supabase" in host
+        or os.getenv("DB_DISABLE_STATEMENT_CACHE", "false").lower() == "true"
+    )
+
+
+def _engine_kwargs(parts: SplitResult) -> dict:
+    """
+    Configuración completa del engine según el destino, decidida en un solo lugar
+    para que connect_args y pool no puedan quedar desalineados.
+    Con el pooler de Supabase (pgBouncer, modo transaction) usamos NullPool: el
+    pooler ya reutiliza conexiones y un pool local retendría conexiones que
+    pgBouncer reasigna entre clientes.
+    """
+    pooler = _uses_transaction_pooler(parts)
+    kwargs: dict = {"echo": False, "connect_args": _build_connect_args(parts, pooler)}
+    if pooler:
+        kwargs["poolclass"] = NullPool
+    else:
+        kwargs.update(pool_pre_ping=True, pool_size=5, max_overflow=10)
+
+    debug(
+        f"Destino BD: {parts.hostname or 'local'} | "
+        f"SSL: {'sí' if 'ssl' in kwargs['connect_args'] else 'no'} | "
+        f"pooler: {'sí' if pooler else 'no'}"
+    )
+    return kwargs
+
+
 DATABASE_URL, _url_parts = _normalize_db_url(_RAW_DATABASE_URL)
-_connect_args = _build_connect_args(_url_parts)
-
-_host = getattr(_url_parts, "hostname", None) or "local"
-debug(
-    f"Destino BD: {_host} | SSL: {'sí' if 'ssl' in _connect_args else 'no'} | "
-    f"pooler: {'sí' if _connect_args.get('statement_cache_size') == 0 else 'no'}"
-)
-
-engine = create_async_engine(
-    DATABASE_URL,
-    echo=False,
-    pool_pre_ping=True,
-    pool_size=5,
-    max_overflow=10,
-    connect_args=_connect_args,
-)
+engine = create_async_engine(DATABASE_URL, **_engine_kwargs(_url_parts))
 
 AsyncSessionLocal = async_sessionmaker(
     engine,

@@ -1,169 +1,58 @@
 'use client'
 
-import dynamic from 'next/dynamic'
 import { useMemo } from 'react'
+import { barX, barY, defineChart, rect, text } from '@tanstack/charts'
+import { scaleBand } from '@tanstack/charts/scales/band'
+import type { ChartPoint } from '@tanstack/charts/types'
+import { hierarchy, treemap as d3Treemap } from 'd3-hierarchy'
+import { scaleLinear as d3ScaleLinear } from 'd3-scale'
+import type { MetadataAnalytics, TermBubbleNode } from '@/lib/adminApi'
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
-import { ParentSize } from '@visx/responsive'
-import { Wordcloud } from '@visx/wordcloud'
-import { Text } from '@visx/text'
-import { scaleSqrt } from '@visx/scale'
-import type { MetadataAnalytics } from '@/lib/adminApi'
+  BAR_RADIUS,
+  CHART_THEME,
+  GRID,
+  cleanAxis,
+  formatNumber,
+  seriesColor,
+  styledTooltip,
+  valueScale,
+} from '@/lib/chartTheme'
+import AnimatedChart from '@/components/charts/AnimatedChart'
+import { ADMIN_PALETTE } from './theme'
+import { ChartCard, EmptyChart, KpiTile, WordCloud } from './ui'
 
-const ResponsiveCirclePacking = dynamic(
-  () => import('@nivo/circle-packing').then(m => m.ResponsiveCirclePacking),
-  { ssr: false },
-)
+/** Opacidad de relleno de las celdas del treemap. */
+const CELL_OPACITY = 0.85
 
-const PALETTE = {
-  bg: '#0d1117',
-  panel: '#161b22',
-  border: '#30363d',
-  text: '#e6edf3',
-  muted: '#8b949e',
-  blue: '#58a6ff',
-  green: '#3fb950',
-  amber: '#d29922',
-  purple: '#a371f7',
-  teal: '#39d353',
-  pink: '#f778ba',
-  coral: '#ff7b72',
-  cyan: '#56d4dd',
+function hexToRgb(hex: string): [number, number, number] {
+  const n = Number.parseInt(hex.replace('#', '').slice(0, 6), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
 
-const CHART_COLORS = [
-  PALETTE.blue,
-  PALETTE.teal,
-  PALETTE.purple,
-  PALETTE.amber,
-  PALETTE.green,
-  PALETTE.pink,
-  PALETTE.coral,
-  PALETTE.cyan,
-  '#79c0ff',
-  '#d2a8ff',
-]
-
-const WORD_COLORS = CHART_COLORS
-
-const NIVO_THEME = {
-  background: 'transparent',
-  textColor: PALETTE.text,
-  fontSize: 11,
-  tooltip: {
-    container: {
-      background: PALETTE.bg,
-      color: PALETTE.text,
-      fontSize: 12,
-      borderRadius: 8,
-      border: `1px solid ${PALETTE.border}`,
-      boxShadow: '0 10px 28px rgba(0,0,0,0.45)',
-      padding: '8px 12px',
-    },
-  },
-}
-
-const TOOLTIP_STYLE = {
-  contentStyle: {
-    background: PALETTE.bg,
-    border: `1px solid ${PALETTE.border}`,
-    borderRadius: 8,
-    fontSize: 12,
-    color: PALETTE.text,
-    boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
-  },
-  labelStyle: { color: PALETTE.muted, marginBottom: 4 },
-  itemStyle: { color: PALETTE.text },
-  cursor: { fill: 'rgba(88,166,255,0.1)' },
-}
-
-function KpiTile({
-  label,
-  value,
-  sub,
-  accent,
-}: {
-  label: string
-  value: string | number
-  sub?: string
-  accent: string
-}) {
-  return (
-    <div
-      className="rounded-xl border px-4 py-3 min-h-[92px] flex flex-col justify-between"
-      style={{ background: PALETTE.panel, borderColor: PALETTE.border }}
-    >
-      <p className="text-[10px] uppercase tracking-[0.14em] font-semibold" style={{ color: PALETTE.muted }}>
-        {label}
-      </p>
-      <p className="text-2xl font-semibold tabular-nums leading-none mt-2" style={{ color: accent }}>
-        {value}
-      </p>
-      {sub && (
-        <p className="text-[10px] mt-1 truncate" style={{ color: PALETTE.muted }}>
-          {sub}
-        </p>
-      )}
-    </div>
-  )
+/**
+ * Color de texto legible sobre una celda: mezcla el relleno semitransparente con
+ * el fondo del panel y elige texto oscuro o blanco según la luminancia relativa.
+ */
+function labelColorFor(fill: string): string {
+  const fg = hexToRgb(fill)
+  const bg = hexToRgb(ADMIN_PALETTE.panel)
+  const [r, g, b] = fg.map((c, i) => {
+    const mixed = (c * CELL_OPACITY + bg[i] * (1 - CELL_OPACITY)) / 255
+    return mixed <= 0.03928 ? mixed / 12.92 : ((mixed + 0.055) / 1.055) ** 2.4
+  })
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  return luminance > 0.35 ? '#0b1220' : '#ffffff'
 }
 
 function SectionHeader({ title, description }: { title: string; description: string }) {
   return (
     <div className="mb-3">
-      <h2 className="text-base font-semibold tracking-tight" style={{ color: PALETTE.text }}>
+      <h2 className="text-base font-semibold tracking-tight" style={{ color: ADMIN_PALETTE.text }}>
         {title}
       </h2>
-      <p className="text-xs mt-0.5 max-w-3xl" style={{ color: PALETTE.muted }}>
+      <p className="text-xs mt-0.5 max-w-3xl" style={{ color: ADMIN_PALETTE.muted }}>
         {description}
       </p>
-    </div>
-  )
-}
-
-function ChartCard({
-  title,
-  subtitle,
-  children,
-  tall,
-  className = '',
-}: {
-  title: string
-  subtitle: string
-  children: React.ReactNode
-  tall?: boolean
-  className?: string
-}) {
-  return (
-    <section
-      className={`rounded-xl border flex flex-col overflow-hidden ${tall ? 'min-h-[440px]' : 'min-h-[340px]'} ${className}`}
-      style={{ background: PALETTE.panel, borderColor: PALETTE.border }}
-    >
-      <header className="px-4 pt-4 pb-3 border-b shrink-0" style={{ borderColor: `${PALETTE.border}88` }}>
-        <h3 className="text-sm font-semibold" style={{ color: PALETTE.text }}>
-          {title}
-        </h3>
-        <p className="text-[11px] mt-0.5 leading-snug" style={{ color: PALETTE.muted }}>
-          {subtitle}
-        </p>
-      </header>
-      <div className="flex-1 p-4 min-h-0">{children}</div>
-    </section>
-  )
-}
-
-function EmptyChart({ message }: { message: string }) {
-  return (
-    <div className="h-full min-h-[280px] flex items-center justify-center text-sm" style={{ color: PALETTE.muted }}>
-      {message}
     </div>
   )
 }
@@ -172,123 +61,157 @@ function truncateLabel(label: string, max = 24): string {
   return label.length > max ? `${label.slice(0, max - 1)}…` : label
 }
 
-function MetadataWordCloud({ keywords }: { keywords: Array<{ term: string; count: number }> }) {
-  const words = useMemo(
-    () => keywords.slice(0, 70).map(k => ({ text: k.term, value: k.count })),
-    [keywords],
-  )
-
-  const fontScale = useMemo(() => {
-    if (words.length === 0) return () => 14
-    const vals = words.map(w => w.value)
-    return scaleSqrt({
-      domain: [Math.min(...vals), Math.max(...vals)],
-      range: [14, 48],
-    })
-  }, [words])
-
-  if (words.length === 0) return <EmptyChart message="Sin términos para la nube" />
-
-  return (
-    <div className="h-[380px] w-full">
-      <ParentSize debounceTime={10}>
-        {({ width, height }) =>
-          width > 0 && height > 0 ? (
-            <svg width={width} height={height}>
-              <Wordcloud
-                words={words}
-                width={width}
-                height={height}
-                fontSize={d => fontScale(d.value ?? 0)}
-                font="Segoe UI, system-ui, sans-serif"
-                padding={4}
-                spiral="archimedean"
-                rotate={0}
-              >
-                {cloudWords =>
-                  cloudWords.map((w, i) => (
-                    <Text
-                      key={`${w.text}-${i}`}
-                      fill={WORD_COLORS[i % WORD_COLORS.length]}
-                      textAnchor="middle"
-                      transform={`translate(${w.x ?? 0}, ${w.y ?? 0}) rotate(${w.rotate ?? 0})`}
-                      fontSize={w.size}
-                      fontFamily={w.font}
-                      style={{ cursor: 'default' }}
-                    >
-                      {w.text}
-                    </Text>
-                  ))
-                }
-              </Wordcloud>
-            </svg>
-          ) : null
-        }
-      </ParentSize>
-    </div>
-  )
+interface TermCell {
+  key: string
+  label: string
+  value: number
+  color: string
+  labelColor: string
+  x0: number
+  x1: number
+  y0: number
+  y1: number
 }
 
-/** Circle-packing (d3): burbujas apiladas dentro de un contenedor cuadrado, sin texto interno. */
-function TermBubbleChart({ data }: { data: MetadataAnalytics['term_bubbles'] }) {
-  const colorForId = useMemo(() => {
-    const map = new Map<string, string>()
-    ;(data.children ?? []).forEach((node, index) => {
-      map.set(String(node.id), CHART_COLORS[index % CHART_COLORS.length])
+/**
+ * Layout del treemap con d3-hierarchy en píxeles del gráfico. No usamos el mark
+ * `treemap` de TanStack Charts 1.1.0: su validación de límites rechaza errores
+ * de coma flotante de d3 (x1 = ancho + 1e-13) y lanza en la mayoría de tamaños.
+ */
+function layoutTermCells(root: TermBubbleNode, width: number, height: number): TermCell[] {
+  // Solo las hojas aportan área.
+  const tree = hierarchy(root, node => node.children)
+    .sum(node => (node.children?.length ? 0 : Math.max(0, node.value ?? 0)))
+    .sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
+  const laidOut = d3Treemap<TermBubbleNode>()
+    .size([Math.floor(width), Math.floor(height)])
+    .paddingInner(3)
+    .round(true)(tree)
+  const branches = laidOut.children ?? []
+
+  return laidOut.leaves()
+    .filter(leaf => leaf !== laidOut && (leaf.value ?? 0) > 0)
+    .map((leaf, i) => {
+      // Cada rama de primer nivel tiene un color fijo de la paleta.
+      const branch = leaf.ancestors().find(a => a.depth === 1) ?? leaf
+      const color = seriesColor(Math.max(0, branches.indexOf(branch)))
+      return {
+        key: `${i}-${leaf.data.id}`,
+        label: String(leaf.data.id),
+        value: leaf.value ?? 0,
+        color,
+        labelColor: labelColorFor(color),
+        x0: Math.max(0, leaf.x0),
+        x1: Math.min(width, leaf.x1),
+        y0: Math.max(0, leaf.y0),
+        y1: Math.min(height, leaf.y1),
+      }
     })
-    return map
-  }, [data])
+    // Con muchos términos pequeños el padding deja celdas sin área: se omiten.
+    .filter(cell => cell.x1 - cell.x0 >= 1 && cell.y1 - cell.y0 >= 1)
+}
+
+/** Treemap: cada rectángulo es un término; su área es proporcional a las ocurrencias. */
+function TermBubbleChart({ data }: { data: MetadataAnalytics['term_bubbles'] }) {
+  const definition = useMemo(
+    () =>
+      defineChart({
+        chart: ({ width, height }) => {
+          const cells = layoutTermCells(data, width, height)
+          const colors = Array.from(new Set(cells.map(c => c.color)))
+          // Etiqueta solo si el texto cabe en el rectángulo.
+          const labeled = cells.filter(c => c.x1 - c.x0 > c.label.length * 6.5 + 10 && c.y1 - c.y0 > 20)
+
+          return {
+            marks: [
+              // Un mark por color de rama (el relleno de `rect` es fijo por mark).
+              // Celdas redondeadas; la separación de 3 px la da paddingInner.
+              ...colors.map((color, i) =>
+                rect(cells.filter(c => c.color === color), {
+                  id: `terminos-${i}`,
+                  key: 'key',
+                  x1: 'x0',
+                  x2: 'x1',
+                  y1: 'y0',
+                  y2: 'y1',
+                  fill: color,
+                  fillOpacity: CELL_OPACITY,
+                  radius: 6,
+                }),
+              ),
+              text(labeled, {
+                id: 'etiquetas',
+                key: 'key',
+                x: c => (c.x0 + c.x1) / 2,
+                y: c => (c.y0 + c.y1) / 2,
+                text: 'label',
+                fill: c => c.labelColor,
+                fontSize: 11,
+                fontWeight: 600,
+              }),
+            ],
+            // Escalas identidad en píxeles; y invertida para que 0 quede arriba.
+            scales: {
+              x: { scale: d3ScaleLinear().domain([0, width]), axis: false },
+              y: { scale: d3ScaleLinear().domain([height, 0]), axis: false },
+            },
+            guides: false,
+            margin: 0,
+            theme: CHART_THEME,
+          }
+        },
+        tooltip: styledTooltip((points: readonly ChartPoint<TermCell>[]) => {
+          const cell = points[0]?.datum
+          return {
+            title: cell?.label ?? '',
+            rows: cell ? [{ label: 'Ocurrencias', value: formatNumber(cell.value, 0), color: cell.color }] : [],
+          }
+        }),
+      }),
+    [data],
+  )
 
   const hasChildren = (data.children?.length ?? 0) > 0
-  if (!hasChildren) return <EmptyChart message="Sin términos para burbujas" />
+  if (!hasChildren) return <EmptyChart message="Sin términos para el mapa" minHeight={280} />
 
   return (
     <div
       className="relative h-[380px] w-full rounded-xl overflow-hidden"
       style={{
-        background: `radial-gradient(ellipse at 50% 45%, rgba(88,166,255,0.12) 0%, transparent 55%), ${PALETTE.panel}`,
+        background: `radial-gradient(ellipse at 50% 45%, ${ADMIN_PALETTE.blue}1f 0%, transparent 55%), ${ADMIN_PALETTE.panel}`,
       }}
     >
       <div
         className="pointer-events-none absolute inset-3 rounded-lg border"
-        style={{ borderColor: `${PALETTE.border}`, boxShadow: 'inset 0 0 24px rgba(88,166,255,0.04)' }}
+        style={{ borderColor: ADMIN_PALETTE.border, boxShadow: `inset 0 0 24px ${ADMIN_PALETTE.blue}0a` }}
       />
-      <div className="absolute inset-4">
-        <ResponsiveCirclePacking
-          data={data}
-          id="id"
-          value="value"
-          margin={{ top: 4, right: 4, bottom: 4, left: 4 }}
-          padding={6}
-          enableLabels={false}
-          labelsSkipRadius={999}
-          leavesOnly
-          colorBy="id"
-          inheritColorFromParent={false}
-          borderWidth={2}
-          borderColor="rgba(13,17,23,0.65)"
-          colors={node => colorForId.get(String(node.id)) ?? CHART_COLORS[0]}
-          motionConfig="gentle"
-          animate
-          theme={NIVO_THEME}
-          tooltip={({ id, value, color }) => (
-            <div className="flex items-center gap-2.5">
-              <span
-                className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
-                style={{ background: color, boxShadow: `0 0 0 2px ${PALETTE.bg}` }}
-              />
-              <div>
-                <div className="font-semibold text-[13px] leading-tight">{String(id)}</div>
-                <div className="text-[11px] opacity-75 mt-0.5">
-                  {typeof value === 'number' ? value.toLocaleString('es-PE') : value} ocurrencias
-                </div>
-              </div>
-            </div>
-          )}
+      <div className="absolute inset-4 text-bcrp-dark-text">
+        <AnimatedChart
+          definition={definition}
+          height={348}
+          ariaLabel="Mapa de términos frecuentes en los metadatos"
+          ariaDescription={`${data.children?.length ?? 0} términos; área proporcional a las ocurrencias`}
         />
       </div>
     </div>
   )
+}
+
+interface BarRow {
+  name: string
+  fullName: string
+  count: number
+  color: string
+}
+
+function barTooltip(seriesLabel: string) {
+  return styledTooltip((points: readonly ChartPoint<BarRow>[]) => {
+    const row = points[0]?.datum
+    return {
+      title: row?.fullName ?? '',
+      rows: row ? [{ label: seriesLabel, value: formatNumber(row.count, 0), color: row.color }] : [],
+    }
+  })
 }
 
 function HorizontalBarChart({
@@ -300,113 +223,135 @@ function HorizontalBarChart({
   valueLabel?: string
   height?: number
 }) {
-  const chartData = useMemo(
+  const chartData = useMemo<BarRow[]>(
     () =>
       [...data]
         .sort((a, b) => a.count - b.count)
-        .map(d => ({
+        .map((d, i) => ({
           name: truncateLabel(d.label, 30),
           fullName: d.label,
           count: d.count,
+          // La barra más larga recibe el primer color de la paleta.
+          color: seriesColor(data.length - 1 - i),
         })),
     [data],
   )
 
-  if (chartData.length === 0) return <EmptyChart message="Sin datos" />
+  const definition = useMemo(() => {
+    // Holgura a la derecha para que el valor quepa tras la barra más larga.
+    const max = Math.max(1, ...chartData.map(d => d.count))
+    return defineChart({
+      marks: [
+        barX(chartData, {
+          id: 'conteo',
+          x: 'count',
+          y: 'fullName',
+          fill: d => d.color,
+          fillOpacity: 0.9,
+          radius: { end: BAR_RADIUS },
+          maxThickness: 24,
+        }),
+        // Valor al final de cada barra.
+        text(chartData, {
+          id: 'valores',
+          x: 'count',
+          y: 'fullName',
+          text: d => formatNumber(d.count, 0),
+          anchor: 'start',
+          dx: 6,
+          fill: ADMIN_PALETTE.muted,
+          fontSize: 10,
+          fontWeight: 600,
+        }),
+      ],
+      scales: {
+        x: {
+          scale: d3ScaleLinear().domain([0, max * 1.15]).nice(),
+          grid: GRID,
+          axis: cleanAxis<number>({ format: v => formatNumber(v, 0) }),
+        },
+        y: {
+          // Mismo orden que el ranking: de menor (arriba) a mayor (abajo).
+          scale: () =>
+            scaleBand<string>()
+              .domain(chartData.map(d => d.fullName))
+              .paddingInner(0.28)
+              .paddingOuter(0.12),
+          axis: cleanAxis<string>({ thin: true, format: v => truncateLabel(v, 30) }),
+        },
+      },
+      focus: 'nearest-y',
+      theme: CHART_THEME,
+      tooltip: barTooltip(valueLabel),
+    })
+  }, [chartData, valueLabel])
+
+  if (chartData.length === 0) return <EmptyChart message="Sin datos" minHeight={280} />
 
   return (
-    <div style={{ height }} className="w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={chartData} layout="vertical" margin={{ top: 4, right: 16, left: 4, bottom: 4 }}>
-          <CartesianGrid stroke={PALETTE.border} strokeDasharray="3 3" horizontal={false} opacity={0.6} />
-          <XAxis
-            type="number"
-            stroke={PALETTE.muted}
-            tick={{ fill: PALETTE.muted, fontSize: 10 }}
-            axisLine={{ stroke: PALETTE.border }}
-            tickLine={false}
-            tickFormatter={v => Number(v).toLocaleString('es-PE')}
-          />
-          <YAxis
-            type="category"
-            dataKey="name"
-            width={118}
-            stroke={PALETTE.muted}
-            tick={{ fill: PALETTE.muted, fontSize: 10 }}
-            axisLine={false}
-            tickLine={false}
-          />
-          <Tooltip
-            {...TOOLTIP_STYLE}
-            formatter={value => [
-              typeof value === 'number' ? value.toLocaleString('es-PE') : String(value ?? ''),
-              valueLabel,
-            ]}
-            labelFormatter={(_, payload) =>
-              payload?.[0]?.payload?.fullName ? String(payload[0].payload.fullName) : ''
-            }
-          />
-          <Bar dataKey="count" radius={[0, 6, 6, 0]} maxBarSize={20}>
-            {chartData.map((entry, i) => (
-              <Cell
-                key={entry.fullName}
-                fill={CHART_COLORS[i % CHART_COLORS.length]}
-                fillOpacity={0.88}
-              />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
+    <div className="w-full text-bcrp-dark-text">
+      <AnimatedChart
+        definition={definition}
+        height={height}
+        ariaLabel={`Ranking de ${valueLabel.toLowerCase()}`}
+        ariaDescription={`${chartData.length} categorías ordenadas por cantidad`}
+      />
     </div>
   )
 }
 
 function FrequencyBarChart({ data }: { data: Array<{ label: string; count: number }> }) {
-  const chartData = useMemo(
+  const chartData = useMemo<BarRow[]>(
     () =>
-      data.map(d => ({
-        name: d.label.charAt(0).toUpperCase() + d.label.slice(1),
-        count: d.count,
-      })),
+      data.map((d, i) => {
+        const name = d.label.charAt(0).toUpperCase() + d.label.slice(1)
+        return { name, fullName: name, count: d.count, color: seriesColor(i) }
+      }),
     [data],
   )
 
-  if (chartData.length === 0) return <EmptyChart message="Sin datos" />
+  const definition = useMemo(
+    () =>
+      defineChart({
+        marks: [
+          barY(chartData, {
+            id: 'conteo',
+            x: 'name',
+            y: 'count',
+            fill: d => d.color,
+            fillOpacity: 0.9,
+            radius: { end: BAR_RADIUS },
+            maxThickness: 64,
+          }),
+        ],
+        scales: {
+          x: {
+            scale: () =>
+              scaleBand<string>()
+                .domain(chartData.map(d => d.name))
+                .paddingInner(0.28)
+                .paddingOuter(0.12),
+            axis: cleanAxis<string>({ thin: true }),
+          },
+          y: valueScale({ format: v => formatNumber(v, 0) }),
+        },
+        focus: 'nearest-x',
+        theme: CHART_THEME,
+        tooltip: barTooltip('Series'),
+      }),
+    [chartData],
+  )
+
+  if (chartData.length === 0) return <EmptyChart message="Sin datos" minHeight={280} />
 
   return (
-    <div className="h-[280px] w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-          <CartesianGrid stroke={PALETTE.border} strokeDasharray="3 3" vertical={false} opacity={0.6} />
-          <XAxis
-            dataKey="name"
-            stroke={PALETTE.muted}
-            tick={{ fill: PALETTE.muted, fontSize: 10 }}
-            axisLine={{ stroke: PALETTE.border }}
-            tickLine={false}
-          />
-          <YAxis
-            stroke={PALETTE.muted}
-            tick={{ fill: PALETTE.muted, fontSize: 10 }}
-            axisLine={false}
-            tickLine={false}
-            width={48}
-            tickFormatter={v => Number(v).toLocaleString('es-PE')}
-          />
-          <Tooltip
-            {...TOOLTIP_STYLE}
-            formatter={v => [
-              typeof v === 'number' ? v.toLocaleString('es-PE') : String(v ?? ''),
-              'Series',
-            ]}
-          />
-          <Bar dataKey="count" radius={[6, 6, 0, 0]} maxBarSize={56}>
-            {chartData.map((entry, i) => (
-              <Cell key={entry.name} fill={CHART_COLORS[i % CHART_COLORS.length]} fillOpacity={0.9} />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
+    <div className="w-full text-bcrp-dark-text">
+      <AnimatedChart
+        definition={definition}
+        height={280}
+        ariaLabel="Series por frecuencia de actualización"
+        ariaDescription={`${chartData.length} periodicidades`}
+      />
     </div>
   )
 }
@@ -419,17 +364,13 @@ export default function MetadataDashboard({ data }: { data: MetadataAnalytics })
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         <KpiTile
           label="Series en catálogo"
-          value={summary.total_series.toLocaleString('es-PE')}
+          value={formatNumber(summary.total_series, 0)}
           sub={source}
-          accent={PALETTE.blue}
+          accent={ADMIN_PALETTE.blue}
         />
-        <KpiTile label="Categorías" value={summary.categories} accent={PALETTE.purple} />
-        <KpiTile label="Grupos BCRP" value={summary.groups.toLocaleString('es-PE')} accent={PALETTE.teal} />
-        <KpiTile
-          label="Palabras clave"
-          value={summary.distinct_keywords.toLocaleString('es-PE')}
-          accent={PALETTE.amber}
-        />
+        <KpiTile label="Categorías" value={summary.categories} accent={ADMIN_PALETTE.purple} />
+        <KpiTile label="Grupos BCRP" value={formatNumber(summary.groups, 0)} accent={ADMIN_PALETTE.teal} />
+        <KpiTile label="Palabras clave" value={formatNumber(summary.distinct_keywords, 0)} accent={ADMIN_PALETTE.amber} />
       </div>
 
       <section>
@@ -438,16 +379,19 @@ export default function MetadataDashboard({ data }: { data: MetadataAnalytics })
           description="Términos frecuentes extraídos de nombres, grupos y categorías del catálogo BCRP."
         />
         <div className="grid xl:grid-cols-2 gap-4">
-          <ChartCard
-            title="Nube de palabras"
-            subtitle="Tamaño del texto según frecuencia en los metadatos"
-            tall
-          >
-            <MetadataWordCloud keywords={keywords} />
+          <ChartCard title="Nube de palabras" subtitle="Tamaño del texto según frecuencia en los metadatos" tall>
+            <WordCloud
+              terms={keywords}
+              maxWords={70}
+              fontRange={[14, 48]}
+              height={380}
+              padding={4}
+              emptyMessage="Sin términos para la nube"
+            />
           </ChartCard>
           <ChartCard
-            title="Gráfico de burbujas"
-            subtitle="Cada burbuja es un término; pasa el cursor para ver el nombre y la cantidad"
+            title="Mapa de términos"
+            subtitle="Cada rectángulo es un término y su área refleja la frecuencia; pasa el cursor para ver el nombre y la cantidad"
             tall
           >
             <TermBubbleChart data={term_bubbles} />

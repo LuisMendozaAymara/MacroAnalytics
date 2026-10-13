@@ -1,5 +1,6 @@
 'use client'
 
+import { useMemo } from 'react'
 import { QueryResponse } from '@/types'
 import { sanitizeUserText } from '@/lib/userText'
 import DashboardHeader from './DashboardHeader'
@@ -18,6 +19,10 @@ interface Props {
 
 export default function MultiResultPanel({ response }: Props) {
   const { charts, economist_analysis, metadata } = response
+  // Memoizadas por respuesta: evitan recalcular (y dar nuevas identidades a) las
+  // series en cada render, lo que reiniciaría los useMemo de los gráficos hijos.
+  const main = useMemo(() => extractMainSeries(response), [response])
+  const allSeries = useMemo(() => extractAllSeries(response), [response])
 
   if (!charts?.length) {
     return (
@@ -27,8 +32,6 @@ export default function MultiResultPanel({ response }: Props) {
     )
   }
 
-  const main = extractMainSeries(response)
-  const allSeries = extractAllSeries(response)
   const canCompare = allSeries.length >= 2
   const isOverview = metadata.overview === true
   const isComparison = metadata.analysis_type === 'comparison' || (canCompare && !isOverview)
