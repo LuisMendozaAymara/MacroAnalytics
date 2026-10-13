@@ -8,6 +8,7 @@ import {
   CHART_THEME,
   SMOOTH,
   areaBaseline,
+  areaId,
   dateGroupTooltip,
   timeExtent,
   verticalGradient,
@@ -58,21 +59,15 @@ export function TimeChart({ config, size, colors, variant }: ChartRendererProps 
     const marks = series.flatMap((s, i) => [
       ...(variant === 'area'
         ? [areaY(s.rows, {
-            id: `fill${i}`, x: 'date', y1: baseline, y2: 'value',
+            id: areaId(s.id), x: 'date', y1: baseline, y2: 'value',
             fill: `url(#dc-fill-${i})`, fillOpacity: 1, curve,
           })]
         : []),
       lineY(s.rows, { id: s.id, x: 'date', y: 'value', stroke: s.color, strokeWidth: 2, curve }),
     ])
-    // Solo las líneas generan fila en el tooltip (el área repetiría la serie con
-    // el color del degradado). Se agrupa por id de serie, no por nombre visible.
-    // El área recibe el foco si el puntero cae dentro del relleno: también necesita fila.
-    const labels = Object.fromEntries(
-      series.flatMap((s, i) => [
-        [s.id, { label: s.name, series: s.id, color: s.color }],
-        [`fill${i}`, { label: s.name, series: s.id, color: s.color }],
-      ]),
-    )
+    // Una fila por serie (por id, no por nombre visible); el área `areaId(s.id)`
+    // se asocia sola a su serie.
+    const labels = Object.fromEntries(series.map(s => [s.id, { label: s.name, series: s.id, color: s.color }]))
     const top = series.length > 1 ? AREA_TOP_OPACITY.multi : AREA_TOP_OPACITY.single
     return defineChart({
       marks,

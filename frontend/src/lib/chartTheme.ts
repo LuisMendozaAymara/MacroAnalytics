@@ -191,14 +191,18 @@ export function toTimeRows(dates: readonly string[], values: readonly (number | 
   const known = parsed.filter((d): d is Date => d !== null)
   const step = known.length > 1 ? known[1].getTime() - known[0].getTime() : 30 * DAY_MS
 
+  // Recorrido inverso: `next` es la siguiente fecha conocida, en O(n).
   const rows: TimeRow[] = []
-  parsed.forEach((date, i) => {
+  let next: Date | null = null
+  for (let i = parsed.length - 1; i >= 0; i--) {
+    const date = parsed[i]
     const value = values[i]
-    if (!date || value === null || value === undefined || !Number.isFinite(value)) return
-    const next = parsed.slice(i + 1).find((d): d is Date => d !== null)
-    rows.push({ date, value, end: next ?? new Date(date.getTime() + step) })
-  })
-  return rows
+    if (date && value !== null && value !== undefined && Number.isFinite(value)) {
+      rows.push({ date, value, end: next ?? new Date(date.getTime() + step) })
+    }
+    if (date) next = date
+  }
+  return rows.reverse()
 }
 
 /**
@@ -282,25 +286,33 @@ export function styledTooltip<TDatum>(
 }
 
 /**
- * Etiqueta de un mark en el tooltip; `series` agrupa marks de la misma serie
- * (área + línea). `color` fija la muestra cuando el mark pinta con un degradado
- * (`url(#…)`), que no sirve como color de fila.
+ * Id del área de relleno de una serie. Con esta convención el tooltip asocia el
+ * área a su serie sin registrarla: si el puntero cae dentro del relleno, el
+ * foco es el área y la fila igual aparece.
+ */
+export const areaId = (seriesId: string): string => `${seriesId}-area`
+
+/**
+ * Etiqueta de un mark en el tooltip; `series` agrupa marks de la misma serie.
+ * `color` fija la muestra (necesario si el área pinta con un degradado `url(#…)`).
  */
 export type TooltipSeriesLabel = string | { label: string; series: string; color?: string }
 
 /**
  * Tooltip agrupado por fecha: título con la fecha y una fila por serie.
- * `labels` mapea markId → etiqueta; los marks no listados no generan fila.
- * Se deduplica por serie (no por texto), así dos series con el mismo nombre
- * visible conservan sus dos filas.
+ * `labels` mapea markId → etiqueta; un mark `areaId(id)` usa la etiqueta de `id`.
+ * Los marks no listados no generan fila. Se deduplica por serie (no por texto),
+ * así dos series con el mismo nombre visible conservan sus dos filas.
  */
 export function dateGroupTooltip(
   labels: Record<string, TooltipSeriesLabel>,
   { digits = 2, title = formatMonthYear }: { digits?: number; title?: (d: Date) => string } = {},
 ) {
   const entry = (markId: string) => {
-    const l = labels[markId]
-    return typeof l === 'string' ? { label: l, series: markId, color: undefined } : l
+    const id = markId in labels ? markId : markId.replace(/-area$/, '')
+    const l = labels[id]
+    if (l === undefined) return null
+    return typeof l === 'string' ? { label: l, series: id, color: undefined } : l
   }
   return styledTooltip(
     points => {
@@ -309,10 +321,12 @@ export function dateGroupTooltip(
       return {
         title: x instanceof Date ? title(x) : String(x ?? ''),
         rows: points.flatMap(p => {
-          const e = p.markId in labels ? entry(p.markId) : null
+          const e = entry(p.markId)
           if (!e || typeof p.yValue !== 'number' || seen.has(e.series)) return []
           seen.add(e.series)
-          return [{ label: e.label, value: formatNumber(p.yValue, digits), color: e.color ?? p.color }]
+          // Un degradado no sirve como muestra de color: se omite si no hay color fijo.
+          const color = e.color ?? (p.color.startsWith('url(') ? undefined : p.color)
+          return [{ label: e.label, value: formatNumber(p.yValue, digits), color }]
         }),
       }
     },

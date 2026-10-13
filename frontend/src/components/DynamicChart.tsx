@@ -42,8 +42,22 @@ const CHART_RENDERERS: Record<ChartConfig['chart_type'], ChartRenderer> = {
   kpi: p => <KpiCard config={p.config} mini={isDashboard(p.size)} />,
 }
 
+/** ¿Hay algo que dibujar? Cascada y mapa de calor traen sus propios datos. */
+function hasData(config: ChartConfig): boolean {
+  if (config.chart_type === 'waterfall' && config.waterfall) return true
+  if (config.chart_type === 'heatmap' && config.heatmap) return true
+  return config.series.some(s => s.values.some(v => v !== null && Number.isFinite(v)))
+}
+
 export default function DynamicChart({ config, compact = false, size, colors }: Props) {
   const resolvedSize: ChartSize = size ?? (compact ? 'compact' : 'default')
+  if (!hasData(config)) {
+    return (
+      <div className="flex min-h-[120px] items-center justify-center text-xs text-bcrp-dark-subtle">
+        Sin datos para este gráfico
+      </div>
+    )
+  }
   const render = CHART_RENDERERS[config.chart_type] ?? CHART_RENDERERS.line
   return render({ config, size: resolvedSize, colors })
 }

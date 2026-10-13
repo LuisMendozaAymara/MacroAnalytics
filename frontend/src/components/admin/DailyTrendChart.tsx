@@ -8,6 +8,7 @@ import {
   CHART_THEME,
   SMOOTH,
   cleanAxis,
+  areaId,
   dateGroupTooltip,
   formatDayMonth,
   formatFullDay,
@@ -41,15 +42,9 @@ const TREND_LEGEND: LegendItem[] = TREND_SERIES.map(s => ({
   kind: s.dashed ? 'dash' : 'line',
 }))
 
-/**
- * Tooltip por día con una fila por serie. El área de "Consultas" comparte serie
- * con su línea (si el puntero cae dentro del relleno, el foco es el área).
- */
+/** Tooltip por día con una fila por serie; el área de "Consultas" se asocia a su línea. */
 const TREND_TOOLTIP = dateGroupTooltip(
-  {
-    ...Object.fromEntries(TREND_SERIES.map(s => [s.id, { label: s.label, series: s.id, color: s.color }])),
-    'queries-area': { label: TREND_SERIES[0].label, series: TREND_SERIES[0].id, color: TREND_SERIES[0].color },
-  },
+  Object.fromEntries(TREND_SERIES.map(s => [s.id, { label: s.label, series: s.id, color: s.color }])),
   {
     digits: 0,
     title: formatFullDay,
@@ -61,7 +56,7 @@ function toTrendRows(trends: readonly Record<string, unknown>[]): DailyTrendRow[
   return trends.flatMap(r => {
     const date = parseSeriesDate(String(r.date))
     return date
-      ? [{ date, queries: Number(r.queries), rag: Number(r.rag_queries), web: Number(r.web_queries ?? 0) }]
+      ? [{ date, queries: Number(r.queries ?? 0), rag: Number(r.rag_queries ?? 0), web: Number(r.web_queries ?? 0) }]
       : []
   })
 }
@@ -75,7 +70,7 @@ export default function DailyTrendChart({ trends }: { trends: readonly Record<st
       defineChart({
         marks: [
           areaY(rows, {
-            id: 'queries-area',
+            id: areaId('queries'),
             x: 'date',
             y1: () => 0,
             y2: 'queries',

@@ -17,6 +17,7 @@ import {
   CHART_THEME,
   SMOOTH,
   areaBaseline,
+  areaId,
   cleanAxis,
   dateGroupTooltip,
   formatMonthYear,
@@ -128,7 +129,7 @@ export default function HeroChart({ main }: Props) {
         ]
       : [
           areaY(rows, {
-            id: 'area', x: 'date', y1: areaBaseline(rows.map(r => r.value)), y2: 'value',
+            id: areaId('main'), x: 'date', y1: areaBaseline(rows.map(r => r.value)), y2: 'value',
             fill: 'url(#hero-fill)', fillOpacity: 1, curve: SMOOTH,
           }),
           lineY(rows, { id: 'main', x: 'date', y: 'value', stroke: lineColor, strokeWidth: 2.25, curve: SMOOTH }),
@@ -153,8 +154,7 @@ export default function HeroChart({ main }: Props) {
       focus: 'group-x',
       theme: CHART_THEME,
       tooltip: dateGroupTooltip({
-        area: { ...mainLabel, color: lineColor },
-        main: mainLabel,
+        main: { ...mainLabel, color: lineColor },
         'bars-up': mainLabel,
         'bars-down': mainLabel,
         ma: maLabel,

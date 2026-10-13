@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 
 from app.nlq.llm_orchestrator import OrchestrationResult, get_openai_client, is_openai_available
 from app.core.runtime_log import debug, warn
@@ -286,10 +287,18 @@ def _build_context(
     return block
 
 
+_SENTENCE_END = re.compile(r"[.!?…](?=\s|$)")
+
+
 def _trim_to_last_sentence(text: str) -> str:
-    """Si el modelo se cortó por max_tokens, termina el texto en la última oración completa."""
-    cut = text.rfind(".")
-    return text[: cut + 1] if cut > len(text) // 2 else text
+    """
+    Si el modelo se cortó por max_tokens, termina el texto en la última oración
+    completa. Solo cuenta un punto seguido de espacio o fin de texto, así no corta
+    dentro de números como 3.75.
+    """
+    ends = [m.end() for m in _SENTENCE_END.finditer(text)]
+    cut = ends[-1] if ends else 0
+    return text[:cut] if cut > len(text) // 2 else text
 
 
 async def _analyze_with_openai(

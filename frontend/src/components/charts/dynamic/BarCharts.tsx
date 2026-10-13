@@ -147,6 +147,8 @@ export function GroupedBarChart({ config, size, colors, opacity }: ChartRenderer
 type WaterfallMeasure = 'absolute' | 'relative' | 'total'
 
 interface WaterfallRow {
+  /** Posición en la cascada: clave de banda única aunque se repita el período. */
+  key: string
   period: string
   start: number
   end: number
@@ -171,18 +173,18 @@ function waterfallRows(wf: NonNullable<ChartConfig['waterfall']>): WaterfallRow[
     const measure = toMeasure(wf.measures[i])
     const v = wf.values[i]
     if (measure === 'total') {
-      out.push({ period, start: 0, end: running, delta: running, measure, color: CHART_COLORS.blue })
+      out.push({ key: String(out.length), period, start: 0, end: running, delta: running, measure, color: CHART_COLORS.blue })
       return
     }
     if (v === null || v === undefined || !Number.isFinite(v)) return
     if (measure === 'absolute') {
       running = v
-      out.push({ period, start: 0, end: v, delta: v, measure, color: CHART_COLORS.blue })
+      out.push({ key: String(out.length), period, start: 0, end: v, delta: v, measure, color: CHART_COLORS.blue })
       return
     }
     const start = running
     running += v
-    out.push({ period, start, end: running, delta: v, measure, color: v >= 0 ? CHART_COLORS.green : CHART_COLORS.red })
+    out.push({ key: String(out.length), period, start, end: running, delta: v, measure, color: v >= 0 ? CHART_COLORS.green : CHART_COLORS.red })
   })
   return out
 }
@@ -196,13 +198,17 @@ export function WaterfallChart({ config, size, wf }: ChartRendererProps & { wf: 
       defineChart({
         marks: [
           barY(rows, {
-            id: 'wf', x: 'period', y1: r => r.start, y2: r => r.end, fill: r => r.color, inset: 1, radius: BAR_RADIUS,
+            id: 'wf', x: 'key', y1: r => r.start, y2: r => r.end, fill: r => r.color, inset: 1, radius: BAR_RADIUS,
           }),
         ],
         scales: {
           x: {
-            scale: () => scaleBand<string>().domain(rows.map(r => r.period)).padding(0.25),
-            axis: sizedAxis<string>(size, 'x', { format: formatPeriodLabel, label: config.x_label }),
+            // Bandas por posición (dos "Total" no se superponen); la etiqueta es el período.
+            scale: () => scaleBand<string>().domain(rows.map(r => r.key)).padding(0.25),
+            axis: sizedAxis<string>(size, 'x', {
+              format: key => formatPeriodLabel(rows[Number(key)]?.period ?? key),
+              label: config.x_label,
+            }),
           },
           y: sizedValueScale(size, 'y', config.y_label),
         },
