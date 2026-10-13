@@ -1,12 +1,49 @@
 'use client'
 
+import { useMemo } from 'react'
 import type { QueryResponse } from '@/types'
-import { computeKpis, type MainSeries } from '@/lib/seriesAnalytics'
+import {
+  computeKpis,
+  computeSeriesStats,
+  type KpiItem,
+  type MainSeries,
+} from '@/lib/seriesAnalytics'
+import type { KpiCaption, LevelLayout } from '@/lib/learningProfile'
 import { formatFrequency } from '@/lib/userText'
 
 interface Props {
   response: QueryResponse
   main: MainSeries
+  layout: LevelLayout
+}
+
+/** Columnas de la faja según cuántos KPIs muestra el perfil (clases literales para Tailwind). */
+function kpiGridClass(count: number): string {
+  if (count <= 3) return 'grid-cols-1 sm:grid-cols-3'
+  if (count === 4) return 'grid-cols-2 lg:grid-cols-4'
+  return 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-6'
+}
+
+/** Texto bajo el valor: frase simple, «¿qué mide?» o pista técnica. */
+function KpiCaptionText({ kpi, caption }: { kpi: KpiItem; caption: KpiCaption }) {
+  if (caption === 'plain') {
+    const text = kpi.plain ?? kpi.hint
+    return text ? <p className="text-[11px] text-bcrp-dark-muted leading-snug mt-1">{text}</p> : null
+  }
+  if (caption === 'whatItMeasures') {
+    return (
+      <>
+        {kpi.hint && <p className="text-[9px] text-bcrp-dark-subtle truncate mt-0.5">{kpi.hint}</p>}
+        {kpi.measures && (
+          <p className="text-[10px] text-bcrp-dark-muted leading-snug mt-1">
+            <span className="font-semibold text-bcrp-dark-text">¿Qué mide? </span>
+            {kpi.measures}
+          </p>
+        )}
+      </>
+    )
+  }
+  return kpi.hint ? <p className="text-[9px] text-bcrp-dark-subtle truncate mt-0.5">{kpi.hint}</p> : null
 }
 
 interface KpiStyle {
@@ -35,9 +72,13 @@ function ContextItem({ label, value }: { label: string; value: string }) {
   )
 }
 
-export default function DashboardHeader({ response, main }: Props) {
+export default function DashboardHeader({ response, main, layout }: Props) {
   const { metadata } = response
-  const kpis = computeKpis(main)
+  const kpis = useMemo(() => computeKpis(main, layout.kpiKeys), [main, layout.kpiKeys])
+  const stats = useMemo(
+    () => (layout.showStatsRow ? computeSeriesStats(main) : []),
+    [main, layout.showStatsRow],
+  )
   const categoryLabel = metadata.category_label ?? metadata.category ?? '—'
 
   return (
@@ -58,7 +99,7 @@ export default function DashboardHeader({ response, main }: Props) {
       </div>
 
       {/* Faja de KPIs */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+      <div className={`grid gap-2 ${kpiGridClass(kpis.length)}`}>
         {kpis.map((kpi, i) => {
           const style = KPI_STYLES[i % KPI_STYLES.length]
           const valueColor =
@@ -69,7 +110,7 @@ export default function DashboardHeader({ response, main }: Props) {
               : style.neutralValue
           return (
             <div
-              key={kpi.label}
+              key={kpi.key}
               className="relative rounded-card border border-bcrp-dark-border bg-bcrp-dark-surface/80 pl-3.5 pr-3 py-2.5 flex flex-col justify-between min-h-[74px] overflow-hidden hover:border-bcrp-dark-subtle transition-colors"
             >
               <span className={`absolute left-0 top-0 h-full w-1 ${style.bar}`} />
@@ -82,13 +123,28 @@ export default function DashboardHeader({ response, main }: Props) {
               <p className={`text-lg font-semibold tabular-nums leading-tight mt-1 ${valueColor}`}>
                 {kpi.value}
               </p>
-              {kpi.hint && (
-                <p className="text-[9px] text-bcrp-dark-subtle truncate mt-0.5">{kpi.hint}</p>
-              )}
+              <KpiCaptionText kpi={kpi} caption={layout.kpiCaption} />
             </div>
           )
         })}
       </div>
+
+      {/* Estadísticas del rango (perfil profesional) */}
+      {stats.length > 0 && (
+        <dl className="rounded-card border border-bcrp-dark-border bg-bcrp-dark-elevated/30 px-3 py-2 grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-1.5">
+          {stats.map(stat => (
+            <div key={stat.label} className="flex items-baseline gap-2 min-w-0">
+              <dt className="text-[9px] uppercase tracking-wider text-bcrp-dark-subtle shrink-0">{stat.label}</dt>
+              <dd className="text-xs font-semibold tabular-nums text-bcrp-dark-text truncate">
+                {stat.value}
+                {stat.hint && (
+                  <span className="ml-1.5 text-[9px] font-normal text-bcrp-dark-subtle">{stat.hint}</span>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   )
 }

@@ -4,7 +4,8 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import type { QueryResponse, WebSourceItem } from '@/types'
 import { useLearningProfile } from '@/context/LearningProfileContext'
 import { findTermsInText } from '@/lib/glossary'
-import { friendlyLabel } from '@/lib/friendlyLabels'
+import { displayNameFor } from '@/lib/friendlyLabels'
+import type { LearningLevel } from '@/lib/learningProfile'
 import { sanitizeUserText } from '@/lib/userText'
 import { periodsPerYear, type MainSeries } from '@/lib/seriesAnalytics'
 import GlossaryText from './GlossaryText'
@@ -84,14 +85,7 @@ function useOverflowsLines(text: string) {
   return { ref, overflows }
 }
 
-function buildChallenge(
-  level: string,
-  main: MainSeries | null,
-  queryText: string,
-): { title: string; body: string } {
-  const name = main
-    ? friendlyLabel(main.name, level as 'ciudadano' | 'estudiante' | 'profesional', queryText)
-    : 'este indicador'
+function buildChallenge(level: LearningLevel, name: string): { title: string; body: string } {
   if (level === 'ciudadano') {
     return {
       title: 'Reto para empezar',
@@ -110,17 +104,8 @@ function buildChallenge(
   }
 }
 
-function plainLead(
-  main: MainSeries | null,
-  level: string,
-  queryText: string,
-): string | null {
+function plainLead(main: MainSeries | null, displayName: string): string | null {
   if (!main) return null
-  const displayName = friendlyLabel(
-    main.name,
-    level as 'ciudadano' | 'estudiante' | 'profesional',
-    queryText,
-  )
   const vals = main.values.filter((v): v is number => v !== null)
   if (vals.length < 2) return null
   const last = vals[vals.length - 1]
@@ -159,7 +144,9 @@ export default function AnalystReport({ response, main }: Props) {
 
   const [glossaryOpen, setGlossaryOpen] = useState(info.glossaryOpen)
   const [sourcesOpen, setSourcesOpen] = useState(false)
-  const [reportExpanded, setReportExpanded] = useState(false)
+  // Perfiles con informe completo por defecto no muestran el botón de colapsar.
+  const collapsible = info.layout.reportCollapsed
+  const [reportExpanded, setReportExpanded] = useState(!collapsible)
 
   const reportText = sanitizeUserText(economist_analysis)
   const { ref: reportRef, overflows: reportIsLong } = useOverflowsLines(reportText)
@@ -175,8 +162,9 @@ export default function AnalystReport({ response, main }: Props) {
     return findTermsInText(source)
   }, [economist_analysis, response.charts])
 
-  const lead = info.simplify ? plainLead(main, info.id, response.query_text) : null
-  const challenge = buildChallenge(info.id, main, response.query_text)
+  const displayName = main ? displayNameFor(main.name, response, info.id) : 'este indicador'
+  const lead = info.simplify ? plainLead(main, displayName) : null
+  const challenge = info.layout.showChallenge ? buildChallenge(info.id, displayName) : null
 
   if (!economist_analysis) return null
 
@@ -213,7 +201,7 @@ export default function AnalystReport({ response, main }: Props) {
             />
           )}
         </div>
-        {reportIsLong && (
+        {collapsible && reportIsLong && (
           <button
             type="button"
             onClick={() => setReportExpanded(o => !o)}
@@ -284,15 +272,17 @@ export default function AnalystReport({ response, main }: Props) {
         </Disclosure>
       )}
 
-      <div className="rounded-card border border-dashed border-bcrp-dark-border px-3 py-2.5 flex items-start gap-2.5">
-        <span className="text-base leading-none mt-0.5">💡</span>
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: info.accent }}>
-            {challenge.title}
-          </p>
-          <p className="text-[12px] text-bcrp-dark-muted leading-relaxed mt-0.5">{challenge.body}</p>
+      {challenge && (
+        <div className="rounded-card border border-dashed border-bcrp-dark-border px-3 py-2.5 flex items-start gap-2.5">
+          <span className="text-base leading-none mt-0.5">💡</span>
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: info.accent }}>
+              {challenge.title}
+            </p>
+            <p className="text-[12px] text-bcrp-dark-muted leading-relaxed mt-0.5">{challenge.body}</p>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   )
 }

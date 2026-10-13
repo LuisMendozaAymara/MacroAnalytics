@@ -12,6 +12,8 @@ import PerceptionGapPanel from './PerceptionGapPanel'
 import AnalystReport from './AnalystReport'
 import FeaturedCharts from './FeaturedCharts'
 import { extractAllSeries, extractMainSeries } from '@/lib/seriesAnalytics'
+import { splitFeatured } from '@/lib/chartPickers'
+import { useLearningProfile } from '@/context/LearningProfileContext'
 
 interface Props {
   response: QueryResponse
@@ -23,6 +25,9 @@ export default function MultiResultPanel({ response }: Props) {
   // series en cada render, lo que reiniciaría los useMemo de los gráficos hijos.
   const main = useMemo(() => extractMainSeries(response), [response])
   const allSeries = useMemo(() => extractAllSeries(response), [response])
+  // Destacados (marcados por el backend) y el resto, sin repetir gráficos.
+  const { featured, rest } = useMemo(() => splitFeatured(response.charts ?? []), [response.charts])
+  const { layout } = useLearningProfile().info
 
   if (!charts?.length) {
     return (
@@ -33,6 +38,10 @@ export default function MultiResultPanel({ response }: Props) {
   }
 
   const canCompare = allSeries.length >= 2
+
+  // Encabezado ejecutivo (contexto + KPIs del perfil) e informe adaptado al nivel.
+  const header = main ? <DashboardHeader response={response} main={main} layout={layout} /> : null
+  const report = economist_analysis ? <AnalystReport response={response} main={main} /> : null
   const isOverview = metadata.overview === true
   const isComparison = metadata.analysis_type === 'comparison' || (canCompare && !isOverview)
 
@@ -75,16 +84,23 @@ export default function MultiResultPanel({ response }: Props) {
         </div>
       )}
 
-      {/* Encabezado ejecutivo: contexto + KPIs */}
-      {main && <DashboardHeader response={response} main={main} />}
+      {/* Ciudadano: primero el informe en palabras simples, luego los KPIs */}
+      {layout.reportFirst ? (
+        <>
+          {report}
+          {header}
+        </>
+      ) : (
+        <>
+          {header}
+          {report}
+        </>
+      )}
 
-      {/* Informe económico adaptado al nivel + glosario + reto */}
-      {economist_analysis && <AnalystReport response={response} main={main} />}
-
-      <FeaturedCharts charts={charts} />
+      <FeaturedCharts charts={featured} />
 
       {/* Gráfico principal interactivo (serie con más detalle) */}
-      {main && <HeroChart main={main} />}
+      {main && <HeroChart main={main} controls={layout.heroControls} />}
 
       {/* Comparación multi-serie (cuando hay varias series) */}
       {canCompare && <ComparisonChart series={allSeries} />}
@@ -92,8 +108,8 @@ export default function MultiResultPanel({ response }: Props) {
       {/* Panel comparativo de brechas percepción-realidad */}
       {canCompare && <PerceptionGapPanel series={allSeries} />}
 
-      {/* Vistas complementarias en pestañas */}
-      <SecondaryViews response={response} />
+      {/* Vistas complementarias en pestañas (solo gráficos no destacados) */}
+      <SecondaryViews charts={rest} resetKey={response.query_text} />
 
       {/* Valoración de percepción ciudadana + brecha percepción-realidad */}
       {main && (

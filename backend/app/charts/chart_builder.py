@@ -213,6 +213,9 @@ def build_chart_config(
         waterfall_mode = True
     elif plan.chart_type == "hbar":
         main_data = _build_hbar_data(main_data, max_points=plan.recent_months or 12)
+    elif plan.chart_type == "kpi":
+        # Último dato y el anterior: la tarjeta KPI muestra valor y cambio.
+        main_data = [p for p in main_data if p["value"] is not None][-2:]
 
     main_data = _slice_recent(main_data, plan.recent_months if plan.chart_type not in ("histogram", "heatmap", "waterfall", "hbar") else None, plan.chart_type)
     if compare_data:
@@ -244,8 +247,8 @@ def build_chart_config(
             "color": COLORS[1],
         })
 
-    effective_from = main_data[0]["date"]
     effective_to = main_data[-1]["date"]
+    effective_from = effective_to if plan.chart_type == "kpi" else main_data[0]["date"]
     unit = _resolve_unit(plan, serie_meta)
 
     cfg: dict = {
@@ -259,7 +262,7 @@ def build_chart_config(
             label=main_label,
             unit=unit,
             data=main_data if not waterfall_mode else raw_by_code.get(main_code, [])[-12:],
-            analysis_type=plan.view_analysis,
+            analysis_type="point" if plan.chart_type == "kpi" else plan.view_analysis,
             date_from=effective_from,
             date_to=effective_to,
             value_kind=serie_meta.value_kind,
@@ -277,6 +280,8 @@ def build_chart_config(
             "view_analysis": plan.view_analysis,
             "section_order": plan.section_order,
             "section_title": plan.section_title,
+            "featured": plan.featured,
+            "score": round(float(plan.score), 2),
         },
     }
 

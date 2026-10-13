@@ -1,4 +1,5 @@
 import type { QueryResponse } from '@/types'
+import type { KpiKey } from '@/lib/learningProfile'
 
 export interface MainSeries {
   code: string
@@ -13,9 +14,15 @@ export interface MainSeries {
 export type TransformKind = 'level' | 'mom' | 'yoy' | 'base100'
 
 export interface KpiItem {
+  key: KpiKey
   label: string
   value: string
+  /** Pista técnica (fechas de referencia, promedio, frecuencia). */
   hint?: string
+  /** Frase en lenguaje cotidiano (perfil ciudadano). */
+  plain?: string
+  /** Qué mide el KPI (perfil estudiante). */
+  measures?: string
   tone: 'neutral' | 'up' | 'down'
 }
 
@@ -216,8 +223,45 @@ function toneOf(v: number | null): 'neutral' | 'up' | 'down' {
   return v > 0 ? 'up' : 'down'
 }
 
-/** Calcula la faja de KPIs del dashboard a partir de la serie principal. */
-export function computeKpis(main: MainSeries): KpiItem[] {
+function fmtValue(v: number, unit: string): string {
+  if (unit === '%') return `${fmtNumber(v)}%`
+  return unit ? `${fmtNumber(v)} ${unit}` : fmtNumber(v)
+}
+
+/** Magnitud de un cambio en palabras: «2,35%» o «0,40 puntos porcentuales». */
+function plainMagnitude(v: number, isPct: boolean): string {
+  return isPct ? `${fmtNumber(Math.abs(v))} puntos porcentuales` : `${fmtNumber(Math.abs(v))}%`
+}
+
+function plainChange(v: number | null, isPct: boolean, reference: string): string | undefined {
+  if (v === null) return undefined
+  if (v === 0) return `Igual que ${reference}.`
+  return `${v > 0 ? 'Subió' : 'Bajó'} ${plainMagnitude(v, isPct)} frente a ${reference}.`
+}
+
+function periodChangeLabel(frequency: string): string {
+  const f = frequency.toLowerCase()
+  if (f.startsWith('anual')) return 'Δ anual'
+  if (f.startsWith('trime')) return 'Δ trim.'
+  return 'Δ mensual'
+}
+
+/** «¿Qué mide?» de cada KPI, para el perfil estudiante. */
+const KPI_MEASURES: Record<KpiKey, string> = {
+  last: 'El valor observado en el último período publicado.',
+  change: 'El cambio frente al período inmediatamente anterior.',
+  yoy: 'El cambio frente al mismo período del año anterior; así se evita la estacionalidad.',
+  yoyOrChange: 'Cuánto cambió el indicador en el último año.',
+  vsAvg5: 'Qué tan lejos está el último dato de su promedio de 5 años: si está alto o bajo para su historia reciente.',
+  trend: 'La dirección del indicador en los últimos 12 meses.',
+  updated: 'La fecha del último dato disponible.',
+}
+
+/**
+ * Calcula los KPIs pedidos (en ese orden) a partir de la serie principal.
+ * Cada KPI trae su pista técnica (`hint`), una frase simple (`plain`) y qué mide (`measures`).
+ */
+export function computeKpis(main: MainSeries, keys: readonly KpiKey[]): KpiItem[] {
   const { values, dates, unit, isPct } = main
   const ppy = periodsPerYear(main.frequency)
 
@@ -228,16 +272,16 @@ export function computeKpis(main: MainSeries): KpiItem[] {
   if (validIdx.length === 0) return []
 
   const lastI = validIdx[validIdx.length - 1]
-  const last = values[lastI] as number
+  const last = values[lastI] ?? 0
   const lastDate = dates[lastI]
 
-  const prevI = validIdx[validIdx.length - 2]
-  const prev = prevI !== undefined ? (values[prevI] as number) : null
+  const prevI: number | undefined = validIdx[validIdx.length - 2]
+  const prev = prevI !== undefined ? values[prevI] ?? null : null
   const mom = prev === null ? null : isPct ? last - prev : pctChange(last, prev)
 
   const yoyIdx = lastI - ppy
-  const yoyPrev = yoyIdx >= 0 ? values[yoyIdx] : null
-  const yoy = yoyPrev === null || yoyPrev === undefined ? null : isPct ? last - yoyPrev : pctChange(last, yoyPrev)
+  const yoyPrev = yoyIdx >= 0 ? values[yoyIdx] ?? null : null
+  const yoy = yoyPrev === null ? null : isPct ? last - yoyPrev : pctChange(last, yoyPrev)
 
   const window5y = Math.min(values.length, ppy * 5)
   const recent = values.slice(values.length - window5y).filter((v): v is number => v !== null)
@@ -245,46 +289,138 @@ export function computeKpis(main: MainSeries): KpiItem[] {
   const vsAvg = avg5 === null ? null : isPct ? last - avg5 : pctChange(last, avg5)
 
   const trendPrev = yoyPrev ?? prev
-  const trendDelta = trendPrev === null || trendPrev === undefined ? null : last - trendPrev
+  const trendDelta = trendPrev === null ? null : last - trendPrev
 
   const changeUnit = isPct ? ' pp' : '%'
+  const fmtChange = (v: number | null) => (v === null ? '—' : `${signed(v)}${changeUnit}`)
 
-  const kpis: KpiItem[] = [
-    {
+  const periodChange: KpiItem = {
+    key: 'change',
+    label: periodChangeLabel(main.frequency),
+    value: fmtChange(mom),
+    hint: prevI !== undefined ? `vs ${dates[prevI]}` : undefined,
+    plain: plainChange(mom, isPct, 'el período anterior'),
+    measures: KPI_MEASURES.change,
+    tone: toneOf(mom),
+  }
+
+  const yearChange: KpiItem = {
+    key: 'yoy',
+    label: 'Δ interanual',
+    value: fmtChange(yoy),
+    hint: yoyPrev !== null ? `vs ${dates[yoyIdx]}` : undefined,
+    plain: plainChange(yoy, isPct, 'hace un año'),
+    measures: KPI_MEASURES.yoy,
+    tone: toneOf(yoy),
+  }
+
+  const build: Record<KpiKey, () => KpiItem> = {
+    last: () => ({
+      key: 'last',
       label: 'Último valor',
-      value: `${fmtNumber(last)}${unit && unit !== '%' ? ` ${unit}` : unit === '%' ? '%' : ''}`,
+      value: fmtValue(last, unit),
       hint: lastDate,
+      plain: `Es el dato más reciente (${lastDate}).`,
+      measures: KPI_MEASURES.last,
       tone: 'neutral',
-    },
-    {
-      label: `Δ ${main.frequency.startsWith('anual') ? 'anual' : main.frequency.startsWith('trime') ? 'trim.' : 'mensual'}`,
-      value: mom === null ? '—' : `${signed(mom)}${changeUnit}`,
-      tone: toneOf(mom),
-    },
-    {
-      label: 'Δ interanual',
-      value: yoy === null ? '—' : `${signed(yoy)}${changeUnit}`,
-      hint: yoyPrev != null ? `vs ${dates[yoyIdx]}` : undefined,
-      tone: toneOf(yoy),
-    },
-    {
+    }),
+    change: () => periodChange,
+    yoy: () => yearChange,
+    // Interanual si hay un año de historia; si no, la variación del período.
+    yoyOrChange: () =>
+      yoy !== null
+        ? { ...yearChange, key: 'yoyOrChange', label: 'Var. interanual' }
+        : { ...periodChange, key: 'yoyOrChange', label: 'Var. del período' },
+    vsAvg5: () => ({
+      key: 'vsAvg5',
       label: 'vs prom. 5A',
-      value: vsAvg === null ? '—' : `${signed(vsAvg)}${changeUnit}`,
+      value: fmtChange(vsAvg),
       hint: avg5 !== null ? `prom. ${fmtNumber(avg5)}` : undefined,
+      plain:
+        vsAvg === null || vsAvg === 0
+          ? undefined
+          : `Está ${vsAvg > 0 ? 'por encima' : 'por debajo'} de su promedio de los últimos 5 años.`,
+      measures: KPI_MEASURES.vsAvg5,
       tone: toneOf(vsAvg),
-    },
-    {
+    }),
+    trend: () => ({
+      key: 'trend',
       label: 'Tendencia 12m',
       value: trendDelta === null ? '—' : trendDelta > 0 ? '↑ Al alza' : trendDelta < 0 ? '↓ A la baja' : '→ Estable',
+      plain:
+        trendDelta === null
+          ? undefined
+          : trendDelta > 0
+          ? 'En el último año va subiendo.'
+          : trendDelta < 0
+          ? 'En el último año va bajando.'
+          : 'En el último año se mantiene estable.',
+      measures: KPI_MEASURES.trend,
       tone: toneOf(trendDelta),
-    },
-    {
+    }),
+    updated: () => ({
+      key: 'updated',
       label: 'Actualizado',
       value: lastDate,
       hint: main.frequency,
+      plain: `Último dato publicado: ${lastDate}.`,
+      measures: KPI_MEASURES.updated,
       tone: 'neutral',
+    }),
+  }
+
+  return keys.map(k => build[k]())
+}
+
+export interface StatItem {
+  label: string
+  value: string
+  hint?: string
+}
+
+/**
+ * Estadísticas descriptivas sobre todo el rango consultado (perfil profesional):
+ * volatilidad de las variaciones por período, mínimo y máximo con fecha y
+ * percentil del último valor dentro de la distribución del rango.
+ */
+export function computeSeriesStats(main: MainSeries): StatItem[] {
+  const { values, dates, unit, isPct } = main
+  const points = values
+    .map((v, i) => (v === null ? null : { v, date: dates[i] }))
+    .filter((p): p is { v: number; date: string } => p !== null)
+
+  if (points.length < 3) return []
+
+  const changes = transformSeries(values, 'mom', 1, isPct).filter((v): v is number => v !== null)
+  let volatility: number | null = null
+  if (changes.length >= 2) {
+    const mean = changes.reduce((a, b) => a + b, 0) / changes.length
+    const variance = changes.reduce((a, b) => a + (b - mean) ** 2, 0) / (changes.length - 1)
+    volatility = Math.sqrt(variance)
+  }
+
+  let min = points[0]
+  let max = points[0]
+  for (const p of points) {
+    if (p.v < min.v) min = p
+    if (p.v > max.v) max = p
+  }
+
+  const last = points[points.length - 1].v
+  const percentile = (points.filter(p => p.v <= last).length / points.length) * 100
+
+  return [
+    {
+      label: 'Volatilidad',
+      value: volatility === null ? '—' : `${fmtNumber(volatility)}${isPct ? ' pp' : '%'}`,
+      hint: 'desv. est. de la var. por período',
+    },
+    { label: 'Mínimo del rango', value: fmtValue(min.v, unit), hint: min.date },
+    { label: 'Máximo del rango', value: fmtValue(max.v, unit), hint: max.date },
+    {
+      label: 'Percentil del último',
+      value: `P${Math.round(percentile)}`,
+      hint: `sobre ${points.length} observaciones`,
     },
   ]
-
-  return kpis
 }

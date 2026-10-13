@@ -113,10 +113,11 @@ def _detect_columns(header: list[str]) -> dict[str, int]:
 def _infer_unit(name: str, group: str, unit_col: str) -> str:
     if unit_col:
         return unit_col
-    combined = f"{group} {name}".lower()
+    # Normalizado (sin tildes): «variación»/«índice» del CSV deben coincidir.
+    combined = _normalize_text(f"{group} {name}")
     if "s/. por us" in combined or "s/ por us" in combined:
         return "S/. / USD"
-    if "%" in name or "var%" in group.lower():
+    if "%" in name or "var%" in combined or "variacion porcentual" in combined:
         return "%"
     if "indice" in combined:
         return "Índice"
@@ -124,7 +125,7 @@ def _infer_unit(name: str, group: str, unit_col: str) -> str:
 
 
 def _infer_value_kind(name: str, group: str) -> str:
-    blob = f"{group} {name}".lower()
+    blob = _normalize_text(f"{group} {name}")
     if "var%" in blob or "variacion" in blob:
         if "12 meses" in blob:
             return "annual_pct"
@@ -136,6 +137,18 @@ def _infer_value_kind(name: str, group: str) -> str:
     if re.search(r"\b%\b", name) and ("vari" in blob or "var " in blob):
         return "monthly_pct"
     return "level"
+
+
+def refine_unit_and_kind(name: str, group: str, unit: str, value_kind: str) -> tuple[str, str]:
+    """
+    Corrige metadatos ya guardados (p. ej. en Supabase) que se clasificaron con
+    la versión anterior, que no reconocía «variación» con tilde: series en
+    variación porcentual quedaban como «level» y sin unidad.
+    """
+    kind = _infer_value_kind(name, group) if value_kind == "level" else value_kind
+    if kind != "level" and unit in ("", "—", "-"):
+        unit = "%"
+    return unit, kind
 
 
 def _normalize_frequency(raw: str) -> str:

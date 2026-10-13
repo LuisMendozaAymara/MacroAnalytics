@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   checkBackendHealth,
   fetchPopular,
@@ -13,6 +13,7 @@ import type { BackendHealth } from '@/lib/api'
 import { PopularSeries, QueryRequest, QueryResponse } from '@/types'
 import { useAuth } from '@/context/AuthContext'
 import { useLearningProfile } from '@/context/LearningProfileContext'
+import type { LearningLevel } from '@/lib/learningProfile'
 import {
   buildSavedId,
   clearHistory,
@@ -62,7 +63,7 @@ function makeStructuredSaved(req: QueryRequest, response: QueryResponse): SavedQ
 export default function Home() {
   const { ready, isAuthenticated, isGuest, isAdmin, user, logout, exitGuestToAuth } = useAuth()
   const canAccessApp = isAuthenticated || isGuest
-  const { ready: profileReady, hasChosen, info: levelInfo } = useLearningProfile()
+  const { ready: profileReady, hasChosen, level, info: levelInfo } = useLearningProfile()
   const [profileOpen, setProfileOpen] = useState(false)
   const [popular, setPopular] = useState<PopularSeries[]>([])
   const [result, setResult] = useState<QueryResponse | null>(null)
@@ -74,6 +75,8 @@ export default function Home() {
   const [isCurrentWatched, setIsCurrentWatched] = useState(false)
   const [popularLoading, setPopularLoading] = useState(true)
   const [backend, setBackend] = useState<BackendHealth | null>(null)
+  // Cada consulta lanzada desde aquí recibe un número; solo la última puede pintar su resultado.
+  const requestSeq = useRef(0)
 
   useEffect(() => {
     checkBackendHealth().then(setBackend)
@@ -125,42 +128,77 @@ export default function Home() {
     recordQuery(makeNlSaved(response))
   }
 
-  async function executeNL(queryText: string) {
+  async function executeNL(queryText: string, audience: LearningLevel = levelInfo.id) {
     if (!backend?.ok) {
       setError(backend?.message ?? 'No pudimos conectar con el servicio.')
       return
     }
+    const seq = ++requestSeq.current
     setLoading(true)
     setError(null)
     try {
-      const outcome = await submitNLQuery({ query_text: queryText, session_id: getOrCreateSessionId() })
-      handleNLResult(outcome)
+      const outcome = await submitNLQuery({
+        query_text: queryText,
+        session_id: getOrCreateSessionId(),
+        audience_level: audience,
+      })
+      if (seq === requestSeq.current) handleNLResult(outcome)
     } catch (e: unknown) {
-      setError(friendlyApiError(e instanceof Error ? e.message : 'Ocurrió un error inesperado'))
+      if (seq === requestSeq.current) {
+        setError(friendlyApiError(e instanceof Error ? e.message : 'Ocurrió un error inesperado'))
+      }
     } finally {
-      setLoading(false)
+      if (seq === requestSeq.current) setLoading(false)
     }
   }
 
-  async function executeStructured(req: QueryRequest) {
+  async function executeStructured(req: QueryRequest, audience: LearningLevel = levelInfo.id) {
     if (!backend?.ok) {
       setError(backend?.message ?? 'No pudimos conectar con el servicio.')
       return
     }
 
+    const seq = ++requestSeq.current
     setLoading(true)
     setError(null)
     try {
-      const response = await submitStructuredQuery(req)
+      // El perfil vigente manda sobre el que pudiera traer una consulta guardada.
+      const response = await submitStructuredQuery({ ...req, audience_level: audience })
+      if (seq !== requestSeq.current) return
       setResult(response)
-      recordQuery(makeStructuredSaved(req, response))
+      // Se guarda sin perfil para que al repetirla use el perfil de ese momento.
+      const saved: QueryRequest = { ...req }
+      delete saved.audience_level
+      recordQuery(makeStructuredSaved(saved, response))
     } catch (e: unknown) {
+      if (seq !== requestSeq.current) return
       const message = e instanceof Error ? e.message : 'Ocurrió un error inesperado'
       setError(friendlyApiError(message))
     } finally {
-      setLoading(false)
+      if (seq === requestSeq.current) setLoading(false)
     }
   }
+
+  // Al cambiar de perfil se repite la consulta actual: el backend adapta nombres,
+  // número de gráficos, destacados e informe al nuevo nivel.
+  const rerunForLevel = useRef<(level: LearningLevel) => void>(() => {})
+  rerunForLevel.current = (nextLevel: LearningLevel) => {
+    if (!result || !currentSaved) return
+    if (currentSaved.kind === 'nl' && currentSaved.queryText) {
+      executeNL(currentSaved.queryText, nextLevel)
+    } else if (currentSaved.kind === 'structured' && currentSaved.request) {
+      executeStructured(currentSaved.request, nextLevel)
+    }
+  }
+  const previousLevel = useRef<LearningLevel | null>(null)
+  useEffect(() => {
+    if (!profileReady || !level) return
+    const prev = previousLevel.current
+    previousLevel.current = level
+    // storeLevel() ya guardó el nivel (setLevel lo hace antes de re-renderizar) y
+    // además se pasa explícito como audience_level.
+    if (prev !== null && prev !== level) rerunForLevel.current(level)
+  }, [level, profileReady])
 
   function handlePopularClick(queryText: string) {
     executeNL(queryText)
@@ -350,7 +388,7 @@ export default function Home() {
                 </div>
               )}
 
-              {!loading && result && <MultiResultPanel response={result} />}
+              {!loading && result && <MultiResultPanel key={levelInfo.id} response={result} />}
 
               {!loading && !result && !error && (
                 <div className="card border-dashed border-bcrp-dark-border/80 p-16 flex items-center justify-center text-center">

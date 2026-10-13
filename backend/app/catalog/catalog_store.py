@@ -9,7 +9,14 @@ from typing import Any
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.catalog.metadata_catalog import DEFAULT_CSV, MetadataCatalog, SeriesMeta, parse_csv_file, set_catalog
+from app.catalog.metadata_catalog import (
+    DEFAULT_CSV,
+    MetadataCatalog,
+    SeriesMeta,
+    parse_csv_file,
+    refine_unit_and_kind,
+    set_catalog,
+)
 from app.core.db import get_session, is_db_available
 from app.core.runtime_log import debug, warn
 
@@ -59,6 +66,7 @@ def _meta_to_row(meta: SeriesMeta) -> dict[str, Any]:
 
 
 def _row_to_meta(row) -> SeriesMeta:
+    unit, value_kind = refine_unit_and_kind(row.name, row.group, row.unit, row.value_kind)
     return SeriesMeta(
         code=row.series_code,
         name=row.name,
@@ -66,9 +74,9 @@ def _row_to_meta(row) -> SeriesMeta:
         category=row.category,
         category_label=row.category_label,
         group=row.group,
-        unit=row.unit,
+        unit=unit,
         frequency=row.frequency,
-        value_kind=row.value_kind,
+        value_kind=value_kind,
         date_start=row.date_start,
         date_end=row.date_end,
         source=row.source,

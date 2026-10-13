@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import os
 import time
 from contextlib import asynccontextmanager
@@ -24,10 +25,10 @@ BC_RP_SOURCE = "Banco Central de Reserva del Perú"
 
 from app.bcrp.bcrp_client import BcrpApiError, fetch_series_async, fetch_series
 from app.catalog.metadata_catalog import get_catalog
-from app.charts.chart_selector import plan_chart_views, select_chart_type, ChartViewPlan
+from app.charts.chart_selector import plan_chart_views, plan_overview_view, select_chart_type
 from app.charts.chart_builder import build_all_charts, build_chart_config
-from app.charts.context import apply_plan_variation, plan_seed, seed_hash
-from app.charts.indicator_profile import pick_overview_chart_type
+from app.charts.context import plan_seed
+from app.charts.series_traits import traits_from_points
 from app.analysis.economist_analyst import generate_economist_analysis, generate_overview_analysis
 from app.analysis.web_context import fetch_web_context
 from app.bcrp.data_processor import process_series
@@ -55,14 +56,34 @@ from app.admin.event_log import log_event
 from app.analysis.assistant import answer_question
 from app.analysis.rag import rag_stats, reindex_all
 from app.catalog.display_labels import display_label, humanize_charts
-from app.catalog.date_utils import clamp_date_range, clamp_date_range_with_note, current_month, parse_catalog_date
+from app.catalog.date_utils import (
+    _years_before,
+    clamp_date_range,
+    clamp_date_range_with_note,
+    current_month,
+    parse_catalog_date,
+)
 
 
-def _is_commodity_quote_meta(meta) -> bool:
-    if not meta:
-        return False
-    blob = f"{meta.category_label} {meta.category} {meta.group} {meta.name}".lower()
-    return "cotizacion" in blob or "lme" in blob or "cotizaciones internacionales" in blob
+async def _point_history(
+    main_code: str,
+    raw_by_code: dict[str, list[dict]],
+    date_from: str,
+    date_to: str,
+    years: int = 3,
+) -> tuple[dict[str, list[dict]], str]:
+    """Historial de contexto para consultas puntuales (≥ `years` años hasta date_to)."""
+    history_from = _years_before(date_to, years)
+    if history_from >= date_from:
+        return raw_by_code, date_from
+    try:
+        fetched = await fetch_series_async([main_code], history_from, date_to)
+    except BcrpApiError:
+        return raw_by_code, date_from
+    history = fetched["observations"].get(main_code) or []
+    if len([o for o in history if o.get("value") is not None]) < 2:
+        return raw_by_code, date_from
+    return {**raw_by_code, main_code: history}, history_from
 
 
 def _single_series_chart_dict(
@@ -225,6 +246,8 @@ class ChartConfig(BaseModel):
     series: list[dict]
     description: str
     metadata: dict
+    heatmap: dict | None = None
+    waterfall: dict | None = None
 
 
 class QueryResponse(BaseModel):
@@ -600,20 +623,38 @@ async def _build_query_response(
         compare_data = None
     n_points = len([p for p in main_data if p["value"] is not None]) or len(main_data)
 
+    # Datos para los gráficos: en consultas puntuales el resultado es un solo
+    # punto, así que las vistas de contexto usan el historial reciente.
+    chart_raw, chart_from = raw_by_code, result.date_from
+    trait_data = main_data
+    if result.analysis_type == "point":
+        chart_raw, chart_from = await _point_history(
+            main_code, raw_by_code, result.date_from, result.date_to
+        )
+        trait_data = process_series(
+            observations=chart_raw.get(main_code, []),
+            date_from=chart_from,
+            date_to=result.date_to,
+            analysis_type="evolution",
+            value_kind=serie_meta.value_kind,
+        ) or main_data
+
+    traits = traits_from_points(
+        trait_data,
+        frequency=serie_meta.frequency,
+        # La variación calculada desde niveles ya es una tasa en %.
+        value_kind="monthly_pct" if result.analysis_type == "variation" else serie_meta.value_kind,
+    )
     view_plans = plan_chart_views(
         result.analysis_type,
         has_comparison,
-        n_points,
+        max(traits.n_points, 1),
         value_kind=serie_meta.value_kind,
         frequency=serie_meta.frequency,
         meta=serie_meta,
-    )
-    view_plans = apply_plan_variation(
-        view_plans,
+        audience_level=req.audience_level,
+        traits=traits,
         seed=plan_seed(req.query_text, main_code, result.analysis_type),
-        is_commodity_quote=_is_commodity_quote_meta(serie_meta),
-        is_comparison=has_comparison,
-        meta=serie_meta,
     )
 
     chart_dicts = build_all_charts(
@@ -622,9 +663,9 @@ async def _build_query_response(
         serie_meta=serie_meta,
         compare_code=compare_code,
         compare_meta=compare_meta,
-        raw_by_code=raw_by_code,
+        raw_by_code=chart_raw,
         api_names=api_names,
-        date_from=result.date_from,
+        date_from=chart_from,
         date_to=result.date_to,
     )
 
@@ -686,6 +727,8 @@ async def _build_query_response(
         chart_summaries=chart_summaries,
         audience_level=req.audience_level,
         web_context=web_bundle,
+        # En consultas puntuales main_data es un solo punto: usar el historial.
+        series=trait_data if result.analysis_type == "point" else main_data,
     )
 
     execution_ms = int((time.monotonic() - t0) * 1000)
@@ -804,7 +847,7 @@ async def _build_overview_response(
     main_unit = main_category = main_freq = ""
     main_n = 0
     order = 1
-    seed_h = seed_hash(plan_seed(req.query_text, *result.series))
+    overview_seed = plan_seed(req.query_text, *result.series)
     used_chart_types: set[str] = set()
 
     series_payload: list[tuple[str, object, list[dict], str]] = []
@@ -869,17 +912,22 @@ async def _build_overview_response(
             order += 1
 
     for i, (code, meta, data, label) in enumerate(series_payload):
-        ctype = pick_overview_chart_type(meta, seed_h + i, used_chart_types)
-        used_chart_types.add(ctype)
-        plan = ChartViewPlan(
-            chart_type=ctype,
-            view_analysis="evolution",
+        series_traits = traits_from_points(
+            data, frequency=meta.frequency, value_kind=meta.value_kind
+        )
+        plan = dataclasses.replace(
+            plan_overview_view(
+                series_traits,
+                audience_level=req.audience_level,
+                meta=meta,
+                seed=plan_seed(overview_seed, code),
+                used_types=used_chart_types,
+            ),
             title_suffix=label[:40],
-            reason="Visualización adaptada al tipo de indicador",
             section_order=order,
             section_title=label[:40],
-            recent_months=12 if ctype in ("hbar", "waterfall", "bar_level") else None,
         )
+        used_chart_types.add(plan.chart_type)
         built = build_chart_config(
             plan,
             main_code=code,

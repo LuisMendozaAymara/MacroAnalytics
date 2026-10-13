@@ -1,56 +1,43 @@
 import type { ChartConfig } from '@/types'
 
-const TYPE_PRIORITY: ChartConfig['chart_type'][] = [
-  'heatmap',
-  'waterfall',
-  'step',
-  'histogram',
-  'scatter',
-  'hbar',
-  'pie',
-  'bar_signed',
-  'area',
-  'bar_level',
-  'bar_grouped',
-  'line',
-  'kpi',
-]
+/** Cantidad de destacados cuando el backend no marca ninguno. */
+const FALLBACK_FEATURED = 3
 
-/** Elige el gráfico más representativo (prioriza tipos distintos a línea/KPI). */
-export function pickFeaturedChart(charts: ChartConfig[]): ChartConfig | null {
-  if (!charts.length) return null
-  for (const type of TYPE_PRIORITY) {
-    const found = charts.find(c => c.chart_type === type)
-    if (found) return found
-  }
-  return charts[0]
+function sectionOrder(chart: ChartConfig): number {
+  return chart.metadata.section_order ?? 99
 }
 
-/** Hasta N gráficos con tipos distintos para mostrar variedad visual. */
-export function pickDiverseCharts(charts: ChartConfig[], max = 3): ChartConfig[] {
-  const out: ChartConfig[] = []
-  const seen = new Set<string>()
-  for (const type of TYPE_PRIORITY) {
-    const found = charts.find(c => c.chart_type === type && !seen.has(c.chart_type))
-    if (found) {
-      seen.add(found.chart_type)
-      out.push(found)
-    }
-    if (out.length >= max) break
-  }
-  return out.length > 0 ? out : charts.slice(0, max)
+/** Copia ordenada por `section_order` (estable: respeta el orden del backend dentro de cada sección). */
+export function sortBySection(charts: ChartConfig[]): ChartConfig[] {
+  return charts
+    .map((chart, index) => ({ chart, index }))
+    .sort((a, b) => sectionOrder(a.chart) - sectionOrder(b.chart) || a.index - b.index)
+    .map(x => x.chart)
 }
 
-export function sectionIndexWithDiverseChart(sections: { charts: ChartConfig[] }[]): number {
-  for (const type of TYPE_PRIORITY) {
-    if (type === 'line' || type === 'kpi') continue
-    const idx = sections.findIndex(s => s.charts.some(c => c.chart_type === type))
-    if (idx >= 0) return idx
-  }
-  return 0
+/**
+ * Gráficos destacados: los que el backend marca con `metadata.featured`.
+ * Si no marca ninguno, los primeros no-KPI según `section_order`.
+ */
+export function pickFeaturedCharts(charts: ChartConfig[]): ChartConfig[] {
+  const flagged = charts.filter(c => c.metadata.featured === true)
+  if (flagged.length > 0) return flagged
+  return sortBySection(charts)
+    .filter(c => c.chart_type !== 'kpi')
+    .slice(0, FALLBACK_FEATURED)
 }
 
-export const CHART_TYPE_LABELS: Record<string, string> = {
+/** Separa destacados y complementarios sin repetir gráficos entre ambos. */
+export function splitFeatured(charts: ChartConfig[]): {
+  featured: ChartConfig[]
+  rest: ChartConfig[]
+} {
+  const featured = pickFeaturedCharts(charts)
+  const taken = new Set(featured)
+  return { featured, rest: charts.filter(c => !taken.has(c)) }
+}
+
+export const CHART_TYPE_LABELS: Record<ChartConfig['chart_type'], string> = {
   line: 'Línea',
   area: 'Área',
   bar_signed: 'Variación ±',

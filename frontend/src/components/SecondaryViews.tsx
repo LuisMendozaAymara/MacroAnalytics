@@ -1,25 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import type { QueryResponse, ChartConfig } from '@/types'
+import type { ChartConfig } from '@/types'
 import DynamicChart from './DynamicChart'
-import { sectionIndexWithDiverseChart } from '@/lib/chartPickers'
-
-const CHART_LABELS: Record<string, string> = {
-  line: 'Línea',
-  area: 'Área',
-  bar_signed: 'Variación',
-  bar_grouped: 'Barras',
-  bar_level: 'Barras',
-  scatter: 'Dispersión',
-  kpi: 'Punto',
-  pie: 'Composición',
-  step: 'Escalonada',
-  histogram: 'Histograma',
-  heatmap: 'Estacional',
-  waterfall: 'Waterfall',
-  hbar: 'Barras horiz.',
-}
+import { CHART_TYPE_LABELS } from '@/lib/chartPickers'
 
 const SECTION_ACCENTS = ['#3d8fd4', '#2dd4bf', '#f0a93a', '#a78bfa', '#4ade80', '#38bdf8']
 
@@ -72,7 +56,7 @@ function ChartCard({
           className="text-[9px] uppercase tracking-wide shrink-0 border px-1.5 py-0.5 rounded"
           style={{ color: accent, borderColor: `${accent}55`, backgroundColor: `${accent}14` }}
         >
-          {CHART_LABELS[config.chart_type] ?? config.chart_type}
+          {CHART_TYPE_LABELS[config.chart_type] ?? config.chart_type}
         </span>
       </header>
 
@@ -83,14 +67,20 @@ function ChartCard({
   )
 }
 
-export default function SecondaryViews({ response }: { response: QueryResponse }) {
-  const sections = useMemo(() => groupSections(response.charts ?? []), [response.charts])
-  const defaultTab = useMemo(() => sectionIndexWithDiverseChart(sections), [sections])
-  const [active, setActive] = useState(defaultTab)
+interface Props {
+  /** Gráficos que NO están entre los destacados (ver `splitFeatured`). */
+  charts: ChartConfig[]
+  /** Cambia con cada consulta para volver a la primera pestaña. */
+  resetKey: string
+}
+
+export default function SecondaryViews({ charts, resetKey }: Props) {
+  const sections = useMemo(() => groupSections(charts), [charts])
+  const [active, setActive] = useState(0)
 
   useEffect(() => {
-    setActive(defaultTab)
-  }, [defaultTab, response.query_text])
+    setActive(0)
+  }, [resetKey])
 
   // Antes del retorno temprano: el orden de hooks debe ser estable.
   const activeIdx = Math.max(0, Math.min(active, sections.length - 1))

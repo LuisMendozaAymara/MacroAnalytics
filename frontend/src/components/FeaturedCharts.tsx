@@ -2,18 +2,15 @@
 
 import type { ChartConfig } from '@/types'
 import DynamicChart from './DynamicChart'
-import { CHART_TYPE_LABELS, pickDiverseCharts } from '@/lib/chartPickers'
+import { CHART_TYPE_LABELS } from '@/lib/chartPickers'
 
 interface Props {
+  /** Gráficos ya elegidos como destacados (ver `splitFeatured`). */
   charts: ChartConfig[]
 }
 
 export default function FeaturedCharts({ charts }: Props) {
-  const featured = pickDiverseCharts(charts, 3)
-  if (featured.length === 0) return null
-
-  const types = new Set(featured.map(c => c.chart_type))
-  if (types.size <= 1 && featured[0]?.chart_type === 'line') return null
+  if (charts.length === 0) return null
 
   return (
     <section className="space-y-2">
@@ -22,11 +19,11 @@ export default function FeaturedCharts({ charts }: Props) {
           Visualizaciones del análisis
         </h3>
         <span className="text-[10px] text-bcrp-dark-subtle">
-          {types.size} tipos de gráfico
+          {charts.length} {charts.length === 1 ? 'gráfico destacado' : 'gráficos destacados'}
         </span>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-        {featured.map((config, i) => (
+        {charts.map((config, i) => (
           <article
             key={`${config.metadata.series_code}-${config.chart_type}-${i}`}
             className="card overflow-hidden border-t-2 border-t-bcrp-violet"

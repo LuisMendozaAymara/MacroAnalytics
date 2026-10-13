@@ -29,6 +29,7 @@ def test_geography():
     return passed, len(cases)
 
 
+def test_chart_selector():
     from app.charts.chart_selector import select_chart_type
     cases = [
         ("evolution", False, 12, "line"),
@@ -178,6 +179,170 @@ def test_bcrp_client_parser():
     return passed, total
 
 
+# ── Planificación de gráficos guiada por datos ──────────────────────────────
+
+def _synthetic_series():
+    """Tres series mensuales (72 puntos) con rasgos contrastantes."""
+    import math
+    import random
+
+    rng = random.Random(7)
+    dates = [f"{2019 + i // 12}-{i % 12 + 1:02d}" for i in range(72)]
+    trend = [100 + 0.8 * i + rng.gauss(0, 0.4) for i in range(72)]
+    seasonal = [
+        50 + 0.05 * i + 8 * math.sin(2 * math.pi * (i % 12) / 12) + rng.gauss(0, 0.5)
+        for i in range(72)
+    ]
+    noisy = [rng.gauss(0.2, 1.0) for _ in range(72)]
+    return dates, {"tendencia": trend, "estacional": seasonal, "ruido_pct": noisy}
+
+
+def _plans_for(values, dates, audience, value_kind="level", analysis="evolution"):
+    from app.charts.chart_selector import plan_chart_views
+    from app.charts.series_traits import compute_series_traits
+
+    traits = compute_series_traits(values, dates, frequency="mensual", value_kind=value_kind)
+    return plan_chart_views(
+        analysis, False, traits.n_points, value_kind=value_kind,
+        frequency="mensual", audience_level=audience, traits=traits,
+        seed="consulta de prueba",
+    )
+
+
+class _Checker:
+    def __init__(self):
+        self.passed = 0
+        self.total = 0
+
+    def __call__(self, ok, msg):
+        print(f"  [{'OK' if ok else 'FAIL'}] {msg}")
+        self.passed += bool(ok)
+        self.total += 1
+
+    @property
+    def result(self):
+        return self.passed, self.total
+
+
+def test_series_traits():
+    from app.charts.series_traits import compute_series_traits
+
+    dates, series = _synthetic_series()
+    check = _Checker()
+
+    t = compute_series_traits(series["tendencia"], dates, frequency="mensual")
+    check(t.trend_strength > 0.9 and t.volatility < 0.3,
+          f"Tendencia fuerte: R2={t.trend_strength:.2f} vol={t.volatility:.2f}")
+    s = compute_series_traits(series["estacional"], dates, frequency="mensual")
+    check(s.is_seasonal, f"Estacionalidad detectada: {s.seasonality:.2f}")
+    n = compute_series_traits(series["ruido_pct"], dates, frequency="mensual", value_kind="monthly_pct")
+    check(n.is_volatile and n.crosses_zero and n.is_pct,
+          f"Ruido en %: vol={n.volatility:.2f}, cruza cero")
+    check(not t.is_seasonal and not n.is_seasonal, "Sin estacionalidad en tendencia/ruido")
+    empty = compute_series_traits([None, None], frequency="trimestral")
+    check(empty.n_points == 0 and empty.frequency == 4, "Serie vacía/None -> rasgos neutros")
+    short = compute_series_traits([1.0, 2.0, None, 3.0])
+    check(short.n_points == 3 and short.seasonality == 0.0, "Serie corta sin error")
+    return check.result
+
+
+def test_chart_planning():
+    from app.charts.chart_selector import plan_chart_views
+
+    dates, series = _synthetic_series()
+    check = _Checker()
+
+    expected_count = {"ciudadano": 4, "estudiante": 5, "profesional": 6}
+    combos = {}
+    for name, values in series.items():
+        kind = "monthly_pct" if name == "ruido_pct" else "level"
+        for audience, count in expected_count.items():
+            plans = _plans_for(values, dates, audience, value_kind=kind)
+            types = [p.chart_type for p in plans]
+            combos[(name, audience)] = types
+            print(f"      {name:<11} {audience:<12} {types}")
+            check(len(plans) == count, f"{name}/{audience}: {len(plans)} gráficos")
+            check(types[0] == "kpi", f"{name}/{audience}: KPI primero")
+            check(len(set(types)) == len(types), f"{name}/{audience}: sin tipos duplicados")
+            featured = [p for p in plans if p.featured]
+            check(
+                2 <= len(featured) <= 3 and all(p.chart_type != "kpi" for p in featured),
+                f"{name}/{audience}: {len(featured)} destacados (sin KPI)",
+            )
+            scores = [p.score for p in plans[1:]]
+            check(scores == sorted(scores, reverse=True), f"{name}/{audience}: orden por puntaje")
+            check("heatmap" not in types or name == "estacional",
+                  f"{name}/{audience}: heatmap solo si estacional")
+
+    distinct = {tuple(combos[(n, "profesional")]) for n in series}
+    check(len(distinct) == 3, "Rasgos distintos -> conjuntos/orden distintos (profesional)")
+    distinct_c = {tuple(combos[(n, "ciudadano")]) for n in series}
+    check(len(distinct_c) >= 2, "Rasgos distintos -> planes distintos (ciudadano)")
+    check("heatmap" in combos[("estacional", "profesional")], "Serie estacional -> heatmap (profesional)")
+    check("heatmap" not in combos[("estacional", "ciudadano")], "Ciudadano evita heatmap")
+    check("histogram" in combos[("ruido_pct", "profesional")], "Serie volátil -> histograma (profesional)")
+
+    short = plan_chart_views("evolution", False, 12, audience_level="profesional",
+                             values=series["estacional"][:12], dates=dates[:12])
+    check("heatmap" not in [p.chart_type for p in short], "Sin heatmap con pocos puntos")
+
+    var_plans = plan_chart_views("variation", False, 72, values=series["ruido_pct"], dates=dates,
+                                 value_kind="monthly_pct", audience_level="profesional")
+    traj = [p for p in var_plans if p.title_suffix == "Trayectoria de la variación"]
+    check(all(p.view_analysis == "variation" for p in traj),
+          "Trayectoria de la variación grafica la variación")
+
+    point = plan_chart_views("point", False, 36, values=series["tendencia"][-36:],
+                             dates=dates[-36:], audience_level="estudiante")
+    windows = [p.recent_months for p in point if p.chart_type != "kpi"]
+    check(all(w is None or w >= 12 for w in windows) and len(point) == 5,
+          "Puntual: vistas con historial (ventanas ≥12)")
+
+    tiny = plan_chart_views("evolution", False, 2, audience_level="ciudadano")
+    check(len(tiny) >= 3, f"Mínimo 3 vistas con serie mínima ({len(tiny)})")
+
+    a = [p.chart_type for p in _plans_for(series["estacional"], dates, "estudiante")]
+    b = [p.chart_type for p in _plans_for(series["estacional"], dates, "estudiante")]
+    check(a == b, "Selección determinista para la misma consulta")
+    return check.result
+
+
+def test_chart_builder_payloads():
+    from main import ChartConfig
+    from app.charts.chart_builder import build_chart_config
+    from app.charts.chart_selector import ChartViewPlan
+    from app.catalog.metadata_catalog import SeriesMeta
+
+    dates, series = _synthetic_series()
+    raw = {"X": [{"date": d, "value": v} for d, v in zip(dates, series["estacional"])]}
+    meta = SeriesMeta(
+        code="X", name="Serie X", name_short="Serie X", category="c", category_label="C",
+        group="g", unit="u", frequency="mensual", value_kind="level",
+        date_start=dates[0], date_end=dates[-1], source="BCRP",
+    )
+    check = _Checker()
+
+    def build(ctype, view, recent=None, featured=False):
+        plan = ChartViewPlan(ctype, view, "T", "R", 1, "S", recent_months=recent,
+                             featured=featured, score=7.5)
+        return build_chart_config(
+            plan, main_code="X", serie_meta=meta, compare_code=None, compare_meta=None,
+            raw_by_code=raw, api_names={}, date_from=dates[0], date_to=dates[-1],
+        )
+
+    dumped = ChartConfig(**build("heatmap", "variation", featured=True)).model_dump()
+    check(bool(dumped.get("heatmap")) and len(dumped["heatmap"]["z"]) == 6,
+          "ChartConfig conserva heatmap")
+    check(dumped["metadata"]["featured"] is True and dumped["metadata"]["score"] == 7.5,
+          "metadata.featured / metadata.score")
+    wf = ChartConfig(**build("waterfall", "evolution", 12)).model_dump()
+    check(bool(wf.get("waterfall")) and len(wf["waterfall"]["measures"]) == 12,
+          "ChartConfig conserva waterfall")
+    kpi = build("kpi", "evolution")
+    check(len(kpi["series"][0]["values"]) == 2, "KPI con último dato y anterior")
+    return check.result
+
+
 def test_api(base_url: str = "http://localhost:8000"):
     try:
         import httpx
@@ -258,6 +423,15 @@ if __name__ == "__main__":
 
     print("\n[2] Chart Selector")
     results.append(test_chart_selector())
+
+    print("\n[2b] Series traits")
+    results.append(test_series_traits())
+
+    print("\n[2c] Planificacion de graficos (datos + audiencia)")
+    results.append(test_chart_planning())
+
+    print("\n[2d] Payloads heatmap/waterfall/KPI")
+    results.append(test_chart_builder_payloads())
 
     print("\n[3] Data Processor")
     results.append(test_data_processor())

@@ -1,4 +1,4 @@
-﻿"""Perfil analítico del indicador para elegir visualizaciones adecuadas."""
+"""Perfil analítico del indicador para elegir visualizaciones adecuadas."""
 from __future__ import annotations
 
 import unicodedata
@@ -47,28 +47,3 @@ def detect_indicator_profile(meta: SeriesMeta) -> str:
         return "index"
 
     return "default"
-
-
-PROFILE_CHART_PRIORITY: dict[str, list[str]] = {
-    "rate": ["bar_signed", "line", "area", "waterfall", "histogram", "kpi"],
-    "index": ["line", "step", "area", "bar_level", "heatmap", "kpi"],
-    "exchange": ["step", "line", "area", "bar_level", "histogram", "kpi"],
-    "policy": ["step", "line", "area", "bar_signed", "kpi"],
-    "volume": ["bar_level", "area", "line", "hbar", "waterfall", "kpi"],
-    "price": ["line", "area", "step", "bar_level", "histogram", "kpi"],
-    "structural": ["bar_level", "area", "line", "hbar", "waterfall", "kpi"],
-    "employment": ["line", "bar_signed", "area", "histogram", "kpi"],
-    "default": ["line", "area", "bar_level", "bar_signed", "step", "heatmap", "kpi"],
-}
-
-
-def pick_overview_chart_type(meta: SeriesMeta, seed: int, used: set[str] | None = None) -> str:
-    """Elige un tipo de gráfico distinto por indicador en dashboards multi-serie."""
-    profile = detect_indicator_profile(meta)
-    pool = PROFILE_CHART_PRIORITY.get(profile, PROFILE_CHART_PRIORITY["default"])
-    used = used or set()
-    for offset in range(len(pool)):
-        ctype = pool[(seed + offset) % len(pool)]
-        if ctype not in used or offset == len(pool) - 1:
-            return ctype
-    return pool[seed % len(pool)]

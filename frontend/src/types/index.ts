@@ -50,6 +50,12 @@ export interface ChartConfig {
     view_analysis?: string
     section_order?: number
     section_title?: string
+    /** El backend marca los gráficos destacados para el perfil activo. */
+    featured?: boolean
+    /** Relevancia asignada por el backend (mayor = más relevante). */
+    score?: number
+    /** Nombre técnico BCRP cuando `api_name` ya fue humanizado por el backend. */
+    technical_name?: string
     used_llm?: boolean
     confidence?: number
     llm_explanation?: string

@@ -1,5 +1,30 @@
 export type LearningLevel = 'ciudadano' | 'estudiante' | 'profesional'
 
+/** KPIs disponibles en la cabecera del dashboard (ver `computeKpis`). */
+export type KpiKey = 'last' | 'change' | 'yoy' | 'yoyOrChange' | 'vsAvg5' | 'trend' | 'updated'
+
+/** Controles del gráfico principal (HeroChart). */
+export type HeroControl = 'level' | 'mom' | 'yoy' | 'base100' | 'ma' | 'trend'
+
+/** Texto de apoyo bajo cada KPI. */
+export type KpiCaption = 'plain' | 'whatItMeasures' | 'technical'
+
+/** Qué muestra el dashboard para cada perfil. */
+export interface LevelLayout {
+  /** KPIs en orden de aparición. */
+  kpiKeys: KpiKey[]
+  kpiCaption: KpiCaption
+  /** Fila compacta de estadísticas (volatilidad, mín/máx, percentil). */
+  showStatsRow: boolean
+  /** Controles del gráfico principal; los botones de rango siempre se muestran. */
+  heroControls: HeroControl[]
+  /** El informe va antes que los KPIs. */
+  reportFirst: boolean
+  /** El informe largo se muestra recortado con botón «Ver informe completo». */
+  reportCollapsed: boolean
+  showChallenge: boolean
+}
+
 export interface LevelInfo {
   id: LearningLevel
   label: string
@@ -11,6 +36,7 @@ export interface LevelInfo {
   simplify: boolean
   /** Glosario visible por defecto */
   glossaryOpen: boolean
+  layout: LevelLayout
 }
 
 export const LEVELS: LevelInfo[] = [
@@ -24,6 +50,15 @@ export const LEVELS: LevelInfo[] = [
     accent: '#2dd4bf',
     simplify: true,
     glossaryOpen: true,
+    layout: {
+      kpiKeys: ['last', 'yoyOrChange', 'trend'],
+      kpiCaption: 'plain',
+      showStatsRow: false,
+      heroControls: ['level', 'yoy'],
+      reportFirst: true,
+      reportCollapsed: true,
+      showChallenge: true,
+    },
   },
   {
     id: 'estudiante',
@@ -35,6 +70,15 @@ export const LEVELS: LevelInfo[] = [
     accent: '#3d8fd4',
     simplify: false,
     glossaryOpen: true,
+    layout: {
+      kpiKeys: ['last', 'yoyOrChange', 'trend', 'vsAvg5'],
+      kpiCaption: 'whatItMeasures',
+      showStatsRow: false,
+      heroControls: ['level', 'mom', 'yoy', 'ma'],
+      reportFirst: false,
+      reportCollapsed: true,
+      showChallenge: true,
+    },
   },
   {
     id: 'profesional',
@@ -46,6 +90,15 @@ export const LEVELS: LevelInfo[] = [
     accent: '#a78bfa',
     simplify: false,
     glossaryOpen: false,
+    layout: {
+      kpiKeys: ['last', 'change', 'yoy', 'vsAvg5', 'trend', 'updated'],
+      kpiCaption: 'technical',
+      showStatsRow: true,
+      heroControls: ['level', 'mom', 'yoy', 'base100', 'ma', 'trend'],
+      reportFirst: false,
+      reportCollapsed: false,
+      showChallenge: false,
+    },
   },
 ]
 

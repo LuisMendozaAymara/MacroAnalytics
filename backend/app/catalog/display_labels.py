@@ -20,6 +20,12 @@ _MACRO_HINTS: list[tuple[tuple[str, ...], dict[str, str]]] = [
         "estudiante": "tipo de cambio (S/ por US$)",
         "profesional": "tipo de cambio",
     }),
+    # Antes que «inflación»: si no, la regla general la tapa (gana el primer match).
+    (("expectativas de inflacion", "expectativas inflacion"), {
+        "ciudadano": "expectativas de inflación",
+        "estudiante": "expectativas de inflación",
+        "profesional": "expectativas de inflación",
+    }),
     (("inflacion", "ipc ", "variacion de precios", "indice de precios"), {
         "ciudadano": "inflación",
         "estudiante": "inflación (IPC)",
@@ -39,11 +45,6 @@ _MACRO_HINTS: list[tuple[tuple[str, ...], dict[str, str]]] = [
         "ciudadano": "desempleo",
         "estudiante": "tasa de desempleo",
         "profesional": "tasa de desempleo",
-    }),
-    (("expectativas de inflacion", "expectativas inflacion"), {
-        "ciudadano": "expectativas de inflación",
-        "estudiante": "expectativas de inflación",
-        "profesional": "expectativas de inflación",
     }),
 ]
 
@@ -65,6 +66,9 @@ def _level(level: str) -> str:
 def _extract_lme_commodity(text: str) -> Optional[str]:
     """Solo cotizaciones LME/LBMA, no producción departamental «Zinc - Cusco»."""
     blob = _norm(text)
+    # «promedio del periodo» también aparece en el tipo de cambio: no es un metal.
+    if "tipo de cambio" in blob:
+        return None
     if not any(
         x in blob
         for x in ("lme", "lbma", "cotizacion internacional", "promedio del periodo")
@@ -75,7 +79,8 @@ def _extract_lme_commodity(text: str) -> Optional[str]:
         text,
         re.IGNORECASE,
     )
-    if m:
+    # Solo se acepta si lo capturado es un producto conocido (no «Interbancario»).
+    if m and _norm(m.group(1).strip()) in {_norm(c) for c in _COMMODITIES}:
         return m.group(1).strip().lower()
     for c in _COMMODITIES:
         if re.search(rf"(?<![a-z]){re.escape(c)}(?![a-z])", blob):

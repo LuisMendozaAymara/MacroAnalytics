@@ -31,9 +31,12 @@ import AnimatedChart from '@/components/charts/AnimatedChart'
 import ChartLegend, { type LegendItem } from '@/components/charts/ChartLegend'
 import SegmentedButton from '@/components/charts/SegmentedButton'
 import { useTimeZoom, ZoomHint } from '@/components/charts/useTimeZoom'
+import type { HeroControl } from '@/lib/learningProfile'
 
 interface Props {
   main: MainSeries
+  /** Controles visibles según el perfil; los botones de rango se muestran siempre. */
+  controls: readonly HeroControl[]
 }
 
 const TRANSFORMS: { key: TransformKind; label: string; hint: string }[] = [
@@ -45,12 +48,20 @@ const TRANSFORMS: { key: TransformKind; label: string; hint: string }[] = [
 
 const MA_OPTIONS = [0, 3, 6, 12]
 
-export default function HeroChart({ main }: Props) {
+export default function HeroChart({ main, controls }: Props) {
   const ppy = periodsPerYear(main.frequency)
-  const [transform, setTransform] = useState<TransformKind>('level')
-  const [maWindow, setMaWindow] = useState(0)
-  const [showTrend, setShowTrend] = useState(false)
+  const [selectedTransform, setTransform] = useState<TransformKind>('level')
+  const [selectedMa, setMaWindow] = useState(0)
+  const [selectedTrend, setShowTrend] = useState(false)
   const [rangeYears, setRangeYears] = useState<number | 'max'>('max')
+
+  // Solo cuentan las opciones que el perfil muestra (p. ej. tras cambiar de perfil).
+  const transforms = TRANSFORMS.filter(t => controls.includes(t.key))
+  const transform = transforms.some(t => t.key === selectedTransform) ? selectedTransform : 'level'
+  const showMa = controls.includes('ma')
+  const maWindow = showMa ? selectedMa : 0
+  const showTrendToggle = controls.includes('trend')
+  const showTrend = showTrendToggle && selectedTrend
 
   const rangeButtons = useMemo(() => {
     const totalYears = main.dates.length / ppy
@@ -186,7 +197,7 @@ export default function HeroChart({ main }: Props) {
 
         {/* Transformaciones */}
         <div className="flex items-center gap-1 flex-wrap">
-          {TRANSFORMS.map(t => (
+          {transforms.map(t => (
             <SegmentedButton
               key={t.key}
               tone="blue"
@@ -199,28 +210,34 @@ export default function HeroChart({ main }: Props) {
           ))}
         </div>
 
-        <div className="h-4 w-px bg-bcrp-dark-border hidden sm:block" />
+        {showMa && (
+          <>
+            <div className="h-4 w-px bg-bcrp-dark-border hidden sm:block" />
 
-        {/* Media móvil */}
-        <div className="flex items-center gap-1">
-          <span className="text-[10px] text-bcrp-dark-subtle uppercase tracking-wide">MM</span>
-          {MA_OPTIONS.map(w => (
-            <SegmentedButton key={w} tone="amber" active={maWindow === w} onClick={() => setMaWindow(w)}>
-              {w === 0 ? 'Off' : w}
-            </SegmentedButton>
-          ))}
-        </div>
+            {/* Media móvil */}
+            <div className="flex items-center gap-1">
+              <span className="text-[10px] text-bcrp-dark-subtle uppercase tracking-wide">MM</span>
+              {MA_OPTIONS.map(w => (
+                <SegmentedButton key={w} tone="amber" active={maWindow === w} onClick={() => setMaWindow(w)}>
+                  {w === 0 ? 'Off' : w}
+                </SegmentedButton>
+              ))}
+            </div>
+          </>
+        )}
 
         {/* Tendencia */}
-        <SegmentedButton
-          tone="violet"
-          outlined
-          className="ml-auto"
-          active={showTrend}
-          onClick={() => setShowTrend(v => !v)}
-        >
-          Tendencia
-        </SegmentedButton>
+        {showTrendToggle && (
+          <SegmentedButton
+            tone="violet"
+            outlined
+            className="ml-auto"
+            active={showTrend}
+            onClick={() => setShowTrend(v => !v)}
+          >
+            Tendencia
+          </SegmentedButton>
+        )}
       </div>
 
       {/* Gráfico */}
