@@ -24,8 +24,9 @@ export default function ChartLegend({
         align === 'center' ? 'justify-center' : ''
       }`}
     >
-      {items.map(item => (
-        <span key={item.label} className="flex items-center gap-1.5">
+      {items.map((item, i) => (
+        // Clave por posición: dos series pueden compartir etiqueta visible.
+        <span key={`${i}-${item.label}`} className="flex items-center gap-1.5">
           {item.kind === 'box' ? (
             <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: item.color }} />
           ) : (

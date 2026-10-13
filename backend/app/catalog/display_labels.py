@@ -153,7 +153,11 @@ def display_label(
     if not text:
         return "este indicador"
 
-    blob = _norm(f"{text} {query_text}")
+    # Solo el nombre de la serie decide su etiqueta: si se mezclara la pregunta del
+    # usuario, una consulta que menciona «tipo de cambio» etiquetaría así también
+    # a las series de inflación del mismo gráfico. (`query_text` se mantiene por
+    # compatibilidad.)
+    blob = _norm(text)
 
     name_for_dept = (meta.name_short if meta else None) or text
     if _is_regional_mineral_production(meta, name_for_dept):
@@ -203,6 +207,50 @@ def display_label(
     return cleaned[:56] if cleaned else "este indicador"
 
 
+def _distinctive_part(original: str, meta: Optional[SeriesMeta]) -> str:
+    """Parte específica de un nombre BCRP: «… — Interbancario - Venta» → «Interbancario - Venta»."""
+    name = (meta.name_short if meta and meta.name_short else original) or ""
+    if " — " in name:
+        name = name.split(" — ", 1)[-1]
+    return _strip_technical_noise(name).strip() or name.strip()
+
+
+def _disambiguate_series_names(
+    series: list[dict],
+    originals: list[str],
+    metas: list[Optional[SeriesMeta]],
+    *,
+    level: str,
+) -> None:
+    """
+    Las etiquetas amigables pueden colapsar series distintas en el mismo nombre
+    (dos series de inflación → «inflación»). Dentro de un gráfico cada serie debe
+    distinguirse: a las repetidas se les agrega su parte específica.
+    """
+    counts: dict[str, int] = {}
+    for s in series:
+        counts[s["name"]] = counts.get(s["name"], 0) + 1
+    for s, original, m in zip(series, originals, metas):
+        if counts[s["name"]] > 1:
+            part = _distinctive_part(original, m)
+            if not part or _norm(part) in _norm(s["name"]):
+                continue
+            limit = 90 if level == "profesional" else 72
+            core = _norm(re.sub(r"\s*\(.*?\)", "", s["name"]))
+            if core and core in _norm(part):
+                # La parte específica ya nombra el indicador: basta con ella.
+                s["name"] = (part.lower() if level == "ciudadano" else part)[:limit]
+            else:
+                s["name"] = f"{s['name']} · {part}"[:limit]
+    # Último recurso si aún hay choque (mismo nombre técnico): numerar.
+    seen: dict[str, int] = {}
+    for s in series:
+        n = seen.get(s["name"], 0)
+        seen[s["name"]] = n + 1
+        if n:
+            s["name"] = f"{s['name']} ({n + 1})"
+
+
 def humanize_chart_dict(
     chart: dict,
     *,
@@ -235,19 +283,29 @@ def humanize_chart_dict(
         chart["title"] = title.replace(meta.name_short, friendly)
 
     series_codes = chart.get("metadata", {}).get("series_codes") or []
-    for s in chart.get("series") or []:
-        if not s.get("name"):
-            continue
+    named = [s for s in chart.get("series") or [] if s.get("name")]
+    originals = [s["name"] for s in named]
+    metas = []
+    for s in named:
         series_meta = meta
         if len(series_codes) > 1:
-            for code in series_codes:
-                m = cat.get(code) if cat else None
-                if m and (m.name_short in s["name"] or s["name"] in (m.name_short, m.name)):
-                    series_meta = m
-                    break
+            candidates = [m for m in (cat.get(code) for code in series_codes) if m] if cat else []
+            exact = [m for m in candidates if s["name"] in (m.name_short, m.name)]
+            # Sin coincidencia exacta, el name_short más largo contenido en el nombre:
+            # «…Bienes» no debe ganarle a «…Bienes - Alimentos y Bebidas».
+            partial = sorted(
+                (m for m in candidates if m.name_short and m.name_short in s["name"]),
+                key=lambda m: len(m.name_short),
+                reverse=True,
+            )
+            if exact or partial:
+                series_meta = (exact or partial)[0]
+        metas.append(series_meta)
         s["name"] = display_label(
             s["name"], level=level, meta=series_meta, query_text=query_text
         )
+    _disambiguate_series_names(named, originals, metas, level=level)
+    for s in named:
         if s.get("labels") and level == "ciudadano":
             s["labels"] = [
                 display_label(lbl, level=level, query_text=query_text)[:48]
