@@ -63,3 +63,13 @@ def test_bug1_una_serie_sin_datos_no_tumba_las_demas(monkeypatch):
     )
     assert fetched["observations"]["PN01276PM"] == []
     assert fetched["observations"]["PN01277PM"][0]["value"] == 2.86
+
+
+def test_bug2_rango_segun_frecuencia():
+    url = bcrp_client._build_get_url
+    assert url(["PM04863AA"], "2021-01", "2023-12").endswith("/PM04863AA/json/2021/2023/esp")
+    assert url(["PN39868FQ"], "2023-01", "2023-12").endswith("/json/2023-1/2023-4/esp")
+    assert url(["PN39868FQ"], "2023-05", "2023-08").endswith("/json/2023-2/2023-3/esp")
+    assert url(["PD04637PD"], "2024-01", "2024-02").endswith("/json/2024-1-1/2024-2-29/esp")
+    assert url(["PN01277PM"], "2018-01", "2018-12").endswith("/json/2018-1/2018-12/esp")
+    assert bcrp_client.to_bcrp_period("2018-01") == "2018-1"

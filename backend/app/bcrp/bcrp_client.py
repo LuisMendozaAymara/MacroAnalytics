@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import calendar
 import re
 from typing import Optional
 
@@ -22,10 +23,33 @@ class BcrpApiError(Exception):
     """Error al consultar la API del BCRP."""
 
 
-def to_bcrp_period(yyyy_mm: str) -> str:
-    """Convierte '2018-01' → '2018-1' según el manual BCRP."""
-    year, month = yyyy_mm.split("-")
-    return f"{year}-{int(month)}"
+def series_frequency(code: str) -> str:
+    """Frecuencia según la última letra del código BCRP: M, Q (trimestral), A (anual), D (diaria)."""
+    last = (code or "").strip()[-1:].upper()
+    return last if last in ("M", "Q", "A", "D") else "M"
+
+
+def to_bcrp_period(yyyy_mm: str, frequency: str = "M", is_end: bool = False) -> str:
+    """
+    Convierte 'AAAA-MM' (o 'AAAA-MM-DD') al formato de rango del manual BCRP según frecuencia:
+    mensual '2018-1', trimestral '2018-1' (número de trimestre), anual '2018',
+    diaria '2018-1-31' (primer día del mes al inicio, último día al final).
+    Enviar 'AAAA-M' a una serie anual devuelve vacío o desplaza un año, y el mes
+    a una trimestral se interpreta como trimestre (verificado contra la API).
+    """
+    parts = yyyy_mm.split("-")
+    year, month = int(parts[0]), int(parts[1]) if len(parts) > 1 else 1
+    if frequency == "A":
+        return f"{year}"
+    if frequency == "Q":
+        return f"{year}-{(month - 1) // 3 + 1}"
+    if frequency == "D":
+        if len(parts) > 2:
+            day = int(parts[2])
+        else:
+            day = calendar.monthrange(year, month)[1] if is_end else 1
+        return f"{year}-{month}-{day}"
+    return f"{year}-{month}"
 
 
 def parse_bcrp_period(name: str) -> Optional[str]:
@@ -83,8 +107,10 @@ def _build_get_url(
 
     parts = ["-".join(codes), "json"]
     if date_from and date_to:
-        parts.append(to_bcrp_period(date_from))
-        parts.append(to_bcrp_period(date_to))
+        # Las peticiones son de un solo código o de códigos de igual frecuencia.
+        freq = series_frequency(codes[0])
+        parts.append(to_bcrp_period(date_from, freq))
+        parts.append(to_bcrp_period(date_to, freq, is_end=True))
     parts.append(language)
     return f"{BCRP_API_BASE}/{'/'.join(parts)}"
 
