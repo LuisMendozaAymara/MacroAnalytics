@@ -23,6 +23,13 @@ from openai import (
 )
 from app.catalog.series_catalog import get_compact_as_text, validate_codes
 from app.core.runtime_log import debug, warn
+from app.nlq.domain_guard import (
+    OutOfDomain,
+    assess_domain,
+    best_rag_distance,
+    post_planning_refusal,
+    pre_planning_refusal,
+)
 
 
 @dataclass
@@ -502,9 +509,10 @@ async def plan_query(
     query_text: str,
     clarification_answer: Optional[str] = None,
     clarification_context: Optional[dict] = None,
-) -> OrchestrationResult:
+) -> OrchestrationResult | OutOfDomain:
     """
     Planifica la consulta y ejecuta directamente (sin menú de selección intermedio).
+    Devuelve ``OutOfDomain`` si la consulta no trata de estadísticas del BCRP.
     """
     if clarification_answer and clarification_context:
         resolved = _resolve_clarification_answer(
@@ -516,6 +524,29 @@ async def plan_query(
             f"{clarification_context.get('original_query', query_text)}. "
             f"Aclaración del usuario: {clarification_answer}"
         )
+
+    # Guardia de dominio (no aplica a respuestas de aclaración: el usuario ya eligió).
+    strong_vocab = True
+    if not clarification_answer:
+        refusal = pre_planning_refusal(query_text, llm_available=is_openai_available())
+        if refusal is not None:
+            return refusal
+        strong_vocab = assess_domain(query_text).strong_vocab
+
+    if not strong_vocab and is_openai_available():
+        # Sin vocabulario económico claro: decide el planificador LLM (puede declarar
+        # la consulta fuera de dominio). Los atajos por reglas no aplican aquí.
+        try:
+            outcome = await _plan_with_openai(query_text)
+            if isinstance(outcome, OutOfDomain):
+                return outcome
+            return _finalize_plan_outcome(query_text, outcome)
+        except Exception as exc:
+            _log_openai_error(exc)
+        # El LLM falló: misma regla que sin LLM (sin vocabulario económico → rechazo).
+        refusal = pre_planning_refusal(query_text, llm_available=False)
+        if refusal is not None:
+            return refusal
 
     if not clarification_answer:
         try:
@@ -535,9 +566,12 @@ async def plan_query(
         return _finalize_plan_outcome(query_text, geo_outcome)
 
     # Ruta principal: RAG + GPT (sin capas de constantes que desvían la consulta)
-    if is_openai_available():
+    if is_openai_available() and strong_vocab:
         try:
-            return _finalize_plan_outcome(query_text, await _plan_with_openai(query_text))
+            outcome = await _plan_with_openai(query_text)
+            if isinstance(outcome, OutOfDomain):
+                return outcome
+            return _finalize_plan_outcome(query_text, outcome)
         except Exception as exc:
             _log_openai_error(exc)
 
@@ -993,7 +1027,7 @@ Responde SOLO con JSON válido (sin markdown).
 
 Estructura:
 {
-  "action": "execute" | "clarify",
+  "action": "execute" | "clarify" | "fuera_de_dominio",
   "confidence": 0.85,
   "interpretation": "resumen de lo que entendiste en 1-2 frases",
   "series": ["CODIGO"],
@@ -1016,6 +1050,12 @@ Estructura:
 }
 
 Reglas:
+- action="fuera_de_dominio" si la consulta NO trata de economía o estadísticas del Perú \
+  publicadas por el BCRP (p. ej., criptomonedas, consejos de inversión personal, cultura \
+  general, traducciones, deportes, clima). En ese caso deja "series" vacío y explica en \
+  "interpretation" por qué no corresponde. NUNCA fuerces series sin relación.
+- Las preguntas sobre los propios datos del BCRP (disponibilidad, rezago de publicación, \
+  metodología) SÍ están en dominio.
 - action="execute" SIEMPRE que haya series candidatas; NO uses action="clarify" para pedir elegir
 - Si hay varios indicadores similares, inclúyelos todos en "series" (hasta 6) con analysis_type \
   "overview" o "comparison" si piden comparar
@@ -1070,7 +1110,9 @@ la pregunta mencione ese departamento.
 """
 
 
-async def _plan_with_openai(query_text: str) -> OrchestrationResult | ClarificationNeeded:
+async def _plan_with_openai(
+    query_text: str,
+) -> OrchestrationResult | ClarificationNeeded | OutOfDomain:
     from app.nlq.query_planner import (
         format_candidates_for_prompt,
         format_rag_hint,
@@ -1111,6 +1153,20 @@ async def _plan_with_openai(query_text: str) -> OrchestrationResult | Clarificat
         client, model, messages, max_tokens=900
     )
     _add_usage(token_usage, usage)
+
+    action = str(data.get("action", "execute")).strip().lower()
+    refusal = post_planning_refusal(
+        query_text,
+        planner_says_ood=action == "fuera_de_dominio",
+        rag_distance=best_rag_distance(candidates),
+    )
+    if refusal is not None:
+        debug(f"Consulta fuera de dominio ({refusal.reason}): {query_text[:80]}")
+        return refusal
+    if action == "fuera_de_dominio":
+        # Hay vocabulario económico fuerte: no se acepta la negativa del LLM y se
+        # continúa con el planificador por reglas.
+        raise ValueError("El planificador declaró fuera de dominio una consulta económica.")
 
     outcome = _parse_planner_response(data, query_text, token_usage)
     if _planner_wants_fallback_clarify(data):

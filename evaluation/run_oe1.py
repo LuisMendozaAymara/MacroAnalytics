@@ -383,17 +383,24 @@ async def ejecutar_planificador(item: dict, cache: common.DiskCache, modelo: str
     error = None
     try:
         outcome = await llm.plan_query(item["texto"])
-        if isinstance(outcome, llm.ClarificationNeeded):
-            outcome = llm._auto_execute_from_clarification(item["texto"], outcome)  # noqa: SLF001
-        outcome = apply_regional_overview_if_needed(item["texto"], outcome)
-        plan = {
-            "series": list(outcome.series),
-            "date_from": outcome.date_from,
-            "date_to": outcome.date_to,
-            "analysis_type": outcome.analysis_type,
-            "used_llm": bool(outcome.used_llm),
-            "confidence": outcome.confidence,
-        }
+        if isinstance(outcome, llm.OutOfDomain):
+            # Negativa fuera de dominio: plan sin series (se registra como tal).
+            plan = {"series": [], "date_from": "", "date_to": "",
+                    "analysis_type": "fuera_de_dominio", "used_llm": bool(outcome.used_llm),
+                    "confidence": None}
+        else:
+            if isinstance(outcome, llm.ClarificationNeeded):
+                # OE1 mide la localización de series: se ejecutan las opciones ofrecidas.
+                outcome = llm._auto_execute_from_clarification(item["texto"], outcome)  # noqa: SLF001
+            outcome = apply_regional_overview_if_needed(item["texto"], outcome)
+            plan = {
+                "series": list(outcome.series),
+                "date_from": outcome.date_from,
+                "date_to": outcome.date_to,
+                "analysis_type": outcome.analysis_type,
+                "used_llm": bool(outcome.used_llm),
+                "confidence": outcome.confidence,
+            }
     except AbortoPresupuesto:
         raise
     except Exception as exc:  # se registra; no se oculta

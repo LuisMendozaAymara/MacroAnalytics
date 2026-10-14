@@ -104,7 +104,7 @@ def hijo_caida(escenario: str, salida: Path) -> None:
                 payload = await backend_main.nl_query(req, username="eval_caida")
                 meta = payload.get("metadata") or {}
                 fila.update(
-                    estado=200, n_graficos=len(payload.get("charts") or []),
+                    estado=200, kind=payload.get("kind"), n_graficos=len(payload.get("charts") or []),
                     tipos_grafico=[c["chart_type"] for c in payload.get("charts") or []],
                     analysis_type=meta.get("analysis_type"), series=meta.get("series_codes"),
                     orchestrator_used_llm=meta.get("orchestrator_used_llm"),
@@ -186,7 +186,7 @@ def resumen_caida(res: dict, oe4_por_id: dict) -> dict:
                 and c["series"][0] == oe4_por_id[c["id"]]["series"][0]),
             "comparables_con_ia": sum(1 for c in dom if oe4_por_id.get(c["id"], {}).get("series")),
             "latencia": _stats([c["latencia_s"] for c in dom if c.get("estado") == 200]),
-            "fuera_de_dominio": [{k: c.get(k) for k in ("id", "estado", "n_graficos", "series", "detalle")}
+            "fuera_de_dominio": [{k: c.get(k) for k in ("id", "estado", "kind", "n_graficos", "series", "detalle")}
                                  for c in cs if c["tipo"] == "fuera_de_dominio"],
             "asistente": r.get("asistente"),
             "codigo_salida_subproceso": r.get("codigo_salida"),

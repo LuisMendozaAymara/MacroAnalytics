@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { submitNLQuery, suggestSeries } from '@/lib/api'
 import { getOrCreateSessionId } from '@/lib/api'
-import type { QueryResponse, SeriesMeta } from '@/types'
+import type { NLQueryOutcome, SeriesMeta } from '@/types'
 import { friendlyApiError } from '@/lib/userText'
 
 interface Props {
-  onResult: (response: QueryResponse) => void
+  onResult: (outcome: NLQueryOutcome) => void
   loading: boolean
   backendOk: boolean
   onLoadingChange: (loading: boolean) => void

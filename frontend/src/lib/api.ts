@@ -1,4 +1,4 @@
-import { AssistantAnswer, ChartConfig, NLQueryRequest, PopularSeries, QueryRequest, QueryResponse, RatingSummary, SeriesMeta, SeriesSuggestResponse } from '@/types'
+import { AssistantAnswer, ChartConfig, NLQueryOutcome, NLQueryRequest, PopularSeries, QueryRequest, QueryResponse, RatingSummary, SeriesMeta, SeriesSuggestResponse } from '@/types'
 import { getAuthHeaders, notifyAuthExpired, type AuthUser } from '@/lib/auth'
 import { getStoredLevel, type LearningLevel } from '@/lib/learningProfile'
 import { friendlyApiError, SERVICE_UNAVAILABLE } from '@/lib/userText'
@@ -174,7 +174,7 @@ export async function fetchAuthMe(): Promise<{ username: string; isAdmin: boolea
   return { username: data.username, isAdmin: Boolean(data.is_admin) }
 }
 
-export async function submitNLQuery(req: NLQueryRequest): Promise<QueryResponse> {
+export async function submitNLQuery(req: NLQueryRequest): Promise<NLQueryOutcome> {
   const payload = {
     ...req,
     audience_level: req.audience_level ?? getAudienceLevel(),
@@ -218,6 +218,10 @@ export async function submitNLQuery(req: NLQueryRequest): Promise<QueryResponse>
   }
 
   const data: unknown = await res.json()
+  const kind = (data as { kind?: unknown } | null)?.kind
+  if (kind === 'out_of_domain' || kind === 'clarification') {
+    return data as NLQueryOutcome
+  }
   return normalizeQueryResponse(data, req.query_text) as QueryResponse
 }
 

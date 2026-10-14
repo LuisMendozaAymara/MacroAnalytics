@@ -111,3 +111,93 @@ def test_fix1_cliente_openai_con_reintentos_y_timeout_acotados(monkeypatch):
         assert client.timeout.read <= 15 and client.timeout.connect <= 5
     finally:
         orch._build_openai_client.cache_clear()
+
+
+# ---------------------------------------------------------------------------
+# Fix 2: consultas fuera de dominio
+# ---------------------------------------------------------------------------
+# Textos de ejemplo propios (no del golden set test); la calibración usa solo dev.
+
+def test_fix2_guardia_reglas_rechaza_temas_fuera_de_alcance():
+    from app.nlq.domain_guard import pre_planning_refusal
+
+    for q in (
+        "¿A cuánto está el ethereum?",
+        "¿Qué acciones me conviene comprar este año?",
+        "Traduce 'gracias' al francés",
+    ):
+        r = pre_planning_refusal(q, llm_available=True)
+        assert r is not None, q
+        assert "BCRP" in r.message or "MacroAnalytics" in r.message
+
+
+def test_fix2_guardia_no_rechaza_consultas_economicas():
+    from app.nlq.domain_guard import assess_domain, pre_planning_refusal
+
+    for q in (
+        "inflasion en lima 2022",           # typo
+        "¿Cómo va la economía?",
+        "exportaciones de café",
+        "precio del oro",
+        "¿Cómo vamos con los precios?",
+        "crédito hipotecario en Arequipa",
+        "¿Por qué no hay datos de este mes?",
+    ):
+        assert pre_planning_refusal(q, llm_available=False) is None, q
+    assert assess_domain("inflasion 2024").strong_vocab
+    assert not assess_domain("¿Qué es lo más importante del fútbol?").any_vocab
+
+
+def test_fix2_sin_llm_y_sin_vocabulario_se_rechaza():
+    from app.nlq.domain_guard import pre_planning_refusal
+
+    assert pre_planning_refusal("¿Quién ganó el mundial de 2014?", llm_available=False)
+    # Con LLM decide el planificador (no se rechaza por reglas).
+    assert pre_planning_refusal("¿Quién ganó el mundial de 2014?", llm_available=True) is None
+
+
+def test_fix2_juicio_del_planificador_y_distancia_rag():
+    from app.nlq.domain_guard import OOD_RAG_DISTANCE, post_planning_refusal
+
+    q = "¿Quién ganó el mundial de 2014?"
+    assert post_planning_refusal(q, planner_says_ood=True, rag_distance=0.3)
+    assert post_planning_refusal(q, planner_says_ood=False, rag_distance=OOD_RAG_DISTANCE + 0.1)
+    # Vocabulario débil («datos») y una serie cercana: la negativa del LLM no basta.
+    q2 = "¿Por qué no hay datos de este mes?"
+    assert post_planning_refusal(q2, planner_says_ood=True, rag_distance=OOD_RAG_DISTANCE - 0.05) is None
+    assert post_planning_refusal(q2, planner_says_ood=True, rag_distance=None)
+    # Vocabulario fuerte: nunca se rechaza tras planificar.
+    assert post_planning_refusal("tipo de cambio 2020", planner_says_ood=True, rag_distance=0.9) is None
+
+
+def test_fix2_planificador_llm_fuera_de_dominio(monkeypatch):
+    """El LLM responde action=fuera_de_dominio → plan_query devuelve OutOfDomain."""
+
+    async def fake_json(client, model, messages, **k):
+        return {"action": "fuera_de_dominio", "interpretation": "No es economía.", "series": []}, {
+            "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+
+    async def fake_candidates(query, limit=35):
+        return []
+
+    import app.nlq.query_planner as qp
+    monkeypatch.setattr(orch, "is_openai_available", lambda: True)
+    monkeypatch.setattr(orch, "get_openai_client", lambda: object())
+    monkeypatch.setattr(orch, "_request_orchestration_json", fake_json)
+    monkeypatch.setattr(qp, "gather_planner_candidates", fake_candidates)
+    res = asyncio.run(orch.plan_query("¿Quién ganó el mundial de 2014?"))
+    assert isinstance(res, orch.OutOfDomain)
+
+
+def test_fix2_endpoint_devuelve_kind_out_of_domain(monkeypatch):
+    async def noop(**k):
+        return None
+
+    monkeypatch.setattr(main, "log_event", noop)
+    monkeypatch.setattr(orch, "is_openai_available", lambda: False)
+    req = main.NLQueryRequest(query_text="Traduce 'gracias' al francés")
+    payload = asyncio.run(main.nl_query(req, username="test"))
+    assert payload["kind"] == "out_of_domain"
+    assert payload["detail"] == payload["message"]
+    assert "fuera del alcance" in payload["message"] or "BCRP" in payload["message"]
+    assert payload["suggestions"]

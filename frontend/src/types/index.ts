@@ -129,6 +129,48 @@ export interface NLQueryRequest {
   query_text: string
   session_id: string
   audience_level?: 'ciudadano' | 'estudiante' | 'profesional'
+  /** Respuesta a una aclaración previa (id de la opción elegida). */
+  clarification_answer?: string
+  clarification_context?: Record<string, unknown>
+}
+
+/** La consulta no trata de estadísticas del BCRP (POST /query, kind=out_of_domain). */
+export interface OutOfDomainNotice {
+  kind: 'out_of_domain'
+  original_query: string
+  message: string
+  suggestions: string[]
+}
+
+export interface ClarificationOptionItem {
+  id: string
+  label: string
+  description: string
+  series_codes: string[]
+  date_from: string
+  date_to: string
+  analysis_type: string
+}
+
+/** La consulta admite varias lecturas: el usuario elige una (kind=clarification). */
+export interface ClarificationPrompt {
+  kind: 'clarification'
+  original_query: string
+  interpretation: string
+  question: string
+  options: ClarificationOptionItem[]
+  allow_free_text: boolean
+  context: Record<string, unknown>
+}
+
+/** Lo que puede devolver POST /query: resultado, negativa o pregunta de aclaración. */
+export type NLQueryOutcome = QueryResponse | OutOfDomainNotice | ClarificationPrompt
+
+export function isQueryNotice(
+  outcome: NLQueryOutcome,
+): outcome is OutOfDomainNotice | ClarificationPrompt {
+  const kind = (outcome as { kind?: string }).kind
+  return kind === 'out_of_domain' || kind === 'clarification'
 }
 
 export interface QueryRequest {

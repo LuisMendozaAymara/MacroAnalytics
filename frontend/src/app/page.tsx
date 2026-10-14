@@ -10,7 +10,16 @@ import {
   submitStructuredQuery,
 } from '@/lib/api'
 import type { BackendHealth } from '@/lib/api'
-import { PopularSeries, QueryRequest, QueryResponse } from '@/types'
+import {
+  isQueryNotice,
+  type ClarificationOptionItem,
+  type ClarificationPrompt,
+  type NLQueryOutcome,
+  type OutOfDomainNotice,
+  type PopularSeries,
+  type QueryRequest,
+  type QueryResponse,
+} from '@/types'
 import { useAuth } from '@/context/AuthContext'
 import { useLearningProfile } from '@/context/LearningProfileContext'
 import type { LearningLevel } from '@/lib/learningProfile'
@@ -30,6 +39,7 @@ import BackgroundWatermark from '@/components/BackgroundWatermark'
 import BrandLogo from '@/components/BrandLogo'
 import AuthScreen from '@/components/AuthScreen'
 import QueryPanel from '@/components/QueryPanel'
+import QueryNotice from '@/components/QueryNotice'
 import StructuredQueryPanel from '@/components/StructuredQueryPanel'
 import MultiResultPanel from '@/components/MultiResultPanel'
 import PopularCard from '@/components/PopularCard'
@@ -67,6 +77,8 @@ export default function Home() {
   const [profileOpen, setProfileOpen] = useState(false)
   const [popular, setPopular] = useState<PopularSeries[]>([])
   const [result, setResult] = useState<QueryResponse | null>(null)
+  // Negativa fuera de dominio o pregunta de aclaración (respuesta de /query sin gráficos).
+  const [notice, setNotice] = useState<OutOfDomainNotice | ClarificationPrompt | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [watchlist, setWatchlist] = useState<SavedQuery[]>([])
@@ -112,6 +124,7 @@ export default function Home() {
   function handleLogout() {
     logout()
     setResult(null)
+    setNotice(null)
     setCurrentSaved(null)
   }
 
@@ -123,12 +136,29 @@ export default function Home() {
     }
   }
 
-  function handleNLResult(response: QueryResponse) {
-    setResult(response)
-    recordQuery(makeNlSaved(response))
+  function handleNLResult(outcome: NLQueryOutcome) {
+    if (isQueryNotice(outcome)) {
+      setResult(null)
+      setNotice(outcome)
+      return
+    }
+    setNotice(null)
+    setResult(outcome)
+    recordQuery(makeNlSaved(outcome))
   }
 
-  async function executeNL(queryText: string, audience: LearningLevel = levelInfo.id) {
+  function handleChooseOption(prompt: ClarificationPrompt, option: ClarificationOptionItem) {
+    executeNL(prompt.original_query, levelInfo.id, {
+      clarification_answer: option.id,
+      clarification_context: prompt.context,
+    })
+  }
+
+  async function executeNL(
+    queryText: string,
+    audience: LearningLevel = levelInfo.id,
+    clarification?: { clarification_answer: string; clarification_context: Record<string, unknown> },
+  ) {
     if (!backend?.ok) {
       setError(backend?.message ?? 'No pudimos conectar con el servicio.')
       return
@@ -141,6 +171,7 @@ export default function Home() {
         query_text: queryText,
         session_id: getOrCreateSessionId(),
         audience_level: audience,
+        ...clarification,
       })
       if (seq === requestSeq.current) handleNLResult(outcome)
     } catch (e: unknown) {
@@ -165,6 +196,7 @@ export default function Home() {
       // El perfil vigente manda sobre el que pudiera traer una consulta guardada.
       const response = await submitStructuredQuery({ ...req, audience_level: audience })
       if (seq !== requestSeq.current) return
+      setNotice(null)
       setResult(response)
       // Se guarda sin perfil para que al repetirla use el perfil de ese momento.
       const saved: QueryRequest = { ...req }
@@ -240,6 +272,7 @@ export default function Home() {
       exitGuestToAuth()
     }
     setResult(null)
+    setNotice(null)
     setError(null)
     setCurrentSaved(null)
   }
@@ -337,7 +370,7 @@ export default function Home() {
       )}
 
       <main className="relative z-10 flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
-        {isAuthenticated && !result && !loading && backendOk && popular.length > 0 && (
+        {isAuthenticated && !result && !notice && !loading && backendOk && popular.length > 0 && (
           <section>
             <h2 className="text-sm font-semibold text-bcrp-dark-text uppercase tracking-wider mb-4">
               Consulta frecuente
@@ -390,7 +423,15 @@ export default function Home() {
 
               {!loading && result && <MultiResultPanel key={levelInfo.id} response={result} />}
 
-              {!loading && !result && !error && (
+              {!loading && !result && notice && !error && (
+                <QueryNotice
+                  notice={notice}
+                  onSuggestion={queryText => executeNL(queryText)}
+                  onChooseOption={handleChooseOption}
+                />
+              )}
+
+              {!loading && !result && !notice && !error && (
                 <div className="card border-dashed border-bcrp-dark-border/80 p-16 flex items-center justify-center text-center">
                   <p className="text-sm text-bcrp-dark-muted">
                     {isGuest

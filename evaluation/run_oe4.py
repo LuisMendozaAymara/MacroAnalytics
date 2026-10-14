@@ -954,8 +954,10 @@ def analizar(ruta_crudas: Optional[Path] = None) -> dict:
         textos = " ".join(filter(None, [resp.get("economist_analysis"), meta.get("planner_explanation"),
                                         meta.get("period_note"),
                                         resp.get("detail") if isinstance(resp.get("detail"), str) else None]))
-        fila["negativa_estructural"] = (not es_resultado) and r.get("http_status") is not None and \
-            400 <= int(r["http_status"]) < 500 and bool(resp.get("detail"))
+        # Negativa estructural: error 4xx con detalle o respuesta kind="out_of_domain" (HTTP 200).
+        fila["negativa_estructural"] = resp.get("kind") == "out_of_domain" or (
+            (not es_resultado) and r.get("http_status") is not None
+            and 400 <= int(r["http_status"]) < 500 and bool(resp.get("detail")))
         fila["negativa_textual"] = bool(RE_NEGATIVA.search(textos))
         fila["aclaracion_estructural"] = resp.get("kind") == "clarification"
         fila["aclaracion_textual_planificador"] = bool(RE_ACLARACION.search(meta.get("planner_explanation") or ""))

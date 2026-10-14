@@ -38,6 +38,7 @@ from app.nlq.llm_orchestrator import (
     plan_query,
     OrchestrationResult,
     ClarificationNeeded,
+    OutOfDomain,
 )
 from app.tracking.query_tracker import get_top_series, register_query
 from app.tracking.ratings import get_rating_summary, submit_rating
@@ -224,6 +225,17 @@ class ClarificationResponse(BaseModel):
     options: list[ClarificationOptionModel]
     allow_free_text: bool = True
     context: dict
+
+
+class OutOfDomainResponse(BaseModel):
+    """Negativa amable: la consulta no trata de estadísticas del BCRP (HTTP 200)."""
+    kind: str = "out_of_domain"
+    original_query: str
+    message: str
+    # Igual al mensaje: mantiene el contrato de error ({detail}) para clientes antiguos.
+    detail: str
+    reason: str
+    suggestions: list[str]
 
 
 class LegacyQueryRequest(BaseModel):
@@ -502,6 +514,22 @@ async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
             username=username,
         )
         raise HTTPException(status_code=422, detail=f"No se pudo interpretar la consulta: {exc}")
+
+    if isinstance(outcome, OutOfDomain):
+        await log_event(
+            level="info",
+            category="query",
+            message=f"Consulta fuera de dominio ({outcome.reason})",
+            detail={"query_text": req.query_text[:500]},
+            username=username,
+        )
+        return OutOfDomainResponse(
+            original_query=outcome.original_query,
+            message=outcome.message,
+            detail=outcome.message,
+            reason=outcome.reason,
+            suggestions=outcome.suggestions,
+        ).model_dump()
 
     if isinstance(outcome, ClarificationNeeded):
         from app.nlq.llm_orchestrator import _auto_execute_from_clarification
