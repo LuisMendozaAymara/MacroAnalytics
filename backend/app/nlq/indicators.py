@@ -48,6 +48,21 @@ _INDICATORS: tuple[CanonicalIndicator, ...] = (
         own_sectors=("pib",),
     ),
     CanonicalIndicator(
+        # Inflación anual / a 12 meses: la cifra de la meta del BCRP (no la mensual).
+        key="inflacion_12m",
+        label="Inflación a 12 meses (IPC Lima Metropolitana)",
+        aliases=(
+            "inflacion anual",
+            "inflacion a 12 meses",
+            "inflacion de 12 meses",
+            "inflacion interanual",
+            "inflacion observada",
+            "inflacion en los ultimos 12 meses",
+        ),
+        codes=("PN01273PM", "PN01271PM"),
+        own_sectors=("inflacion",),
+    ),
+    CanonicalIndicator(
         key="inflacion",
         label="Inflación (variación % del IPC)",
         aliases=(
@@ -172,17 +187,24 @@ def _alias_present(alias: str, q: str) -> int:
 def detect_indicators(query: str) -> list[CanonicalIndicator]:
     """Indicadores canónicos presentes en la consulta, en orden de aparición."""
     q = _norm(query)
-    found: dict[str, int] = {}
+    found: dict[str, tuple[int, int]] = {}  # clave → (posición, largo del alias)
     for ind in _INDICATORS:
-        best = -1
+        best: tuple[int, int] | None = None
         for alias in ind.aliases:
             pos = _alias_present(alias, q)
-            if pos >= 0 and (best < 0 or pos < best):
-                best = pos
-        if best >= 0:
+            if pos >= 0 and (best is None or pos < best[0]
+                             or (pos == best[0] and len(alias) > best[1])):
+                best = (pos, len(alias))
+        if best is not None:
             found[ind.key] = best
+    # En la misma posición gana el alias más largo («inflación anual» → 12 meses, no
+    # además «inflación» mensual como si fueran dos indicadores).
+    kept = {
+        k: v for k, v in found.items()
+        if not any(o != k and ov[0] == v[0] and ov[1] > v[1] for o, ov in found.items())
+    }
     by_key = {ind.key: ind for ind in _INDICATORS}
-    return [by_key[k] for k, _ in sorted(found.items(), key=lambda x: x[1])]
+    return [by_key[k] for k, _ in sorted(kept.items(), key=lambda x: x[1][0])]
 
 
 def _has_breakdown_sector(query: str, matched: list[CanonicalIndicator]) -> bool:
@@ -234,6 +256,32 @@ def canonical_candidates(query: str, limit: int = 4) -> list[dict]:
         if len(out) >= limit:
             break
     return out
+
+
+def canonical_for_subject(subject: str) -> dict | None:
+    """Serie de referencia si el sujeto de una comparación EMPIEZA por un indicador
+    canónico («inflación anual», «tasa de referencia»). «expectativas de inflación» no
+    cuenta: el indicador es otro aunque contenga la palabra «inflación»."""
+    from app.catalog.metadata_catalog import get_catalog
+
+    subj = _norm(subject)
+    best: tuple[int, CanonicalIndicator] | None = None
+    for ind in _INDICATORS:
+        for alias in ind.aliases:
+            # Los sujetos llegan sin artículos ni «de» («tasa referencia»).
+            short = re.sub(r"\s+", " ", re.sub(r"\b(de|del|la|el|los|las|a)\b", " ", alias)).strip()
+            if any(_alias_present(a, subj) == 0 for a in {alias, short} if a):
+                if best is None or len(alias) > best[0]:
+                    best = (len(alias), ind)
+    if best is None:
+        return None
+    ind = best[1]
+    cat = get_catalog()
+    for code in ind.codes:
+        meta = cat.get(code)
+        if meta:
+            return meta.to_api_dict()
+    return None
 
 
 @dataclass

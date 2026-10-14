@@ -517,3 +517,30 @@ def test_departamento_con_typo_tras_otra_preposicion():
 
     assert detect_departments("produccion de cobre en arekipa") == ["arequipa"]
     assert detect_departments("inflación de junio de 2024") == []
+
+
+# ---------------------------------------------------------------------------
+# Inflación a 12 meses y sujetos canónicos en comparaciones
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("¿Cómo evolucionó la inflación anual en el Perú entre 2021 y 2024?", ["PN01273PM"]),
+    ("inflasion anual 2024", ["PN01273PM"]),
+    ("¿Qué es la inflación?", ["PN01271PM"]),
+    ("Compara la inflación anual con la tasa de referencia entre 2021 y 2024",
+     ["PN01273PM", "PD04722MM"]),
+])
+def test_inflacion_anual_es_la_de_12_meses(texto, esperado):
+    from app.nlq.indicators import plan
+
+    assert plan(texto).codes == esperado
+
+
+def test_sujeto_de_comparacion_canonico_solo_si_empieza_por_el_indicador():
+    from app.nlq.indicators import canonical_for_subject
+
+    assert canonical_for_subject("inflacion anual")["code"] == "PN01273PM"
+    assert canonical_for_subject("tasa referencia entre 2021 y 2024")["code"] == "PD04722MM"
+    assert canonical_for_subject("reservas internacionales netas, 2020 a 2024")["code"] == "PN00027MM"
+    # «expectativas de inflación» es otro indicador aunque contenga «inflación».
+    assert canonical_for_subject("expectativas inflacion a 12") is None

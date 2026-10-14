@@ -96,6 +96,16 @@ async def _gpt_extract_subjects(query: str) -> list[str]:
 
 
 async def _rag_series_for_subject(subject: str) -> dict[str, Any] | None:
+    # Un indicador canónico («inflación anual», «tasa de referencia», «tipo de cambio»)
+    # tiene serie de referencia: la búsqueda semántica elegía variantes (p. ej. PN01296PM).
+    try:
+        from app.nlq.indicators import canonical_for_subject
+
+        canon = canonical_for_subject(subject)
+        if canon:
+            return canon
+    except Exception:
+        pass
     try:
         from app.analysis.rag import is_rag_available, series_candidates_for_query
     except Exception:
