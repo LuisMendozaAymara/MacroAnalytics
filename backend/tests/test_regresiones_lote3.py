@@ -77,6 +77,7 @@ def test_candidatos_sin_cobertura_se_descartan_con_periodo_explicito():
     ("Variación mensual del IPC de Lima durante 2023", ("2023-01", "2023-12")),
     ("desde enero de 2020 hasta junio de 2024", ("2020-01", "2024-06")),
     ("Producción de zinc en Junín de 2022 a 2024", ("2022-01", "2024-12")),
+    ("Tipo de cambio frente a las reservas internacionales netas, 2020 a 2024", ("2020-01", "2024-12")),
 ])
 def test_periodos_detectados(texto, esperado):
     assert orch._detect_dates_from_text(texto) == esperado

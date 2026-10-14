@@ -2141,6 +2141,11 @@ def _detect_explicit_dates(text: str) -> tuple[str, str] | None:
                 r"entre\s+(?:el\s+)?(\d{4})\s+y\s+(?:el\s+)?(\d{4})",
                 lambda m: (f"{m.group(1)}-01", f"{m.group(2)}-12"),
             ),
+            # «2020 a 2024», «2015 al 2019», «2021 hasta 2024» (sin «de»/«desde» delante).
+            (
+                r"(?<!\d)((?:19|20)\d{2})\s+(?:a|al|hasta)\s+((?:19|20)\d{2})(?!\d)",
+                lambda m: (f"{m.group(1)}-01", f"{m.group(2)}-12"),
+            ),
             # Rango de meses: «desde enero de 2020 hasta junio de 2024».
             (
                 r"(?:desde|de|entre)\s+(" + "|".join(_MONTHS_ES) + r")\s+(?:de\s+|del\s+)?(\d{4})"
