@@ -457,3 +457,30 @@ def test_errores_quedan_registrados(sin_llm, trazas, monkeypatch):
     uq = [f for f in trazas if f["tabla"] == "user_queries"]
     assert len(uq) == 1 and uq[0]["success"] is False and uq[0]["analysis_type"] == "error"
     assert "404" in uq[0]["error_message"]
+
+
+# ---------------------------------------------------------------------------
+# Issue 6 — códigos duplicados en el plan
+# ---------------------------------------------------------------------------
+
+def test_plan_final_sin_codigos_duplicados():
+    # PM05289PA y PM05309PA (anuales) se llevan a la misma mensual PN01234PM.
+    out = orch.OrchestrationResult(
+        series=["PN01234PM", "PM05289PA", "PM05309PA"], date_from="2021-01",
+        date_to="2024-12", analysis_type="overview", confidence=0.8, explanation="",
+        alternatives=["PN01234PM", "PN01207PM", "PN01207PM"],
+    )
+    out = orch._finalize_plan_outcome("dólar americano entre 2021 y 2024", out)
+    assert out.series == ["PN01234PM"]
+    assert out.analysis_type == "evolution"
+    assert out.alternatives == ["PN01207PM"]
+
+
+def test_respuesta_llm_con_codigos_repetidos_se_deduplica():
+    assert orch._extract_series_codes({"series": ["pn01234pm", "PN01234PM", "PN01207PM"]}) == [
+        "PN01234PM", "PN01207PM",
+    ]
+    opts = orch._parse_clarification_options([
+        {"id": "a", "label": "A", "series": ["PD04722MM", "PD04722MM"]},
+    ])
+    assert opts[0].series == ["PD04722MM"]

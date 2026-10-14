@@ -442,6 +442,23 @@ def _fix_analysis_type_for_count(outcome: OrchestrationResult) -> None:
         outcome.analysis_type = "evolution"
 
 
+def _dedupe_series(outcome: OrchestrationResult) -> OrchestrationResult:
+    """Quita códigos repetidos conservando el orden.
+
+    El plan podía traer el mismo código varias veces (PN01234PM ×3): el LLM los repite o
+    ``prefer_monthly_code`` lleva varias series diarias/anuales a la misma mensual.
+    """
+    outcome.series = list(dict.fromkeys(
+        str(c).strip().upper() for c in outcome.series if str(c).strip()
+    ))
+    if outcome.alternatives:
+        outcome.alternatives = [
+            c for c in dict.fromkeys(outcome.alternatives) if c not in outcome.series
+        ]
+    _fix_analysis_type_for_count(outcome)
+    return outcome
+
+
 def _enforce_coverage(query_text: str, outcome: OrchestrationResult) -> OrchestrationResult:
     """Garantiza que el plan tenga series con datos (según catálogo) en su periodo.
 
@@ -632,6 +649,7 @@ def _finalize_plan_outcome(
     outcome = _constrain_outcome_to_geography(query_text, outcome)
     outcome = _align_dates_with_query(query_text, outcome)
     outcome = apply_regional_overview_if_needed(query_text, outcome)
+    outcome = _dedupe_series(outcome)
     outcome = _enforce_coverage(query_text, outcome)
     outcome.period_explicit = _explicit_period(query_text)
     return outcome
@@ -1609,7 +1627,7 @@ def _parse_clarification_options(raw: list[Any]) -> list[ClarificationOption]:
         series_raw = item.get("series") or []
         if not series_raw:
             continue
-        codes = [str(c).strip().upper() for c in series_raw[:6]]
+        codes = list(dict.fromkeys(str(c).strip().upper() for c in series_raw[:6]))
         valid, _ = validate_codes(codes)
         if not valid:
             continue
@@ -1864,7 +1882,7 @@ def _extract_series_codes(data: dict[str, Any]) -> list[str]:
     series_raw = data.get("series", [])
     if not series_raw or not isinstance(series_raw, list):
         raise ValueError("OpenAI no devolvió códigos de serie válidos.")
-    return [str(code).strip().upper() for code in series_raw[:6]]
+    return list(dict.fromkeys(str(code).strip().upper() for code in series_raw[:6]))
 
 
 def _correct_planner_outcome(
