@@ -94,3 +94,34 @@ def test_bug3_series_diarias():
     # El rango mensual del planificador incluye todos los días del mes.
     kept = process_series(parsed["PD04637PD"], "2024-01", "2024-01", "evolution")
     assert [o["date"] for o in kept] == ["2024-01-02", "2024-01-03"]
+
+
+def _meta(code, value_kind, unit="u"):
+    from app.catalog.metadata_catalog import SeriesMeta
+    return SeriesMeta(
+        code=code, name=code, name_short=code, category="c", category_label="C",
+        group="g", unit=unit, frequency="mensual", value_kind=value_kind,
+        date_start="2020-01", date_end="2020-12", source="BCRP",
+    )
+
+
+def test_bug4_histograma_una_sola_variacion():
+    from app.charts.chart_builder import build_chart_config
+    from app.charts.chart_selector import ChartViewPlan
+
+    dates = [f"2020-{m:02d}" for m in range(1, 8)]
+    niveles = [100.0, 110.0, 99.0, 108.9, 119.79, 107.811, 118.5921]  # ±10% alternado
+    plan = ChartViewPlan("histogram", "variation", "T", "R", 1, "S")
+
+    def build(code, kind, values):
+        raw = {code: [{"date": d, "value": v} for d, v in zip(dates, values)]}
+        return build_chart_config(
+            plan, main_code=code, serie_meta=_meta(code, kind), compare_code=None,
+            compare_meta=None, raw_by_code=raw, api_names={},
+            date_from=dates[0], date_to=dates[-1],
+        )
+
+    nivel = build("N", "level", niveles)["series"][0]["values"]
+    assert [round(v, 6) for v in nivel] == [10.0, -10.0, 10.0, 10.0, -10.0, 10.0]
+    pct = [1.5, -0.2, 0.3, 0.8, 2.0, -1.0, 0.4]
+    assert build("P", "monthly_pct", pct)["series"][0]["values"] == pct
