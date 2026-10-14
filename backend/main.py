@@ -530,6 +530,9 @@ async def _build_query_response(
     t0: float,
     username: str | None = None,
 ) -> QueryResponse:
+    # El planificador puede repetir códigos (p. ej. ['PD04722MM', 'PD04722MM']);
+    # se eliminan duplicados conservando el orden antes de consultar y graficar.
+    result.series = list(dict.fromkeys(result.series))
     if result.analysis_type == "overview":
         return await _build_overview_response(req, result, t0, username=username)
 

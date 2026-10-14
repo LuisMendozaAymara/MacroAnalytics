@@ -188,3 +188,25 @@ def test_bug6_panorama_no_supera_seis_vistas(monkeypatch):
     resp = asyncio.run(run())
     assert len(resp.charts) == 6
     assert resp.charts[0].metadata["view_analysis"] == "comparison"
+
+
+def test_bug7_codigos_duplicados_se_eliminan(monkeypatch):
+    import time
+
+    import main
+    from app.nlq.llm_orchestrator import OrchestrationResult
+
+    vistos: list[list[str]] = []
+
+    async def fake_overview(req, result, t0, username=None):
+        vistos.append(list(result.series))
+        return "ok"
+
+    monkeypatch.setattr(main, "_build_overview_response", fake_overview)
+    res = OrchestrationResult(
+        ["PD04722MM", "PD04722MM", "PN01273PM"], "2023-01", "2023-12", "overview", 0.9, "x"
+    )
+    asyncio.run(main._build_query_response(
+        main.NLQueryRequest(query_text="q"), res, time.monotonic()
+    ))
+    assert vistos == [["PD04722MM", "PN01273PM"]]
