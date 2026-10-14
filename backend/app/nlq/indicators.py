@@ -72,7 +72,9 @@ _INDICATORS: tuple[CanonicalIndicator, ...] = (
             "cambio del dolar",
             "tc bancario",
         ),
-        codes=("PN01218PM", "PN01217PM"),
+        # Precio del dólar: tipo de cambio interbancario promedio (referencia del BCRP);
+        # luego el bancario promedio y los de fin de periodo.
+        codes=("PN01207PM", "PN01210PM", "PN01218PM", "PN01217PM"),
     ),
     CanonicalIndicator(
         key="tasa_referencia",
@@ -176,16 +178,24 @@ def resolve_codes(indicators: list[CanonicalIndicator]) -> list[tuple[CanonicalI
 
 
 def canonical_candidates(query: str, limit: int = 4) -> list[dict]:
-    """Candidatos canónicos (para inyectar al principio del prompt del LLM)."""
+    """Candidatos canónicos (para el prompt del LLM): las series de referencia de cada
+    indicador detectado, primero la preferida de cada uno y luego las alternativas."""
     from app.catalog.metadata_catalog import get_catalog
 
     cat = get_catalog()
-    resolved = resolve_codes(detect_indicators(query))
+    matched = detect_indicators(query)
+    ordered: list[str] = []
+    for rank in range(max((len(i.codes) for i in matched), default=0)):
+        for ind in matched:
+            if rank < len(ind.codes) and ind.codes[rank] not in ordered:
+                ordered.append(ind.codes[rank])
     out: list[dict] = []
-    for _ind, code in resolved[:limit]:
+    for code in ordered:
         meta = cat.get(code)
         if meta:
             out.append(meta.to_api_dict())
+        if len(out) >= limit:
+            break
     return out
 
 

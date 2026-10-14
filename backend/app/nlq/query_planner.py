@@ -247,8 +247,19 @@ async def gather_planner_candidates(query: str, limit: int = 35) -> list[dict]:
     except Exception as exc:
         print(f"[RAG] Candidatos planificador no disponibles ({type(exc).__name__}): {exc}")
 
+    # Series de referencia de los indicadores canónicos nombrados («dólar» → tipo de cambio
+    # interbancario). Sin ellas, «¿A cuánto estuvo el dólar en 2024?» solo ofrecía al LLM
+    # cotizaciones históricas (1950–1957) y este terminaba declarando la consulta ajena.
+    canonical: list[dict] = []
+    try:
+        from app.nlq.indicators import canonical_candidates
+
+        canonical = canonical_candidates(query, limit=4)
+    except Exception:
+        pass
+
     base = _gather_catalog_text_only(query, limit=limit)
-    merged = merge_candidate_lists(rag_hits, base, limit=limit)
+    merged = merge_candidate_lists(rag_hits, canonical, base, limit=limit)
     if regional_first:
         return merge_candidate_lists(regional_first, merged, limit=limit)
     return merged
@@ -305,7 +316,7 @@ _OVERVIEW_PATTERNS = (
 _OVERVIEW_THEMES: list[tuple[str, str, list[str]]] = [
     ("Inflación", "PN01271PM", ["inflacion mensual", "ipc variacion", "precios"]),
     ("Actividad económica (PBI)", "PN01728AM", ["producto bruto interno", "pbi", "actividad economica"]),
-    ("Tipo de cambio", "PN01218PM", ["tipo de cambio venta", "tipo de cambio"]),
+    ("Tipo de cambio", "PN01207PM", ["tipo de cambio interbancario", "tipo de cambio"]),
     ("Tasa de referencia", "PD04722MM", ["tasa de referencia", "tasa de interes de referencia"]),
     ("Empleo (tasa de desempleo)", "PN38063GM", ["tasa de desempleo", "desempleo"]),
     ("Expectativas", "PD39793AM", ["expectativas"]),

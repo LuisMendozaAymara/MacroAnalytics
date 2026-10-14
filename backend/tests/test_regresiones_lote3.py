@@ -1,0 +1,217 @@
+"""Regresiones del tercer lote (calibración del planificador con el golden set v1, OE2/OE4).
+
+Sin OpenAI ni BD: el planificador LLM se simula sustituyendo la llamada que devuelve el
+JSON del modelo, y la API de BCRPData con funciones asíncronas falsas.
+"""
+
+import asyncio
+
+import pytest
+from fastapi import HTTPException
+
+import main
+from app.bcrp import bcrp_client
+from app.bcrp.bcrp_client import BcrpApiError, BcrpNoDataError
+from app.nlq import llm_orchestrator as orch
+from app.nlq.coverage import covers_period, latest_window
+
+
+@pytest.fixture
+def sin_llm(monkeypatch):
+    """Modo local: sin clave de OpenAI (planificador por reglas)."""
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    orch.reset_openai_circuit()
+    yield
+
+
+@pytest.fixture
+def llm_simulado(monkeypatch):
+    """Clave presente; la respuesta del planificador LLM se fija en cada prueba."""
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-simulado")
+    orch.reset_openai_circuit()
+    orch._build_openai_client.cache_clear()
+    import app.analysis.rag as rag
+
+    async def _sin_rag(_q):
+        raise RuntimeError("RAG desactivado en la prueba")
+
+    monkeypatch.setattr(rag, "fetch_rag_context_for_planner", _sin_rag)
+    monkeypatch.setattr(rag, "is_rag_available", lambda: False)
+    respuestas: list[dict] = []
+
+    async def _fake_json(_client, _model, _messages, **_kw):
+        data = respuestas.pop(0) if respuestas else {"action": "execute", "series": []}
+        return data, {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
+
+    monkeypatch.setattr(orch, "_request_orchestration_json", _fake_json)
+    yield respuestas
+    orch._build_openai_client.cache_clear()
+
+
+# ---------------------------------------------------------------------------
+# Issue 1 — series sin datos en el periodo pedido
+# ---------------------------------------------------------------------------
+
+def test_cobertura_catalogo():
+    # Cotización histórica 1950–1957 y exportaciones de Amazonas (hasta 2022).
+    assert covers_period("CD11166DA", "2024-01", "2024-12") is False
+    assert covers_period("RD38153BM", "2023-01", "2023-12") is False
+    assert covers_period("PN01207PM", "2024-01", "2024-12") is True
+    assert covers_period("NO_EXISTE", "2024-01", "2024-12") is None
+    assert latest_window(["RD13356DM"]) == ("2014-12", "2019-12")
+
+
+def test_candidatos_sin_cobertura_se_descartan_con_periodo_explicito():
+    cands = [{"code": "CD11166DA"}, {"code": "PN01207PM"}, {"code": "RD38153BM"}]
+    ranked = orch._rank_by_query_period("¿A cuánto estuvo el dólar en 2024?", cands)
+    assert [c["code"] for c in ranked] == ["PN01207PM"]
+    # Sin periodo: se descartan las obsoletas (1957), se conservan las recientes.
+    ranked = orch._rank_by_query_period("dólar", cands)
+    assert "CD11166DA" not in [c["code"] for c in ranked]
+    assert ranked[0]["code"] == "PN01207PM"
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("¿Cuántos turistas llegaron a hospedajes del Cusco entre 2015 y 2019?", ("2015-01", "2019-12")),
+    ("Tasa de referencia de la política monetaria en diciembre de 2024", ("2024-12", "2024-12")),
+    ("Variación mensual del IPC de Lima durante 2023", ("2023-01", "2023-12")),
+    ("desde enero de 2020 hasta junio de 2024", ("2020-01", "2024-06")),
+    ("Producción de zinc en Junín de 2022 a 2024", ("2022-01", "2024-12")),
+])
+def test_periodos_detectados(texto, esperado):
+    assert orch._detect_dates_from_text(texto) == esperado
+
+
+def test_dolar_resuelve_tipo_de_cambio_interbancario_sin_llm(sin_llm):
+    r = asyncio.run(orch.plan_query("¿A cuánto estuvo el dólar en 2024?"))
+    assert isinstance(r, orch.OrchestrationResult)
+    assert r.series[0] in {"PN01207PM", "PN01210PM"}
+    assert (r.date_from, r.date_to) == ("2024-01", "2024-12")
+    assert r.period_explicit is True
+
+
+def test_llm_fuera_de_dominio_con_vocabulario_fuerte_usa_plan_canonico(llm_simulado):
+    # can_04: el LLM declaró «fuera de dominio» y antes se caía a la búsqueda semántica
+    # (cotizaciones CD111xx de 1950–1957 → HTTP 502).
+    llm_simulado.append({"action": "fuera_de_dominio", "series": [], "interpretation": "x"})
+    r = asyncio.run(orch.plan_query("¿A cuánto estuvo el dólar en 2024?"))
+    assert isinstance(r, orch.OrchestrationResult)
+    assert r.series[0] == "PN01207PM"
+    assert (r.date_from, r.date_to) == ("2024-01", "2024-12")
+
+
+def test_plan_sin_cobertura_cambia_a_candidata_valida():
+    # typ_07: la serie de Amazonas termina en 2022 y se pidió 2023.
+    out = orch.OrchestrationResult(
+        series=["RD38153BM"], date_from="2023-01", date_to="2023-12",
+        analysis_type="evolution", confidence=0.8, explanation="",
+        alternatives=["CD11166DA", "PN38714BM"],
+    )
+    out = orch._enforce_coverage("esportaciones del peru 2023", out)
+    assert out.series == ["PN38714BM"]
+    assert out.period_note and "RD38153BM" in out.period_note
+
+
+def test_plan_sin_cobertura_y_sin_periodo_usa_rango_reciente():
+    out = orch.OrchestrationResult(
+        series=["RD13356DM"], date_from="2021-10", date_to="2026-10",
+        analysis_type="evolution", confidence=0.8, explanation="",
+    )
+    out = orch._enforce_coverage("turistas en hospedajes del Cusco", out)
+    assert out.series == ["RD13356DM"]
+    assert (out.date_from, out.date_to) == ("2014-12", "2019-12")
+
+
+def test_plan_quita_solo_las_series_sin_cobertura():
+    out = orch.OrchestrationResult(
+        series=["CD11166DA", "PN01207PM"], date_from="2024-01", date_to="2024-12",
+        analysis_type="comparison", confidence=0.8, explanation="",
+    )
+    out = orch._enforce_coverage("dólar en 2024", out)
+    assert out.series == ["PN01207PM"]
+    assert out.analysis_type == "evolution"
+
+
+def test_api_sin_observaciones_es_error_de_datos_no_de_red():
+    with pytest.raises(BcrpNoDataError):
+        bcrp_client._parse_response({"periods": []}, ["PN01207PM"])
+    sin_datos = BcrpNoDataError("vacía")
+    red = BcrpApiError("sin conexión")
+    with pytest.raises(BcrpNoDataError):
+        bcrp_client._merge_per_code(["A", "B"], [sin_datos, sin_datos])
+    with pytest.raises(BcrpApiError) as exc:
+        bcrp_client._merge_per_code(["A", "B"], [sin_datos, red])
+    assert not isinstance(exc.value, BcrpNoDataError)
+
+
+def _obs(code: str) -> dict:
+    return {
+        "observations": {code: [{"date": "2023-01", "value": 1.0}, {"date": "2023-02", "value": 2.0}]},
+        "api_names": {code: code},
+    }
+
+
+def test_fetch_sin_datos_pasa_a_la_siguiente_candidata(monkeypatch):
+    llamadas: list[list[str]] = []
+
+    async def fake_fetch(codes, date_from, date_to, language="esp"):
+        llamadas.append(list(codes))
+        if codes == ["PN38714BM"]:
+            return _obs("PN38714BM")
+        raise BcrpNoDataError("La API no devolvió observaciones")
+
+    monkeypatch.setattr(main, "fetch_series_async", fake_fetch)
+    result = orch.OrchestrationResult(
+        series=["RD38153BM"], date_from="2023-01", date_to="2023-12",
+        analysis_type="evolution", confidence=0.8, explanation="",
+        alternatives=["PN38714BM"], period_explicit=True,
+    )
+    fetched, df, dt, note = asyncio.run(main._fetch_with_fallback(result, "2023-01", "2023-12"))
+    assert result.series == ["PN38714BM"]
+    assert (df, dt) == ("2023-01", "2023-12")
+    assert note and "RD38153BM" in note
+    assert llamadas == [["RD38153BM"], ["PN38714BM"]]
+
+
+def test_fetch_sin_datos_y_sin_alternativas_responde_404_no_502(monkeypatch):
+    async def fake_fetch(codes, date_from, date_to, language="esp"):
+        raise BcrpNoDataError("La API no devolvió observaciones")
+
+    monkeypatch.setattr(main, "fetch_series_async", fake_fetch)
+    result = orch.OrchestrationResult(
+        series=["PN01207PM"], date_from="2023-01", date_to="2023-12",
+        analysis_type="evolution", confidence=0.8, explanation="", period_explicit=True,
+    )
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(main._fetch_with_fallback(result, "2023-01", "2023-12"))
+    assert exc.value.status_code == 404
+
+
+def test_fetch_falla_de_red_sigue_siendo_502(monkeypatch):
+    async def fake_fetch(codes, date_from, date_to, language="esp"):
+        raise BcrpApiError("No se pudo conectar con la fuente de datos.")
+
+    monkeypatch.setattr(main, "fetch_series_async", fake_fetch)
+    result = orch.OrchestrationResult(
+        series=["PN01207PM"], date_from="2023-01", date_to="2023-12",
+        analysis_type="evolution", confidence=0.8, explanation="",
+    )
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(main._fetch_with_fallback(result, "2023-01", "2023-12"))
+    assert exc.value.status_code == 502
+
+
+def test_fetch_sin_periodo_usa_rango_mas_reciente(monkeypatch):
+    async def fake_fetch(codes, date_from, date_to, language="esp"):
+        if date_to <= "2019-12":
+            return _obs(codes[0])
+        raise BcrpNoDataError("La API no devolvió observaciones")
+
+    monkeypatch.setattr(main, "fetch_series_async", fake_fetch)
+    result = orch.OrchestrationResult(
+        series=["RD13356DM"], date_from="2021-10", date_to="2026-10",
+        analysis_type="evolution", confidence=0.8, explanation="", period_explicit=False,
+    )
+    _f, df, dt, note = asyncio.run(main._fetch_with_fallback(result, "2021-10", "2026-10"))
+    assert (df, dt) == ("2014-12", "2019-12")
+    assert note

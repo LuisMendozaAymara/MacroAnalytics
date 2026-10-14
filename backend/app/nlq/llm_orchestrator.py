@@ -46,6 +46,12 @@ class OrchestrationResult:
     openai_tokens: dict[str, int] | None = None
     # Tiempos reales de la recuperación que produjo rag_docs (embed_ms, search_ms).
     rag_metrics: dict[str, int] | None = None
+    # Otras series candidatas válidas (en orden) por si las elegidas no tienen datos.
+    alternatives: list[str] | None = None
+    # True si el usuario fijó el periodo (año explícito o «últimos N años»).
+    period_explicit: bool = False
+    # Aviso para el usuario cuando el plan cambió de serie o de rango por falta de datos.
+    period_note: str | None = None
 
 
 
@@ -392,6 +398,100 @@ def _align_dates_with_query(query_text: str, outcome: OrchestrationResult) -> Or
     return outcome
 
 
+def _explicit_period(text: str) -> bool:
+    """True si el usuario fijó el periodo (año explícito o periodo relativo)."""
+    return _explicit_year_in_query(text) or _query_has_relative_period(text)
+
+
+# Sin periodo explícito, las series que terminaron hace más de estos años se descartan
+# de los candidatos (p. ej. cotizaciones de 1950–1957 ante «¿a cuánto está el dólar?»).
+_STALE_SERIES_YEARS = 15
+
+
+def _rank_by_query_period(query_text: str, candidates: list[dict]) -> list[dict]:
+    """Ordena candidatos según cubran el periodo pedido (ver ``app.nlq.coverage``).
+
+    - Periodo explícito: se descartan las series sin datos en ese periodo.
+    - Sin periodo: se relegan las que no cubren el rango por defecto y se descartan las
+      que terminaron hace más de ``_STALE_SERIES_YEARS`` años.
+    Si no queda ninguna, se conserva la lista original.
+    """
+    from app.nlq.coverage import rank_candidates
+
+    if not candidates:
+        return candidates
+    date_from, date_to = _detect_dates_from_text(query_text)
+    if _explicit_period(query_text):
+        return rank_candidates(candidates, date_from, date_to, drop_uncovered=True)
+    ranked = rank_candidates(candidates, date_from, date_to)
+    return rank_candidates(ranked, _years_ago(_STALE_SERIES_YEARS), date_to, drop_uncovered=True)
+
+
+def _series_label(code: str) -> str:
+    from app.catalog.metadata_catalog import get_catalog
+
+    meta = get_catalog().get(code)
+    return f"«{(meta.name_short or meta.name) if meta else code}» ({code})"
+
+
+def _fix_analysis_type_for_count(outcome: OrchestrationResult) -> None:
+    n = len(outcome.series)
+    if outcome.analysis_type == "comparison" and n < 2:
+        outcome.analysis_type = "evolution"
+    elif outcome.analysis_type == "overview" and n < 2:
+        outcome.analysis_type = "evolution"
+
+
+def _enforce_coverage(query_text: str, outcome: OrchestrationResult) -> OrchestrationResult:
+    """Garantiza que el plan tenga series con datos (según catálogo) en su periodo.
+
+    1. Si algunas series cubren el periodo y otras no, se quitan las que no.
+    2. Si ninguna lo cubre, se cambia a la siguiente candidata válida que sí lo cubra.
+    3. Si no hay candidata y el usuario no fijó periodo, se usa el rango más reciente
+       disponible de la serie (p. ej. arribos a hospedajes, que terminan en 2019).
+    """
+    from app.nlq.coverage import covers_period, latest_window
+
+    if not outcome.series:
+        return outcome
+    df, dt = outcome.date_from, outcome.date_to
+    flags = [covers_period(c, df, dt) for c in outcome.series]
+    if all(f is not False for f in flags):
+        return outcome
+
+    covered = [c for c, f in zip(outcome.series, flags) if f is not False]
+    if covered:
+        outcome.series = covered
+        _fix_analysis_type_for_count(outcome)
+        return outcome
+
+    original = outcome.series[0]
+    alternatives = [
+        c for c in (outcome.alternatives or [])
+        if c not in outcome.series and covers_period(c, df, dt) is True
+    ]
+    if alternatives:
+        outcome.series = alternatives[:1]
+        _fix_analysis_type_for_count(outcome)
+        outcome.period_note = (
+            f"{_series_label(original)} no tiene datos para {df}–{dt}; mostramos "
+            f"{_series_label(alternatives[0])}, que sí los tiene."
+        )
+        debug(f"Cobertura: {original} → {alternatives[0]} ({df}–{dt})")
+        return outcome
+
+    if not _explicit_period(query_text):
+        window = latest_window(outcome.series)
+        if window:
+            outcome.date_from, outcome.date_to = window
+            outcome.period_note = (
+                f"{_series_label(original)} solo tiene datos hasta {window[1]}; mostramos "
+                f"el rango más reciente disponible ({window[0]}–{window[1]})."
+            )
+    return outcome
+
+
+
 def _auto_execute_from_options(
     query_text: str,
     options: list[ClarificationOption],
@@ -456,11 +556,15 @@ def _auto_execute_from_rag_hits(
     rag_docs: list[dict] | None = None,
     rag_metrics: dict | None = None,
 ) -> OrchestrationResult:
-    pool = sorted(
-        hits,
-        key=lambda h: float(h.get("rag_score") or (1.0 - float(h.get("rag_distance", 1.0)))),
-        reverse=True,
-    )[:6]
+    ranked = _rank_by_query_period(
+        query_text,
+        sorted(
+            hits,
+            key=lambda h: float(h.get("rag_score") or (1.0 - float(h.get("rag_distance", 1.0)))),
+            reverse=True,
+        ),
+    )
+    pool = ranked[:6]
     codes = [str(h["code"]).upper() for h in pool if h.get("code")]
     valid, _ = validate_codes(codes)
     if not valid:
@@ -489,6 +593,7 @@ def _auto_execute_from_rag_hits(
         rag_used=True,
         rag_docs=rag_docs,
         rag_metrics=rag_metrics,
+        alternatives=[str(h["code"]).upper() for h in ranked[6:] if h.get("code")],
     )
 
 
@@ -511,7 +616,10 @@ def _finalize_plan_outcome(
     outcome = _prefer_monthly_series(outcome)
     outcome = _constrain_outcome_to_geography(query_text, outcome)
     outcome = _align_dates_with_query(query_text, outcome)
-    return apply_regional_overview_if_needed(query_text, outcome)
+    outcome = apply_regional_overview_if_needed(query_text, outcome)
+    outcome = _enforce_coverage(query_text, outcome)
+    outcome.period_explicit = _explicit_period(query_text)
+    return outcome
 
 
 async def plan_query(
@@ -738,6 +846,7 @@ async def _plan_with_rag(
         return None
     if not hits:
         return None
+    hits = _rank_by_query_period(query_text, hits)
 
     rag_docs: list[dict] = []
     rag_metrics: dict = {}
@@ -897,14 +1006,21 @@ def _plan_canonical(query_text: str) -> OrchestrationResult | None:
     if analysis_type == "comparison" and len(valid) < 2:
         analysis_type = "evolution"
 
+    from app.nlq.indicators import canonical_candidates
+
+    chosen = valid[:6] if plan.is_overview else valid[:2]
     return OrchestrationResult(
-        series=valid[:6] if plan.is_overview else valid[:2],
+        series=chosen,
         date_from=date_from,
         date_to=date_to,
         analysis_type=analysis_type,
         confidence=0.95,
         explanation=plan.interpretation,
         used_llm=False,
+        alternatives=[
+            c["code"] for c in canonical_candidates(query_text, limit=8)
+            if c["code"] not in chosen
+        ],
     )
 
 
@@ -1027,7 +1143,7 @@ Reglas estrictas:
 - Prefiere series macro agregadas de referencia (si están en el catálogo):
   * inflación mensual / IPC variación: PN01271PM
   * índice IPC Lima: PN01270PM
-  * tipo de cambio compra: PN01217PM
+  * tipo de cambio (precio del dólar): PN01207PM
   * tasa de referencia BCRP: PD04722MM
 - NO elijas subseries sectoriales salvo que el usuario las pida explícitamente
 - Prefiere series mensuales para consultas sin frecuencia explícita
@@ -1111,7 +1227,12 @@ Otros contextos:
 - últimos N años → calcular desde HOY (fecha actual del servidor)
 - Si piden comparar dos conceptos (oro/zinc, desempleo/pobreza): analysis_type="comparison" \
   y dos series distintas en "series"
-- IPC variación mensual: PN01271PM; TC compra: PN01217PM; tasa referencia: PD04722MM
+- IPC variación mensual: PN01271PM; tasa referencia: PD04722MM
+- Tipo de cambio / precio del dólar («¿a cuánto está el dólar?»): PN01207PM (interbancario \
+  promedio); compra/venta interbancario: PN01205PM/PN01206PM. Es una consulta económica, \
+  nunca "fuera_de_dominio".
+- Elige SOLO series cuya cobertura (columnas desde/hasta del catálogo) incluya el periodo \
+  pedido; descarta series históricas que terminaron antes.
 - PBI agregado mensual: PN01728AM
 - Cotizaciones internacionales LME (mensual): cobre PN01652XM, oro PN01654XM, zinc PN01657XM
 - Producción minera nacional: cobre PN01873AM, oro PN01876AM
@@ -1147,6 +1268,8 @@ async def _plan_with_openai(
     model = _openai_model()
     limit = 45 if is_complex_query(query_text) else 35
     candidates = await gather_planner_candidates(query_text, limit=limit)
+    # Solo series con datos en el periodo pedido (o, sin periodo, no obsoletas).
+    candidates = _rank_by_query_period(query_text, candidates)
     catalog_text = format_candidates_for_prompt(candidates)
     rag_hint = format_rag_hint(candidates)
 
@@ -1190,8 +1313,19 @@ async def _plan_with_openai(
         debug(f"Consulta fuera de dominio ({refusal.reason}): {query_text[:80]}")
         return refusal
     if action == "fuera_de_dominio":
-        # Hay vocabulario económico fuerte: no se acepta la negativa del LLM y se
-        # continúa con el planificador por reglas.
+        # Hay vocabulario económico fuerte: no se acepta la negativa del LLM. Antes se
+        # saltaba a la búsqueda semántica, que para «¿A cuánto estuvo el dólar en 2024?»
+        # devolvía cotizaciones de 1950–1957; ahora se intenta primero el indicador
+        # canónico o temático (determinista) y solo después el resto de reglas.
+        deterministic = (
+            _plan_canonical(query_text)
+            or _plan_concept(query_text)
+            or _plan_thematic(query_text)
+        )
+        if deterministic is not None:
+            debug(f"LLM declaró fuera de dominio; plan determinista: {deterministic.series}")
+            deterministic.openai_tokens = token_usage
+            return deterministic
         raise ValueError("El planificador declaró fuera de dominio una consulta económica.")
 
     outcome = _parse_planner_response(data, query_text, token_usage)
@@ -1235,6 +1369,10 @@ async def _plan_with_openai(
             raise ValueError(f"Series inválidas: {invalid}")
 
     outcome = _correct_planner_outcome(query_text, outcome, candidates)
+    outcome.alternatives = [
+        str(c["code"]).upper() for c in candidates
+        if c.get("code") and str(c["code"]).upper() not in outcome.series
+    ][:10]
     outcome.rag_used = bool(planner_rag_docs)
     outcome.rag_docs = planner_rag_docs or None
     outcome.rag_metrics = planner_rag_metrics or None
@@ -1834,6 +1972,28 @@ def _detect_dates_from_text(text: str) -> tuple[str, str]:
                 r"(?:desde|de)\s+(\d{4})\s+(?:hasta|a)\s+(\d{4})",
                 lambda m: (f"{m.group(1)}-01", f"{m.group(2)}-12"),
             ),
+            # «entre 2015 y 2019» (antes caía en el rango por defecto).
+            (
+                r"entre\s+(?:el\s+)?(\d{4})\s+y\s+(?:el\s+)?(\d{4})",
+                lambda m: (f"{m.group(1)}-01", f"{m.group(2)}-12"),
+            ),
+            # Rango de meses: «desde enero de 2020 hasta junio de 2024».
+            (
+                r"(?:desde|de|entre)\s+(" + "|".join(_MONTHS_ES) + r")\s+(?:de\s+|del\s+)?(\d{4})"
+                r"\s+(?:hasta|a|y)\s+(" + "|".join(_MONTHS_ES) + r")\s+(?:de\s+|del\s+)?(\d{4})",
+                lambda m: (
+                    f"{m.group(2)}-{_MONTHS_ES[m.group(1)]}",
+                    f"{m.group(4)}-{_MONTHS_ES[m.group(3)]}",
+                ),
+            ),
+            # Mes concreto: «diciembre de 2024», «en marzo 2023».
+            (
+                r"\b(" + "|".join(_MONTHS_ES) + r")\s+(?:de|del)?\s*(\d{4})\b",
+                lambda m: (
+                    f"{m.group(2)}-{_MONTHS_ES[m.group(1)]}",
+                    f"{m.group(2)}-{_MONTHS_ES[m.group(1)]}",
+                ),
+            ),
             (
                 r"(?:en|del?|ano)\s+(?:el\s+ano\s+)?(\d{4})(?!\s*-)",
                 lambda m: (f"{m.group(1)}-01", f"{m.group(1)}-12"),
@@ -1844,6 +2004,11 @@ def _detect_dates_from_text(text: str) -> tuple[str, str]:
             ),
             (r"desde\s+(\d{4})", lambda m: (f"{m.group(1)}-01", today)),
             (r"hasta\s+(\d{4})", lambda m: (_years_ago(5), f"{m.group(1)}-12")),
+            # Último recurso: un año suelto («IPC de Lima durante 2023», «... 2024»).
+            (
+                r"(?<!\d)((?:19|20)\d{2})(?!\d)",
+                lambda m: (f"{m.group(1)}-01", f"{m.group(1)}-12"),
+            ),
         ]
         for pattern, extractor in patterns:
             m = re.search(pattern, source)
@@ -1909,6 +2074,12 @@ def _orchestrate_fallback(query_text: str) -> OrchestrationResult:
     # Preferir series mensuales (más compatibles con la API BCRP)
     monthly = [m for m in candidates_all if m.frequency == "mensual"]
     candidates = monthly if monthly else candidates_all
+    # Primero las series con datos en el periodo pedido (y sin series obsoletas).
+    by_code = {m.code: m for m in candidates}
+    candidates = [
+        by_code[c["code"]]
+        for c in _rank_by_query_period(query_text, [{"code": m.code} for m in candidates])
+    ]
 
     if not candidates:
         candidates = cat.list_featured()

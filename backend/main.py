@@ -23,7 +23,7 @@ configure_logging()
 
 BC_RP_SOURCE = "Banco Central de Reserva del Perú"
 
-from app.bcrp.bcrp_client import BcrpApiError, fetch_series_async, fetch_series
+from app.bcrp.bcrp_client import BcrpApiError, BcrpNoDataError, fetch_series_async, fetch_series
 from app.catalog.metadata_catalog import get_catalog
 from app.charts.chart_selector import plan_chart_views, plan_overview_view, select_chart_type
 from app.charts.chart_builder import build_all_charts, build_chart_config
@@ -156,6 +156,82 @@ def _assert_period_has_data(date_from: str) -> None:
             ),
         )
 
+
+def _join_notes(*notes: str | None) -> str | None:
+    joined = " ".join(n.strip() for n in notes if n and n.strip())
+    return joined or None
+
+
+def _has_values(observations: list[dict]) -> bool:
+    return any(p.get("value") is not None for p in observations or [])
+
+
+def _no_data_detail(result: OrchestrationResult, date_from: str, date_to: str) -> str:
+    cat = get_catalog()
+    meta = cat.get(result.series[0]) if result.series else None
+    label = f"«{meta.name_short}»" if meta else "este indicador"
+    return (
+        f"No hay datos publicados de {label} para {date_from}–{date_to}. "
+        "Prueba con otro periodo o con un indicador relacionado."
+    )
+
+
+async def _fetch_with_fallback(
+    result: OrchestrationResult,
+    date_from: str,
+    date_to: str,
+) -> tuple[dict, str, str, str | None]:
+    """Consulta BCRPData y, si las series elegidas no tienen observaciones, se recupera.
+
+    Antes, una serie sin datos en el periodo terminaba en HTTP 502 («la API no devolvió
+    observaciones»). Ahora, en este orden:
+    1. sin periodo fijado por el usuario → misma serie en su rango más reciente disponible;
+    2. siguiente serie candidata del planificador con datos en el periodo;
+    3. si nada funciona → 404 con un mensaje claro (no es una falla de la fuente).
+    Devuelve (fetched, date_from, date_to, nota) y actualiza ``result`` si cambia de serie.
+    """
+    from app.nlq.coverage import covers_period, latest_window
+
+    try:
+        return await fetch_series_async(result.series, date_from, date_to), date_from, date_to, None
+    except BcrpNoDataError:
+        pass
+    except BcrpApiError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+    if not result.period_explicit:
+        window = latest_window(result.series)
+        if window and window != (date_from, date_to):
+            try:
+                fetched = await fetch_series_async(result.series, *window)
+                note = (
+                    f"No hay datos en {date_from}–{date_to}; mostramos el rango más reciente "
+                    f"disponible ({window[0]}–{window[1]})."
+                )
+                return fetched, window[0], window[1], note
+            except BcrpApiError:
+                pass
+
+    for alt in [c for c in (result.alternatives or []) if c not in result.series][:3]:
+        if covers_period(alt, date_from, date_to) is False:
+            continue
+        try:
+            fetched = await fetch_series_async([alt], date_from, date_to)
+        except BcrpApiError:
+            continue
+        if not _has_values(fetched["observations"].get(alt, [])):
+            continue
+        original = result.series[0]
+        result.series = [alt]
+        if result.analysis_type in ("comparison", "overview"):
+            result.analysis_type = "evolution"
+        note = (
+            f"La serie {original} no tiene datos para {date_from}–{date_to}; mostramos "
+            f"{alt}, la siguiente serie candidata con datos."
+        )
+        return fetched, date_from, date_to, note
+
+    raise HTTPException(status_code=404, detail=_no_data_detail(result, date_from, date_to))
 
 
 @asynccontextmanager
@@ -596,16 +672,26 @@ async def _build_query_response(
         requested_from=requested_from,
         requested_to=requested_to,
     )
+    fetched, date_from, date_to, fetch_note = await _fetch_with_fallback(
+        result, date_from, date_to
+    )
     result.date_from = date_from
     result.date_to = date_to
-
-    try:
-        fetched = await fetch_series_async(result.series, date_from, date_to)
-    except BcrpApiError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
+    period_note = _join_notes(result.period_note, period_note, fetch_note)
 
     raw_by_code = fetched["observations"]
     api_names = fetched["api_names"]
+
+    # Si la serie principal vino vacía pero otra del plan tiene datos, se promueve esa.
+    with_data = [c for c in result.series if _has_values(raw_by_code.get(c, []))]
+    if with_data and with_data[0] != result.series[0]:
+        period_note = _join_notes(
+            period_note,
+            f"La serie {result.series[0]} no tiene datos en el periodo; mostramos {with_data[0]}.",
+        )
+        result.series = with_data
+        if result.analysis_type == "comparison" and len(with_data) < 2:
+            result.analysis_type = "evolution"
 
     cat = get_catalog()
     main_code = result.series[0]
@@ -882,12 +968,11 @@ async def _build_overview_response(
         requested_from=requested_from,
         requested_to=requested_to,
     )
+    fetched, date_from, date_to, fetch_note = await _fetch_with_fallback(
+        result, date_from, date_to
+    )
     result.date_from, result.date_to = date_from, date_to
-
-    try:
-        fetched = await fetch_series_async(result.series, date_from, date_to)
-    except BcrpApiError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
+    period_note = _join_notes(result.period_note, period_note, fetch_note)
 
     raw_by_code = fetched["observations"]
     api_names = fetched["api_names"]

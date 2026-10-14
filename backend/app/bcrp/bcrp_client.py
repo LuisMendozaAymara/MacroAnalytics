@@ -24,6 +24,14 @@ class BcrpApiError(Exception):
     """Error al consultar la API del BCRP."""
 
 
+class BcrpNoDataError(BcrpApiError):
+    """La API respondió, pero sin observaciones para la serie y el rango pedidos.
+
+    Se distingue del resto de errores (red, HTTP 5xx) porque no es una falla de la
+    fuente: el plan puede cambiar de serie o de rango en lugar de responder 502.
+    """
+
+
 def series_frequency(code: str) -> str:
     """Frecuencia según la última letra del código BCRP: M, Q (trimestral), A (anual), D (diaria)."""
     last = (code or "").strip()[-1:].upper()
@@ -154,7 +162,7 @@ def _parse_response(payload: dict, codes: list[str]) -> tuple[dict[str, list[dic
     """Convierte JSON BCRP → observaciones y nombres oficiales por código."""
     periods = payload.get("periods") or []
     if not periods:
-        raise BcrpApiError(
+        raise BcrpNoDataError(
             "La API no devolvió observaciones para el rango solicitado. "
             "Verifique que las fechas estén dentro del período publicado de la serie."
         )
@@ -179,7 +187,7 @@ def _parse_response(payload: dict, codes: list[str]) -> tuple[dict[str, list[dic
 
     for code in codes:
         if not result[code]:
-            raise BcrpApiError(f"Sin datos parseables para la serie {code}.")
+            raise BcrpNoDataError(f"Sin datos parseables para la serie {code}.")
 
     return result, api_names
 
@@ -229,7 +237,11 @@ def _merge_per_code(codes: list[str], results: list) -> dict:
         observations[code] = obs[code]
         api_names.update(names)
     if errors and len(errors) == len(codes):
-        raise errors[0]
+        # Si TODAS las series vinieron vacías, el error es de falta de datos (no de red).
+        no_data = [e for e in errors if isinstance(e, BcrpNoDataError)]
+        raise no_data[0] if len(no_data) == len(errors) else next(
+            e for e in errors if not isinstance(e, BcrpNoDataError)
+        )
     return {"observations": observations, "api_names": api_names}
 
 

@@ -118,7 +118,7 @@ _NATIONAL_ONLY_THEMES: list[dict] = [
         "label": "tipo de cambio",
         "keywords": ["tipo de cambio", "dolar", "cambio del dolar", "tc bancario"],
         "note": "El tipo de cambio es un precio de mercado nacional; el BCRP no lo desagrega por departamento.",
-        "national_codes": ["PN01218PM", "PN01217PM"],
+        "national_codes": ["PN01207PM", "PN01218PM"],
     },
     {
         "label": "tasa de referencia / política monetaria",
