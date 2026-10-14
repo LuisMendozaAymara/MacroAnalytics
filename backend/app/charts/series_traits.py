@@ -13,7 +13,7 @@ _PCT_KINDS = ("monthly_pct", "annual_pct", "cumulative_pct")
 
 _FREQ_TO_PPY = {
     "mensual": 12,
-    "diaria": 12,  # el cliente BCRP agrega a YYYY-MM
+    "diaria": 252,  # días hábiles: el cliente BCRP conserva fechas YYYY-MM-DD
     "trimestral": 4,
     "semestral": 2,
     "anual": 1,

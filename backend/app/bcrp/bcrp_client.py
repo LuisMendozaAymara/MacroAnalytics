@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import calendar
 import re
+from datetime import date
 from typing import Optional
 
 import httpx
@@ -53,8 +54,27 @@ def to_bcrp_period(yyyy_mm: str, frequency: str = "M", is_end: bool = False) -> 
 
 
 def parse_bcrp_period(name: str) -> Optional[str]:
-    """Convierte etiquetas BCRP a YYYY-MM (mes representativo del periodo)."""
+    """
+    Convierte etiquetas BCRP a YYYY-MM (mes representativo del periodo).
+    Las series diarias ('02.Ene.24') se devuelven como YYYY-MM-DD; el resto del
+    sistema filtra por mes con date[:7] y el frontend acepta ese formato.
+    """
     name = name.strip()
+
+    # Diaria: 02.Ene.24 (año de dos dígitos) o 02.Ene.2024
+    match = re.match(r"^(\d{1,2})\.([A-Za-z]{3})\.(\d{2}|\d{4})$", name)
+    if match:
+        month = _MONTH_MAP.get(match.group(2).lower())
+        if month:
+            year_raw = match.group(3)
+            if len(year_raw) == 2:
+                # Pivote: años posteriores al actual se asumen del siglo XX.
+                year = 2000 + int(year_raw)
+                if year > date.today().year:
+                    year -= 100
+            else:
+                year = int(year_raw)
+            return f"{year}-{month}-{int(match.group(1)):02d}"
     if re.fullmatch(r"\d{4}", name):
         return f"{name}-01"
 

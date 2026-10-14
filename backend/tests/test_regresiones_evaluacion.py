@@ -73,3 +73,24 @@ def test_bug2_rango_segun_frecuencia():
     assert url(["PD04637PD"], "2024-01", "2024-02").endswith("/json/2024-1-1/2024-2-29/esp")
     assert url(["PN01277PM"], "2018-01", "2018-12").endswith("/json/2018-1/2018-12/esp")
     assert bcrp_client.to_bcrp_period("2018-01") == "2018-1"
+
+
+def test_bug3_series_diarias():
+    from app.bcrp.data_processor import process_series
+
+    assert bcrp_client.parse_bcrp_period("02.Ene.24") == "2024-01-02"
+    assert bcrp_client.parse_bcrp_period("15.Dic.97") == "1997-12-15"
+    assert bcrp_client.parse_bcrp_period("Ene.2024") == "2024-01"
+    payload = {
+        "config": {"series": [{"name": "TC Compra"}]},
+        "periods": [
+            {"name": "02.Ene.24", "values": ["n.d."]},
+            {"name": "03.Ene.24", "values": ["3.732"]},
+            {"name": "01.Feb.24", "values": ["3.80"]},
+        ],
+    }
+    parsed, _ = bcrp_client._parse_response(payload, ["PD04637PD"])
+    assert [o["date"] for o in parsed["PD04637PD"]] == ["2024-01-02", "2024-01-03", "2024-02-01"]
+    # El rango mensual del planificador incluye todos los días del mes.
+    kept = process_series(parsed["PD04637PD"], "2024-01", "2024-01", "evolution")
+    assert [o["date"] for o in kept] == ["2024-01-02", "2024-01-03"]

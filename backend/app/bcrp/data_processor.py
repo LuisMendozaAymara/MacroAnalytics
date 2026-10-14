@@ -14,7 +14,8 @@ def process_series(
 ) -> list[dict]:
     filtered = [
         obs for obs in observations
-        if date_from <= obs["date"] <= date_to
+        # date[:7]: las series diarias usan YYYY-MM-DD y el rango es mensual (YYYY-MM).
+        if date_from[:7] <= obs["date"][:7] <= date_to[:7]
     ]
 
     if not filtered:
