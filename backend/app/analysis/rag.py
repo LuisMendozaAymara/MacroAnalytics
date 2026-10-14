@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import threading
 import time
 import unicodedata
 from typing import Optional
@@ -170,15 +171,25 @@ def expand_query_for_rag(query: str) -> str:
     return " ".join(parts)
 
 
-def _rerank_series_hits(query: str, hits: list[dict]) -> list[dict]:
+def _rerank_series_hits(
+    query: str, hits: list[dict], *, base_key: str | None = None
+) -> list[dict]:
+    """Reordena con bonificaciones heurísticas (producción, regional, cotización).
+
+    ``base_key``: campo con el puntaje base (p. ej. el puntaje híbrido RRF normalizado);
+    por defecto se usa ``1 - rag_distance``.
+    """
     wants_prod = query_wants_production_volume(query)
     wants_reg = query_wants_regional_breakdown(query)
     wants_quote = query_wants_quotes(query) and not wants_prod
 
     scored: list[tuple[float, dict]] = []
     for h in hits:
-        dist = float(h.get("rag_distance", 1.0))
-        score = 1.0 - dist
+        if base_key is not None:
+            score = float(h.get(base_key) or 0.0)
+        else:
+            dist = h.get("rag_distance")
+            score = 1.0 - float(1.0 if dist is None else dist)
         name = h.get("name_short") or h.get("name", "")
         group = h.get("group") or h.get("category_label") or ""
         blob = _norm(f"{name} {group}")
@@ -729,6 +740,197 @@ async def retrieve(
     return results
 
 
+# ---------------------------------------------------------------------------
+# Recuperación híbrida de series: BM25 (léxico) + denso (pgvector), fusión RRF
+# ---------------------------------------------------------------------------
+# Evidencia (OE1): BM25 supera al denso en consultas canónicas y de comparación, y el
+# denso es mejor ante errores de tipeo. La fusión por Reciprocal Rank Fusion (Cormack
+# et al., 2009) combina ambos rankings sin calibrar escalas de puntaje.
+# Los valores por defecto se calibraron con evaluation/calibrar_hibrido.py (golden set v1
+# como desarrollo): sobre la lista fusionada, expand_query_for_rag empeora el ranking
+# denso y no mejora el BM25, y _rerank_series_hits no aporta una mejora consistente, así
+# que ambos quedan desactivados (configuración más simple entre las de mejor desempeño).
+# expand_regional_candidates se conserva: solo completa la lista cuando la fusión
+# devuelve pocas series.
+_HYBRID_DEPTH = int(os.getenv("RAG_HYBRID_DEPTH", "50"))
+_RRF_K = int(os.getenv("RAG_RRF_K", "60"))
+_HYBRID_EXPAND_DENSE = False
+_HYBRID_EXPAND_BM25 = False
+_HYBRID_RERANK = False
+_HYBRID_REGIONAL = True
+_BM25_TOKEN_RE = re.compile(r"[a-z0-9]+")
+
+_bm25_lock = threading.Lock()
+_bm25_index: Optional["_SeriesBM25Index"] = None
+
+
+def bm25_tokenize(text: str) -> list[str]:
+    """Minúsculas -> NFKD sin diacríticos -> tokens ``[a-z0-9]+`` (igual que el arnés OE1)."""
+    t = unicodedata.normalize("NFKD", (text or "").lower())
+    t = "".join(ch for ch in t if not unicodedata.combining(ch))
+    return _BM25_TOKEN_RE.findall(t)
+
+
+class _SeriesBM25Index:
+    """Índice BM25 en memoria sobre el texto de los documentos ``series`` del RAG."""
+
+    def __init__(self, docs: list[dict]):
+        from rank_bm25 import BM25Okapi
+
+        t0 = time.monotonic()
+        # Orden por código: desempates deterministas en el ranking.
+        docs = sorted(docs, key=lambda d: str(d["ref_id"]).strip().upper())
+        self.codes = [str(d["ref_id"]).strip().upper() for d in docs]
+        self.bm25 = BM25Okapi([bm25_tokenize(d["content"]) for d in docs])
+        self.build_ms = int((time.monotonic() - t0) * 1000)
+
+    def rank(self, text: str, depth: int) -> list[tuple[str, float]]:
+        """Top ``depth`` (código, puntaje) con puntaje > 0, orden desc. y desempate por código."""
+        import numpy as np
+
+        tokens = bm25_tokenize(text)
+        if not tokens or not self.codes:
+            return []
+        scores = self.bm25.get_scores(tokens)
+        # argsort estable sobre -puntaje: a igual puntaje se conserva el orden por código.
+        order = np.argsort(-scores, kind="stable")[:depth]
+        return [(self.codes[i], float(scores[i])) for i in order if scores[i] > 0]
+
+
+def get_series_bm25_index() -> _SeriesBM25Index:
+    """Construye (una sola vez, de forma perezosa) el índice BM25 de las series.
+
+    El texto es el mismo que se embebe en ``rag_documents`` (``series_documents()``), pero
+    se reconstruye desde el catálogo en memoria: no requiere leer ~17 000 filas de la BD.
+    """
+    global _bm25_index
+    if _bm25_index is None:
+        with _bm25_lock:
+            if _bm25_index is None:
+                _bm25_index = _SeriesBM25Index(series_documents())
+                print(
+                    f"[RAG] Índice BM25 de series: {len(_bm25_index.codes)} documentos "
+                    f"en {_bm25_index.build_ms} ms"
+                )
+    return _bm25_index
+
+
+def reset_series_bm25_index() -> None:
+    """Descarta el índice BM25 (p. ej. tras recargar el catálogo)."""
+    global _bm25_index
+    with _bm25_lock:
+        _bm25_index = None
+
+
+async def warm_series_bm25_index() -> None:
+    """Precalienta el índice BM25 en un hilo (opcional, p. ej. al arrancar la API) para que
+    la primera consulta no pague los ~4 s de construcción."""
+    import asyncio
+
+    await asyncio.to_thread(get_series_bm25_index)
+
+
+async def bm25_rank_series(text: str, depth: int = _HYBRID_DEPTH) -> list[tuple[str, float]]:
+    """Ranking BM25 de series; el trabajo de CPU se hace fuera del bucle de eventos."""
+    import asyncio
+
+    def _run() -> list[tuple[str, float]]:
+        return get_series_bm25_index().rank(text, depth)
+
+    return await asyncio.to_thread(_run)
+
+
+def reciprocal_rank_fusion(
+    rankings: list[list[str]], *, k: int = _RRF_K
+) -> list[tuple[str, float]]:
+    """RRF: puntaje(d) = suma de 1 / (k + rango_i(d)), con rangos desde 1.
+
+    Ignora duplicados dentro de un mismo ranking. Desempate: mejor rango en cualquier
+    lista y, después, orden de las listas (la primera manda), para que sea determinista.
+    """
+    scores: dict[str, float] = {}
+    best: dict[str, tuple[int, int]] = {}
+    for li, ranking in enumerate(rankings):
+        seen: set[str] = set()
+        rank = 0
+        for code in ranking:
+            if code in seen:
+                continue
+            seen.add(code)
+            rank += 1
+            scores[code] = scores.get(code, 0.0) + 1.0 / (k + rank)
+            prev = best.get(code)
+            if prev is None or (rank, li) < prev:
+                best[code] = (rank, li)
+    return sorted(scores.items(), key=lambda kv: (-kv[1], best[kv[0]]))
+
+
+def fuse_series_candidates(
+    query: str,
+    dense_docs: list[dict],
+    bm25_hits: list[tuple[str, float]],
+    *,
+    k: int = 10,
+    max_distance: float = 0.65,
+    rrf_k: int = _RRF_K,
+    rerank: bool = _HYBRID_RERANK,
+    regional: bool = _HYBRID_REGIONAL,
+) -> list[dict]:
+    """Fusiona el ranking denso y el BM25 y devuelve filas de candidato del catálogo.
+
+    - ``dense_docs``: salida de ``retrieve`` (orden por distancia). Solo entran a la fusión
+      los que cumplen ``distancia <= max_distance``.
+    - Si ningún documento denso cumple el umbral se devuelve ``[]``: se conserva la
+      semántica previa de «sin series cercanas» (la usan los guardas de dominio y los
+      planificadores para caer a reglas); BM25 solo reordena/complementa.
+    - Cada fila lleva ``rag_score`` (puntaje RRF normalizado a [0, 1], que define el
+      orden), ``rag_distance`` si la serie apareció en el ranking denso y ``rag_origen``.
+    """
+    from app.catalog.metadata_catalog import get_catalog
+
+    distances: dict[str, float] = {}
+    dense_codes: list[str] = []
+    for doc in dense_docs:
+        code = str(doc.get("ref_id", "")).strip().upper()
+        dist = doc.get("distance")
+        if not code or code in distances or dist is None:
+            continue
+        distances[code] = float(dist)
+        if float(dist) <= max_distance:
+            dense_codes.append(code)
+    if not dense_codes:
+        return []
+
+    bm25_codes = [c for c, _ in bm25_hits]
+    fused = reciprocal_rank_fusion([dense_codes, bm25_codes], k=rrf_k)
+    max_score = 2.0 / (rrf_k + 1)  # primer lugar en ambas listas
+    dense_set, bm25_set = set(dense_codes), set(bm25_codes)
+
+    cat = get_catalog()
+    out: list[dict] = []
+    for code, score in fused:
+        meta = cat.get(code)
+        if not meta:
+            continue
+        row = meta.to_api_dict()
+        if code in distances:
+            row["rag_distance"] = round(distances[code], 4)
+        row["rag_score"] = round(score / max_score, 4)
+        row["rag_origen"] = (
+            "ambos" if code in dense_set and code in bm25_set
+            else "denso" if code in dense_set else "bm25"
+        )
+        out.append(row)
+
+    if rerank:
+        out = _rerank_series_hits(query, out, base_key="rag_score")
+    if regional:
+        out = expand_regional_candidates(query, out, limit=max(k * 2, 20))
+        for row in out:
+            row.setdefault("rag_origen", "expansion_regional")
+    return out[:k]
+
+
 async def series_candidates_for_query(
     query: str,
     *,
@@ -736,41 +938,39 @@ async def series_candidates_for_query(
     max_distance: float = 0.65,
 ) -> list[dict]:
     """
-    Recupera series BCRP relevantes vía RAG y las devuelve en formato de candidato
-    (compatible con gather_catalog_candidates / format_candidates_for_prompt).
+    Recupera series BCRP relevantes con búsqueda híbrida (BM25 + embeddings, fusión RRF)
+    y las devuelve en formato de candidato (compatible con gather_catalog_candidates /
+    format_candidates_for_prompt). Si BM25 falla se usa solo el ranking denso.
     """
     if not is_rag_available():
         return []
 
-    embed_query = expand_query_for_rag(query)
-    docs = await retrieve(
-        embed_query, k=max(k * 2, 16), doc_types=["series"], max_distance=max_distance
+    dense_text = expand_query_for_rag(query) if _HYBRID_EXPAND_DENSE else query
+    bm25_text = expand_query_for_rag(query) if _HYBRID_EXPAND_BM25 else query
+
+    # Primero el ranking denso: si OpenAI/pgvector fallan, el error se propaga como antes
+    # (los llamadores ya lo manejan) sin gastar CPU en BM25. BM25 añade ~60-140 ms frente a
+    # ~3,4 s de pgvector (medido en evaluation/calibrar_hibrido.py).
+    dense_docs = await retrieve(
+        dense_text, k=_HYBRID_DEPTH, doc_types=["series"], max_distance=1.0
     )
-    if not docs:
+    if not dense_docs:
         return []
-
-    from app.catalog.metadata_catalog import get_catalog
-
-    cat = get_catalog()
-    out: list[dict] = []
-    seen: set[str] = set()
-    for doc in docs:
-        code = str(doc.get("ref_id", "")).strip().upper()
-        if not code or code in seen:
-            continue
-        meta = cat.get(code)
-        if not meta:
-            continue
-        seen.add(code)
-        row = meta.to_api_dict()
-        dist = doc.get("distance")
-        if dist is not None:
-            row["rag_distance"] = round(float(dist), 4)
-        out.append(row)
-
-    out = _rerank_series_hits(query, out)
-    out = expand_regional_candidates(query, out, limit=max(k * 2, 20))
-    return out[:k]
+    try:
+        bm25_hits = await bm25_rank_series(bm25_text, _HYBRID_DEPTH)
+    except Exception as exc:  # p. ej. rank_bm25 no instalado: se degrada a solo denso
+        print(f"[RAG] BM25 no disponible ({type(exc).__name__}): {exc}")
+        bm25_hits = []
+    return fuse_series_candidates(
+        query,
+        dense_docs,
+        bm25_hits,
+        k=k,
+        max_distance=max_distance,
+        rrf_k=_RRF_K,
+        rerank=_HYBRID_RERANK,
+        regional=_HYBRID_REGIONAL,
+    )
 
 
 async def rag_stats() -> dict:
