@@ -41,3 +41,6 @@ Thumbs.db
 
 # Herramientas locales del editor (no forman parte de la aplicación)
 .claude/
+
+# Material de entrega local
+entrega/
