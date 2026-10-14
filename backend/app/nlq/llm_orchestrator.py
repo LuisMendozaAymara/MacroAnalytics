@@ -981,7 +981,11 @@ async def _plan_with_rag(
         return None
 
     try:
-        hits = await series_candidates_for_query(query_text, k=12, max_distance=0.72)
+        from app.nlq.typos import correct_query_typos
+
+        hits = await series_candidates_for_query(
+            correct_query_typos(query_text), k=12, max_distance=0.72
+        )
     except Exception as exc:
         # Embeddings caídos (sin red, timeout, cuota): se sigue con el plan por reglas.
         warn(f"RAG no disponible para planificar ({type(exc).__name__}): {exc}")
@@ -1423,6 +1427,9 @@ async def _plan_with_openai(
 
     client = get_openai_client()
     model = _openai_model()
+    from app.nlq.typos import correct_query_typos
+
+    corrected = correct_query_typos(query_text)
     limit = 45 if is_complex_query(query_text) else 35
     candidates = await gather_planner_candidates(query_text, limit=limit)
     # Solo series con datos en el periodo pedido (o, sin periodo, no obsoletas).
@@ -1450,6 +1457,10 @@ async def _plan_with_openai(
                 f"Catálogo de series candidatas:\n{catalog_text}\n\n"
                 f"Fecha de referencia (hoy): {date.today().isoformat()[:7]}\n"
                 f"Consulta del usuario: {query_text}"
+                + (
+                    f"\nConsulta con typos corregidos: {corrected}"
+                    if corrected != query_text else ""
+                )
             ),
         },
     ]

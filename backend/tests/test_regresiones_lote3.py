@@ -544,3 +544,36 @@ def test_sujeto_de_comparacion_canonico_solo_si_empieza_por_el_indicador():
     assert canonical_for_subject("reservas internacionales netas, 2020 a 2024")["code"] == "PN00027MM"
     # «expectativas de inflación» es otro indicador aunque contenga «inflación».
     assert canonical_for_subject("expectativas inflacion a 12") is None
+
+
+# ---------------------------------------------------------------------------
+# Corrección de typos para la recuperación de series
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("esportaciones del peru 2023", "exportaciones del peru 2023"),
+    ("tipo de canbio del dolar 2023", "tipo de cambio del dolar 2023"),
+    ("desempelo en lima metropolitana", "desempleo en lima metropolitana"),
+    ("reserbas internasionales netas", "reservas internasionales netas"),
+])
+def test_typos_economicos_se_corrigen_para_buscar(texto, esperado):
+    from app.nlq.typos import correct_query_typos
+
+    assert correct_query_typos(texto) == esperado
+
+
+@pytest.mark.parametrize("texto", CANONICAS_V1 + FUERA_DE_DOMINIO_V1 + [
+    "¿En qué acciones debo invertir mis ahorros?",
+])
+def test_palabras_correctas_no_se_tocan(texto):
+    from app.nlq.typos import correct_query_typos
+
+    assert correct_query_typos(texto) == texto
+
+
+def test_candidatos_del_planificador_usan_la_consulta_corregida(sin_llm):
+    from app.nlq.query_planner import gather_planner_candidates
+
+    cands = asyncio.run(gather_planner_candidates("esportaciones del peru 2023"))
+    sin_typo = asyncio.run(gather_planner_candidates("exportaciones del peru 2023"))
+    assert [c["code"] for c in cands[:10]] == [c["code"] for c in sin_typo[:10]]

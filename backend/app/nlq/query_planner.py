@@ -217,7 +217,11 @@ def _gather_catalog_text_only(query: str, limit: int = 30) -> list[dict]:
 async def gather_planner_candidates(query: str, limit: int = 35) -> list[dict]:
     """
     Candidatos para el planificador GPT: RAG semántico primero, búsqueda textual de respaldo.
+    La búsqueda usa la consulta con los typos de vocabulario económico corregidos.
     """
+    from app.nlq.typos import correct_query_typos
+
+    query = correct_query_typos(query)
     regional_first: list[dict] = []
     try:
         from app.analysis.rag import (
