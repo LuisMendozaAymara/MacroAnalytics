@@ -981,6 +981,12 @@ async def _build_overview_response(
             main_unit, main_category, main_freq = meta.unit, category_label, meta.frequency
             main_n = len(valid)
 
+    # Máximo de vistas por respuesta (chart_selector._MAX_VIEWS = 6): con el gráfico
+    # conjunto más 6 series se llegaba a 7; se descartan los individuales sobrantes
+    # (sus indicadores siguen en la síntesis).
+    from app.charts.chart_selector import _MAX_VIEWS
+    del chart_dicts[_MAX_VIEWS:]
+
     min_required = 1 if len(series_payload) == 1 else 2
     if len(chart_dicts) < min_required:
         raise HTTPException(

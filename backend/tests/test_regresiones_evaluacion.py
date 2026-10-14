@@ -136,3 +136,55 @@ def test_bug5_consulta_con_departamento_no_lanza_nameerror():
         )
         result = _constrain_outcome_to_geography(query, outcome)
         assert result.series == ["PN01273PM"]
+
+
+def test_bug6_panorama_no_supera_seis_vistas(monkeypatch):
+    import time
+
+    import main
+    from app.nlq.llm_orchestrator import OrchestrationResult
+
+    codes = ["PN01273PM", "PN01276PM", "PN01277PM", "PN38705PM", "PN01207PM", "PN01217PM"]
+    dates = [f"2023-{m:02d}" for m in range(1, 13)]
+
+    async def fake_fetch(series, date_from, date_to):
+        return {
+            "observations": {
+                c: [{"date": d, "value": 100.0 + i + j} for j, d in enumerate(dates)]
+                for i, c in enumerate(series)
+            },
+            "api_names": {},
+        }
+
+    class _Web:
+        def has_content(self):
+            return False
+
+        def to_source_dicts(self):
+            return []
+
+    async def fake_web(*a, **k):
+        return _Web()
+
+    async def fake_analysis(**k):
+        return "síntesis", False, {}
+
+    async def fake_register(**k):
+        return None
+
+    monkeypatch.setattr(main, "fetch_series_async", fake_fetch)
+    monkeypatch.setattr(main, "fetch_web_context", fake_web)
+    monkeypatch.setattr(main, "generate_overview_analysis", fake_analysis)
+    monkeypatch.setattr(main, "register_query", fake_register)
+    monkeypatch.setattr(
+        main, "clamp_date_range_with_note", lambda s, a, b, **k: (a, b, None)
+    )
+
+    async def run():
+        req = main.NLQueryRequest(query_text="panorama macroeconómico 2023")
+        res = OrchestrationResult(codes, "2023-01", "2023-12", "overview", 0.9, "x")
+        return await main._build_overview_response(req, res, time.monotonic())
+
+    resp = asyncio.run(run())
+    assert len(resp.charts) == 6
+    assert resp.charts[0].metadata["view_analysis"] == "comparison"
