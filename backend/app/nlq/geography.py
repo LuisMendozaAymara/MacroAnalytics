@@ -259,6 +259,19 @@ def detect_departments(query: str) -> list[str]:
     return found
 
 
+def is_lima_macro_reference(depts: list[str], theme: Optional[dict]) -> bool:
+    """True si «Lima» es solo la geografía de un indicador macro, no un departamento.
+
+    Lima Metropolitana es el ámbito propio del IPC, la inflación y el empleo/desempleo
+    que publica el BCRP: «Variación mensual del IPC de Lima» o «desempleo en Lima
+    Metropolitana» no piden producción departamental. Antes se enrutaban a la ruta
+    geográfica y acababan en «Oro - Lima» (RD12990DM). Solo cuenta como consulta
+    departamental si hay un tema con desagregación por departamento (crédito,
+    depósitos, minería…).
+    """
+    return bool(depts) and set(depts) == {"lima"} and theme is None
+
+
 def _display(canon: str) -> str:
     return _DEPARTMENTS.get(canon, {}).get("display", canon.title())
 
@@ -362,6 +375,8 @@ def analyze_geography(query: str) -> GeoAnalysis:
     cat = get_catalog()
     q = normalize_query_tokens(query)
     theme = _detect_theme(query)
+    if is_lima_macro_reference(depts, theme):
+        return GeoAnalysis(status="none", departments=dept_displays)
 
     # 1) ¿El usuario pide un indicador que NO se desagrega por departamento?
     for nt in _NATIONAL_ONLY_THEMES:
@@ -496,6 +511,8 @@ def geographic_candidates(query: str, limit: int = 12) -> list[dict]:
         return []
     cat = get_catalog()
     theme = _detect_theme(query)
+    if is_lima_macro_reference(depts, theme):
+        return []
     out: list[SeriesMeta] = []
     seen: set[str] = set()
 

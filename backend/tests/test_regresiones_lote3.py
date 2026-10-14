@@ -215,3 +215,31 @@ def test_fetch_sin_periodo_usa_rango_mas_reciente(monkeypatch):
     _f, df, dt, note = asyncio.run(main._fetch_with_fallback(result, "2021-10", "2026-10"))
     assert (df, dt) == ("2014-12", "2019-12")
     assert note
+
+
+# ---------------------------------------------------------------------------
+# Issue 2 — «Lima» como geografía del IPC/empleo, no como departamento productor
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("Variación mensual del IPC de Lima durante 2023", "PN01271PM"),
+    ("PBI y tasa de desempleo de Lima entre 2022 y 2024", "PN01728AM"),
+    ("desempleo en lima metropolitana", "PN38063GM"),
+])
+def test_indicadores_de_lima_metropolitana_no_van_a_produccion_departamental(sin_llm, texto, esperado):
+    from app.nlq.geography import analyze_geography, geographic_candidates
+
+    assert analyze_geography(texto).status == "none"
+    assert geographic_candidates(texto) == []
+    r = asyncio.run(orch.plan_query(texto))
+    assert isinstance(r, orch.OrchestrationResult)
+    assert r.series[0] == esperado
+    assert not any(c.startswith("RD") for c in r.series)
+
+
+def test_tema_departamental_en_lima_sigue_siendo_departamental(sin_llm):
+    from app.nlq.geography import analyze_geography
+
+    assert analyze_geography("Depósitos en moneda nacional en Lima durante 2023").status == "specific"
+    r = asyncio.run(orch.plan_query("Producción de oro en Lima"))
+    assert r.series == ["RD12990DM"]
