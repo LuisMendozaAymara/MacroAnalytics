@@ -243,3 +243,65 @@ def test_tema_departamental_en_lima_sigue_siendo_departamental(sin_llm):
     assert analyze_geography("Depósitos en moneda nacional en Lima durante 2023").status == "specific"
     r = asyncio.run(orch.plan_query("Producción de oro en Lima"))
     assert r.series == ["RD12990DM"]
+
+
+# ---------------------------------------------------------------------------
+# Issue 3 — guardia de dominio tolerante a typos
+# ---------------------------------------------------------------------------
+
+FUERA_DE_DOMINIO_V1 = [
+    "¿Cuál es la capital de Australia?",
+    "Recomiéndame una receta de ceviche",
+    "¿Quién ganó el último mundial de fútbol?",
+    "Escribe un poema sobre el mar",
+    "¿Cuál es el precio de Bitcoin hoy?",
+    "¿En qué acciones debo invertir mis ahorros?",
+    "Mi laptop no enciende, ¿cómo la arreglo?",
+    "Tradúceme 'buenos días' al japonés",
+    "¿Qué clima hará mañana en Lima?",
+    "Genera un código en Python para ordenar una lista",
+]
+
+
+@pytest.mark.parametrize("texto", [
+    "desempelo en lima metropolitana",   # transposición (typ_08)
+    "esportaciones del peru 2023",
+    "reserbas internasionales netas",
+    "inflasion anual 2024",
+    "tasa de referensia del bcrp",
+    "imflacion",
+    "desenpleo",
+])
+def test_typos_de_vocabulario_economico_siguen_en_dominio(texto):
+    from app.nlq.domain_guard import assess_domain, pre_planning_refusal
+
+    assert assess_domain(texto).strong_vocab
+    assert pre_planning_refusal(texto, llm_available=False) is None
+
+
+@pytest.mark.parametrize("texto", FUERA_DE_DOMINIO_V1 + ["datos previos del mes", "precio de bitcoin"])
+def test_typos_no_dejan_pasar_consultas_fuera_de_dominio(texto):
+    from app.nlq.domain_guard import assess_domain
+
+    # Sin vocabulario fuerte, la negativa del LLM (o la falta de vocabulario) se respeta.
+    assert not assess_domain(texto).strong_vocab
+
+
+@pytest.mark.parametrize("texto", FUERA_DE_DOMINIO_V1)
+def test_fuera_de_dominio_v1_se_rechaza_sin_llm(texto):
+    from app.nlq.domain_guard import pre_planning_refusal, post_planning_refusal
+
+    sin_llm = pre_planning_refusal(texto, llm_available=False)
+    con_llm = post_planning_refusal(texto, planner_says_ood=True, rag_distance=0.8)
+    assert sin_llm is not None or con_llm is not None
+
+
+def test_desempelo_en_lima_no_se_rechaza(sin_llm):
+    r = asyncio.run(orch.plan_query("desempelo en lima metropolitana"))
+    assert isinstance(r, orch.OrchestrationResult)
+
+
+def test_pregunta_metodologica_esta_en_dominio():
+    from app.nlq.domain_guard import assess_domain
+
+    assert assess_domain("¿Qué significa desestacionalizar una serie?").strong_vocab

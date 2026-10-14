@@ -75,6 +75,8 @@ _STRONG_STEMS: tuple[str, ...] = (
     "bancari", "financier", "cotizac", "commodit", "remesa", "arancel", "presupuest",
     "pobreza", "precios", "produccion", "comercio", "expectativa",
     "recesion", "cambiari",
+    # Metodología estadística de las series del BCRP (con_05 se rechazaba).
+    "desestacional",
 )
 _STRONG_WORDS: frozenset[str] = frozenset({"oro", "gas", "pbi", "ipc", "tc", "rin"})
 _STRONG_PHRASES: tuple[str, ...] = (
@@ -90,13 +92,15 @@ _WEAK_STEMS: tuple[str, ...] = (
     "precio", "invers", "invert", "ahorr", "banco", "mercado", "cambio", "costo",
     "gasto", "ingreso", "valor", "indice", "variac", "evoluc", "dinero",
     # Preguntas sobre los propios datos de la plataforma («¿por qué no hay datos…?»).
-    "dato", "estadistic", "indicador", "cifra",
+    "dato", "estadistic", "indicador", "cifra", "serie",
 )
 # Palabras comunes que comparten prefijo con el vocabulario pero no son económicas.
 _FALSE_FRIENDS: frozenset[str] = frozenset({
     "importa", "importan", "importante", "importantes", "importancia",
     "interesa", "interesan", "interesante", "interesantes",
     "experto", "expertos", "experta", "tension",
+    # A una edición de «precios»: «datos previos» no es una consulta de precios.
+    "previo", "previos", "previa", "previas",
 })
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
@@ -114,40 +118,54 @@ class DomainAssessment:
         return self.strong_vocab or self.weak_vocab
 
 
-def _edit_distance_le1(a: str, b: str) -> bool:
-    """True si a y b difieren como máximo en una edición (typos: «inflasion»)."""
-    if a == b:
-        return True
+def _osa_distance(a: str, b: str) -> int:
+    """Distancia de edición con transposiciones adyacentes (Damerau restringida).
+
+    «desempelo» → «desemple…» es UNA transposición; con Levenshtein simple eran dos y la
+    consulta se rechazaba como fuera de dominio.
+    """
     la, lb = len(a), len(b)
-    if abs(la - lb) > 1:
+    prev2: list[int] = []
+    prev = list(range(lb + 1))
+    for i in range(1, la + 1):
+        cur = [i] + [0] * lb
+        for j in range(1, lb + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                cur[j] = min(cur[j], prev2[j - 2] + 1)
+        prev2, prev = prev, cur
+    return prev[lb]
+
+
+# Tolerancia a typos (calibrada con el golden set v1, todo desarrollo): raíces de ≥ 5
+# letras admiten 1 edición y las de ≥ 8 letras, 2; la primera letra debe coincidir
+# (los typos rara vez la cambian y así no entran palabras ajenas como «previos»).
+_TYPO_MIN_STEM = 5
+_TYPO_LONG_STEM = 8
+
+
+def _typo_match(token: str, stem: str) -> bool:
+    n = len(stem)
+    # El token debe ser al menos tan largo como la raíz: «precio» no es un typo de la
+    # raíz fuerte «precios» (es la palabra débil, deliberadamente separada).
+    if n < _TYPO_MIN_STEM or len(token) < n or token[0] != stem[0]:
         return False
-    if la > lb:
-        a, b, la, lb = b, a, lb, la
-    i = j = edits = 0
-    while i < la and j < lb:
-        if a[i] == b[j]:
-            i += 1
-            j += 1
-            continue
-        edits += 1
-        if edits > 1:
-            return False
-        if la == lb:
-            i += 1
-        j += 1
-    return edits + (lb - j) + (la - i) <= 1
+    max_edits = 2 if n >= _TYPO_LONG_STEM else 1
+    # Se compara el prefijo del token con la raíz, admitiendo que el typo agregue o
+    # quite una letra («esportaciones», «desempelo», «reserbas»).
+    return any(
+        _osa_distance(token[:size], stem) <= max_edits
+        for size in (n - 1, n, n + 1)
+        if size <= len(token)
+    )
 
 
 def _token_matches(token: str, stems: tuple[str, ...]) -> bool:
     if token in _FALSE_FRIENDS:
         return False
     for stem in stems:
-        if token.startswith(stem):
-            return True
-        # Tolerancia a un error de tipeo en palabras largas («inflasion», «exportasion»).
-        if len(stem) >= 5 and len(token) >= len(stem) and _edit_distance_le1(
-            token[: len(stem)], stem
-        ):
+        if token.startswith(stem) or _typo_match(token, stem):
             return True
     return False
 
