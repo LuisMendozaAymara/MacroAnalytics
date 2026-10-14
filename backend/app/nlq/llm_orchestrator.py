@@ -743,21 +743,27 @@ async def plan_query(
 
     # Guardia de dominio (no aplica a respuestas de aclaración: el usuario ya eligió).
     strong_vocab = True
+    doubt = None
     if not clarification_answer:
         refusal = pre_planning_refusal(query_text, llm_available=is_openai_available())
         if refusal is not None:
             return refusal
-        strong_vocab = assess_domain(query_text).strong_vocab
+        assessment = assess_domain(query_text)
+        strong_vocab = assessment.strong_vocab
+        # Otro país o tema ajeno con palabras económicas incidentales: los atajos por
+        # reglas responderían con series peruanas; decide primero el LLM.
+        doubt = assessment.doubt_reason
 
         # Política de aclaración determinista (calibrada con el golden set v1):
         # lectura dominante → se responde; varias lecturas sin dominante → se pregunta.
-        decided = _plan_by_clarification_policy(query_text)
+        decided = None if doubt else _plan_by_clarification_policy(query_text)
         if decided is not None:
             return _finalize_plan_outcome(query_text, decided)
 
-    if not strong_vocab and is_openai_available():
-        # Sin vocabulario económico claro: decide el planificador LLM (puede declarar
-        # la consulta fuera de dominio). Los atajos por reglas no aplican aquí.
+    if (not strong_vocab or doubt) and is_openai_available():
+        # Sin vocabulario económico claro (o con señal de duda): decide el planificador
+        # LLM (puede declarar la consulta fuera de dominio). Los atajos por reglas no
+        # aplican aquí.
         try:
             outcome = await _plan_with_openai(query_text)
             if isinstance(outcome, OutOfDomain):
@@ -1540,10 +1546,12 @@ async def _plan_with_openai(
         refusal.openai_tokens = token_usage
         return refusal
     if action == "fuera_de_dominio":
-        # Hay vocabulario económico fuerte: no se acepta la negativa del LLM. Antes se
-        # saltaba a la búsqueda semántica, que para «¿A cuánto estuvo el dólar en 2024?»
-        # devolvía cotizaciones de 1950–1957; ahora se intenta primero el indicador
-        # canónico o temático (determinista) y solo después el resto de reglas.
+        # Consulta claramente peruana (vocabulario fuerte, sin otro país ni tema ajeno:
+        # esos casos ya los rechazó post_planning_refusal): no se acepta la negativa
+        # del LLM. Antes se saltaba a la búsqueda semántica, que para «¿A cuánto estuvo
+        # el dólar en 2024?» devolvía cotizaciones de 1950–1957; ahora se intenta
+        # primero el indicador canónico o temático (determinista) y solo después el
+        # resto de reglas.
         deterministic = (
             _plan_canonical(query_text)
             or _plan_concept(query_text)
