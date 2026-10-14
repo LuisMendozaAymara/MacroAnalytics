@@ -4,16 +4,20 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
 from typing import Any, Optional
 
+import httpx
 from openai import (
     APIConnectionError,
     APIStatusError,
+    APITimeoutError,
     AsyncOpenAI,
     AuthenticationError,
+    InternalServerError,
     OpenAIError,
     RateLimitError,
 )
@@ -44,24 +48,112 @@ def _read_api_key() -> str:
     return os.getenv("OPENAI_API_KEY", "").strip()
 
 
+# ---------------------------------------------------------------------------
+# Resiliencia ante caídas del proveedor (RNF03)
+# ---------------------------------------------------------------------------
+# Errores que indican que el proveedor no responde (red, tiempo de espera, cuota o
+# 5xx). Ante ellos el sistema debe degradar al planificador por reglas, no fallar.
+PROVIDER_ERRORS: tuple[type[BaseException], ...] = (
+    APIConnectionError,  # incluye APITimeoutError
+    APITimeoutError,
+    RateLimitError,
+    InternalServerError,
+    httpx.HTTPError,
+)
+
+# Reintentos y tiempos de espera acotados: con los valores por defecto del SDK
+# (2 reintentos, 600 s) una caída tardaba 30–65 s por consulta antes del fallback.
+_OPENAI_MAX_RETRIES = int(os.getenv("OPENAI_MAX_RETRIES", "1"))
+_OPENAI_TIMEOUT_S = float(os.getenv("OPENAI_TIMEOUT_S", "15"))
+_OPENAI_CONNECT_TIMEOUT_S = float(os.getenv("OPENAI_CONNECT_TIMEOUT_S", "5"))
+# Tras un fallo de conexión, se considera el proveedor caído durante este lapso:
+# las llamadas siguientes van directo al modo local sin esperar otro timeout.
+_OPENAI_COOLDOWN_S = float(os.getenv("OPENAI_COOLDOWN_S", "60"))
+_openai_down_until = 0.0
+
+
+def is_provider_error(exc: BaseException) -> bool:
+    """True si la excepción corresponde a una caída/indisponibilidad del proveedor."""
+    return isinstance(exc, PROVIDER_ERRORS)
+
+
+def mark_openai_unreachable(reason: str = "") -> None:
+    """Abre el «cortocircuito»: OpenAI se trata como no disponible un tiempo."""
+    global _openai_down_until
+    if _OPENAI_COOLDOWN_S <= 0:
+        return
+    if not openai_circuit_open():
+        warn(
+            f"OpenAI no responde ({reason or 'error de conexión'}). "
+            f"Modo local durante {int(_OPENAI_COOLDOWN_S)} s."
+        )
+    _openai_down_until = time.monotonic() + _OPENAI_COOLDOWN_S
+
+
+def openai_circuit_open() -> bool:
+    return time.monotonic() < _openai_down_until
+
+
+def reset_openai_circuit() -> None:
+    global _openai_down_until
+    _openai_down_until = 0.0
+
+
+class _CircuitBreakerTransport(httpx.AsyncBaseTransport):
+    """Transporte httpx que detecta caídas de red del proveedor y corta en seco
+    las peticiones mientras dura el enfriamiento (incluidos los reintentos del SDK)."""
+
+    def __init__(self) -> None:
+        self._inner = httpx.AsyncHTTPTransport()
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if openai_circuit_open():
+            raise httpx.ConnectError(
+                "OpenAI marcado como no disponible (enfriamiento activo).", request=request
+            )
+        try:
+            return await self._inner.handle_async_request(request)
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            # Solo fallos de conexión: un ReadTimeout aislado no desactiva el LLM.
+            mark_openai_unreachable(type(exc).__name__)
+            raise
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+
 def is_openai_available() -> bool:
-    """True si hay una clave real (no placeholder) en OPENAI_API_KEY."""
+    """True si hay una clave real (no placeholder) y el proveedor no está marcado caído."""
     key = _read_api_key()
     if not key:
         return False
     if key in _PLACEHOLDER_KEYS or key.startswith("sk-PONGA"):
         return False
-    return key.startswith("sk-")
+    if not key.startswith("sk-"):
+        return False
+    return not openai_circuit_open()
 
 
 @lru_cache(maxsize=1)
+def _build_openai_client() -> AsyncOpenAI:
+    from openai import DefaultAsyncHttpxClient
+
+    return AsyncOpenAI(
+        max_retries=_OPENAI_MAX_RETRIES,
+        timeout=httpx.Timeout(_OPENAI_TIMEOUT_S, connect=_OPENAI_CONNECT_TIMEOUT_S),
+        http_client=DefaultAsyncHttpxClient(transport=_CircuitBreakerTransport()),
+    )
+
+
 def get_openai_client() -> AsyncOpenAI:
-    """Cliente async; clave en OPENAI_API_KEY."""
+    """Cliente async; clave en OPENAI_API_KEY (reintentos y timeouts acotados)."""
     if not is_openai_available():
         raise RuntimeError(
-            "OpenAI no configurado. Defina OPENAI_API_KEY en backend/.env"
+            "OpenAI no configurado o no disponible. Defina OPENAI_API_KEY en backend/.env"
         )
-    return AsyncOpenAI()
+    return _build_openai_client()
+
+
 
 
 def _openai_model() -> str:
@@ -474,7 +566,15 @@ async def plan_query(
         if rag_outcome is not None:
             return _finalize_plan_outcome(query_text, rag_outcome)
 
-    return _finalize_plan_outcome(query_text, await _plan_fallback(query_text))
+    try:
+        fallback = await _plan_fallback(query_text)
+    except Exception as exc:
+        if not is_provider_error(exc):
+            raise
+        # Última red de seguridad (RNF03): planificador puramente por reglas.
+        _log_openai_error(exc)
+        fallback = _orchestrate_fallback(query_text)
+    return _finalize_plan_outcome(query_text, fallback)
 
 
 def _plan_concept(query_text: str) -> OrchestrationResult | None:
@@ -585,7 +685,12 @@ async def _plan_with_rag(
     if not is_rag_available():
         return None
 
-    hits = await series_candidates_for_query(query_text, k=12, max_distance=0.72)
+    try:
+        hits = await series_candidates_for_query(query_text, k=12, max_distance=0.72)
+    except Exception as exc:
+        # Embeddings caídos (sin red, timeout, cuota): se sigue con el plan por reglas.
+        warn(f"RAG no disponible para planificar ({type(exc).__name__}): {exc}")
+        return None
     if not hits:
         return None
 

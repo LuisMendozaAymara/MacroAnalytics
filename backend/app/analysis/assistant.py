@@ -71,9 +71,19 @@ async def answer_question(
     import time
     from app.admin.rag_log import save_rag_log, docs_to_context
 
-    docs, metrics = await retrieve(
-        question, k=k, doc_types=["glossary", "methodology", "series"], return_metrics=True
-    )
+    try:
+        docs, metrics = await retrieve(
+            question, k=k, doc_types=["glossary", "methodology", "series"], return_metrics=True
+        )
+    except Exception as exc:
+        # Proveedor de embeddings o BD caídos: respuesta local en vez de HTTP 500 (RNF03).
+        print(f"[Assistant] RAG no disponible ({type(exc).__name__}): {exc}. Respuesta local.")
+        return {
+            "answer": _fallback_answer([]),
+            "sources": [],
+            "used_llm": False,
+            "rag_available": False,
+        }
     sources = [
         {"title": d["title"], "doc_type": d["doc_type"], "ref_id": d["ref_id"]}
         for d in docs

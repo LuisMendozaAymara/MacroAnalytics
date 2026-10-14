@@ -402,6 +402,8 @@ async def _search_openai_web(
             tool_choice="required",
             include=["web_search_call.action.sources"],
             input=prompt,
+            # La búsqueda web es más lenta que una completación normal.
+            timeout=float(os.getenv("OPENAI_WEB_SEARCH_TIMEOUT_S", "45")),
         )
         sources, synthesis = _parse_openai_web_response(response, max_results)
         if sources or synthesis:
