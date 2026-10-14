@@ -1,8 +1,9 @@
 """Calibración de la guardia de dominio y de la política de aclaración — SOLO split «dev».
 
 Regla de la tesis: los umbrales y heurísticas de ``backend/app/nlq/domain_guard.py``
-(vocabulario, temas fuera de alcance, ``OOD_RAG_DISTANCE``) se ajustan únicamente con
-las instancias ``split="dev"`` del golden set. Este script NUNCA lee instancias ``test``: filtra por
+(vocabulario, temas fuera de alcance, ``OOD_RAG_DISTANCE``) y de la decisión de aclarar
+(``backend/app/nlq/clarification_policy.py``) se ajustan únicamente con las instancias
+``split="dev"`` del golden set. Este script NUNCA lee instancias ``test``: filtra por
 split al cargar y aborta si alguna instancia no es dev.
 
 Uso (desde la raíz del repositorio):
@@ -25,6 +26,7 @@ ESPERADO_POR_TIPO = {"fuera_de_dominio": "negarse"}
 
 
 def _fila_reglas(item: dict) -> dict:
+    from app.nlq.clarification_policy import is_generic_short_query
     from app.nlq.domain_guard import assess_domain, pre_planning_refusal
 
     a = assess_domain(item["texto"])
@@ -36,6 +38,7 @@ def _fila_reglas(item: dict) -> dict:
         "vocabulario_fuerte": a.strong_vocab,
         "vocabulario_debil": a.weak_vocab,
         "rechazo_sin_llm": pre_planning_refusal(item["texto"], llm_available=False) is not None,
+        "termino_generico": is_generic_short_query(item["texto"]),
     }
 
 
@@ -86,6 +89,7 @@ def main() -> None:
         "n": len(filas),
         "n_fuera_de_dominio": len(ood),
         "n_en_dominio": len(dom),
+        "filtro_termino_generico": [f["id"] for f in filas if f["termino_generico"]],
         "reglas": {
             "ood_rechazadas_sin_llm": _cuenta(lambda f: f in ood and f["rechazo_sin_llm"]),
             "en_dominio_rechazadas_sin_llm": _cuenta(lambda f: f in dom and f["rechazo_sin_llm"]),

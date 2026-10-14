@@ -531,6 +531,29 @@ async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
             suggestions=outcome.suggestions,
         ).model_dump()
 
+    if isinstance(outcome, ClarificationNeeded) and outcome.ask_user:
+        # Consulta genuinamente ambigua: se devuelven las opciones para que el usuario
+        # elija; su elección vuelve como clarification_answer + clarification_context.
+        return ClarificationResponse(
+            original_query=outcome.original_query,
+            interpretation=outcome.interpretation,
+            question=outcome.question,
+            options=[
+                ClarificationOptionModel(
+                    id=o.id,
+                    label=o.label,
+                    description=o.description,
+                    series_codes=list(o.series),
+                    date_from=o.date_from,
+                    date_to=o.date_to,
+                    analysis_type=o.analysis_type,
+                )
+                for o in outcome.options
+            ],
+            allow_free_text=outcome.allow_free_text,
+            context=outcome.context or {},
+        ).model_dump()
+
     if isinstance(outcome, ClarificationNeeded):
         from app.nlq.llm_orchestrator import _auto_execute_from_clarification
         outcome = _auto_execute_from_clarification(req.query_text, outcome)

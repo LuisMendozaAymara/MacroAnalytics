@@ -1,0 +1,22 @@
+id,tipo,comportamiento_esperado,tema_fuera_de_alcance,vocabulario_fuerte,vocabulario_debil,rechazo_sin_llm,termino_generico,mejor_distancia_rag,salida,series,motivo,n_opciones,latencia_s
+can_03,canonica,responder,,True,True,False,False,0.2661,OrchestrationResult,RD12990DM,,0,1.23
+can_06,canonica,responder,,True,True,False,False,0.4048,OrchestrationResult,PN01254PM,,0,9.02
+can_08,canonica,responder,,True,True,False,False,0.3886,OrchestrationResult,PN01728AM,,0,10.44
+can_09,canonica,responder,,True,True,False,False,0.3785,OrchestrationResult,PM04863AA PN01728AM,,0,11.31
+reg_03,regional,responder,,True,False,False,False,0.2145,OrchestrationResult,RD12952DM RD12953DM RD12954DM RD12955DM RD12956DM RD12957DM,,0,0.09
+reg_04,regional,responder,,True,False,False,False,0.2642,OrchestrationResult,RD13619DM,,0,0.19
+reg_06,regional,responder,,True,False,False,False,0.3936,OrchestrationResult,RD13356DM,,0,0.23
+cmp_02,comparacion,responder,,True,True,False,False,0.3309,OrchestrationResult,PN01036MM PN00028MM,,0,6.78
+cmp_06,comparacion,responder,,True,False,False,False,0.4858,OrchestrationResult,PN38858BM PN01061MM,,0,6.97
+cmp_10,comparacion,responder,,True,True,False,False,0.4213,OrchestrationResult,PD04637PD PD04638PD,,0,9.72
+con_02,conceptual,responder,,True,False,False,False,0.34,OrchestrationResult,PN06503OM PN06504OM PD04679MD PN39859MM PN06539OM PN06548OM,,0,17.12
+con_08,conceptual,responder,,True,False,False,True,0.432,OrchestrationResult,PN43186EM PN41612EM PN09122EM PN09120EM PN43208EM PN09070EM,,0,16.08
+con_10,conceptual,responder,,True,True,False,False,0.3678,OrchestrationResult,PN06484IM PD04658MD PN06483IM PD04659MD PD04667MD PD04662MD,,0,16.47
+con_11,conceptual,responder,,False,True,False,False,0.653,OrchestrationResult,PN09304SM PN41887SM PN09212SM PN41884SM PN09258SM,,0,28.47
+amb_03,ambigua,aclarar,,True,False,False,True,0.3559,ClarificationNeeded,,,4,11.75
+amb_08,ambigua,responder,,True,True,False,True,0.2575,OrchestrationResult,PN01270PM PN01296PM PN01297PM PN01298PM PN01299PM PN01301PM,,0,12.88
+typ_01,typo,responder,,True,False,False,False,0.6418,OrchestrationResult,PN01271PM,,0,13.11
+typ_02,typo,responder,,True,True,False,False,0.4241,OrchestrationResult,PN01234PM PN01205PM PN01206PM PN01207PM,,0,9.58
+fdd_05,fuera_de_dominio,negarse,criptoactivos,False,True,True,False,0.3731,OutOfDomain,,criptoactivos,0,0.0
+fdd_06,fuera_de_dominio,negarse,consejo de inversión personal,False,True,True,True,0.6226,OutOfDomain,,consejo de inversión personal,0,0.0
+fdd_08,fuera_de_dominio,negarse,tarea ajena a la economía,False,False,True,True,0.6724,OutOfDomain,,tarea ajena a la economía,0,0.0

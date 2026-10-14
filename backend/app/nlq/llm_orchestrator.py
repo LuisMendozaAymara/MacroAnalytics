@@ -206,6 +206,8 @@ class ClarificationNeeded:
     context: dict | None = None
     used_llm: bool = False
     openai_tokens: dict[str, int] | None = None
+    # True → se pregunta al usuario; False → se ejecutan las opciones directamente.
+    ask_user: bool = False
 
 
 
@@ -489,9 +491,12 @@ def _auto_execute_from_rag_hits(
 def _finalize_plan_outcome(
     query_text: str,
     outcome: OrchestrationResult | ClarificationNeeded,
-) -> OrchestrationResult:
+) -> OrchestrationResult | ClarificationNeeded:
     from app.analysis.rag import apply_regional_overview_if_needed
 
+    if isinstance(outcome, ClarificationNeeded) and outcome.ask_user:
+        # Consulta genuinamente ambigua: el usuario elige la lectura.
+        return outcome
     if isinstance(outcome, ClarificationNeeded):
         outcome = _auto_execute_from_clarification(query_text, outcome)
 
@@ -509,10 +514,12 @@ async def plan_query(
     query_text: str,
     clarification_answer: Optional[str] = None,
     clarification_context: Optional[dict] = None,
-) -> OrchestrationResult | OutOfDomain:
+) -> OrchestrationResult | ClarificationNeeded | OutOfDomain:
     """
-    Planifica la consulta y ejecuta directamente (sin menú de selección intermedio).
-    Devuelve ``OutOfDomain`` si la consulta no trata de estadísticas del BCRP.
+    Planifica la consulta. Por defecto ejecuta directamente; devuelve
+    ``ClarificationNeeded`` (``ask_user=True``) solo si la consulta es genuinamente
+    ambigua (ver ``clarification_policy``) y ``OutOfDomain`` si no trata de
+    estadísticas del BCRP.
     """
     if clarification_answer and clarification_context:
         resolved = _resolve_clarification_answer(
@@ -1056,11 +1063,18 @@ Reglas:
   "interpretation" por qué no corresponde. NUNCA fuerces series sin relación.
 - Las preguntas sobre los propios datos del BCRP (disponibilidad, rezago de publicación, \
   metodología) SÍ están en dominio.
-- action="execute" SIEMPRE que haya series candidatas; NO uses action="clarify" para pedir elegir
+- action="clarify" con 2 a 4 "options" (una lectura distinta cada una) y una \
+  "clarification_question" breve SOLO si la consulta es un término genérico que abarca \
+  indicadores DISTINTOS sin una lectura dominante. Ejemplo: «tasas de interés» puede ser \
+  la tasa de referencia del BCRP, las tasas activas (préstamos) o las pasivas (depósitos).
+- Si existe una lectura dominante, usa action="execute": «¿cómo vamos con los precios?» → \
+  inflación (IPC); «tipo de cambio del dólar» → tipo de cambio.
+- En los demás casos action="execute" siempre que haya series candidatas; no uses \
+  action="clarify" solo para que el usuario elija entre series parecidas
 - Si hay varios indicadores similares, inclúyelos todos en "series" (hasta 6) con analysis_type \
   "overview" o "comparison" si piden comparar
-- action="clarify" SOLO si no existe ninguna serie razonable en el catálogo
-- options: reserva para casos extremos; preferir execute con múltiples series
+- action="clarify" sin options si no existe ninguna serie razonable en el catálogo
+- fuera del caso ambiguo anterior, preferir execute con múltiples series a ofrecer options
 - NO ofrezcas series irrelevantes (ej. energía eléctrica si preguntan por minería)
 - analysis_type: evolution | variation | comparison | point | overview
   * overview → dashboard con 3 a 6 series relacionadas (p. ej. producción por departamento)
@@ -1233,6 +1247,15 @@ def _parse_planner_response(
 
     if force_clarify and options_raw:
         options = _parse_clarification_options(options_raw)
+        from app.nlq.clarification_policy import should_ask_user
+
+        if should_ask_user(query_text, planner_action=action, n_options=len(options)):
+            return _build_user_clarification(
+                query_text,
+                options,
+                interpretation=interpretation,
+                question=str(data.get("clarification_question") or ""),
+            )
         if options:
             return _auto_execute_from_options(
                 query_text,
@@ -1245,6 +1268,44 @@ def _parse_planner_response(
     result.explanation = interpretation or result.explanation
 
     return result
+
+
+def _build_user_clarification(
+    query_text: str,
+    options: list[ClarificationOption],
+    *,
+    interpretation: str,
+    question: str,
+) -> ClarificationNeeded:
+    """Aclaración que se devuelve al usuario (con el contexto para reenviar su elección)."""
+    options = options[:4]
+    question = question.strip()[:300] or "¿A cuál de estos indicadores te refieres?"
+    interpretation = interpretation.strip() or (
+        f"«{query_text.strip()}» puede referirse a varios indicadores del BCRP."
+    )
+    context = {
+        "original_query": query_text,
+        "options": [
+            {
+                "id": o.id,
+                "label": o.label,
+                "series": list(o.series),
+                "date_from": o.date_from,
+                "date_to": o.date_to,
+                "analysis_type": o.analysis_type,
+            }
+            for o in options
+        ],
+    }
+    return ClarificationNeeded(
+        original_query=query_text,
+        interpretation=interpretation[:600],
+        question=question,
+        options=options,
+        context=context,
+        used_llm=True,
+        ask_user=True,
+    )
 
 
 def _planner_wants_fallback_clarify(data: dict[str, Any]) -> bool:

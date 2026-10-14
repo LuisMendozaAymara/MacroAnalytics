@@ -201,3 +201,97 @@ def test_fix2_endpoint_devuelve_kind_out_of_domain(monkeypatch):
     assert payload["detail"] == payload["message"]
     assert "fuera del alcance" in payload["message"] or "BCRP" in payload["message"]
     assert payload["suggestions"]
+
+
+# ---------------------------------------------------------------------------
+# Fix 3: aclaración de consultas ambiguas
+# ---------------------------------------------------------------------------
+
+def test_fix3_filtro_de_termino_generico():
+    from app.nlq.clarification_policy import is_generic_short_query
+
+    assert is_generic_short_query("tasas de interés")
+    for q in (
+        "dólar",                                   # lectura dominante (tipo de cambio)
+        "inflación",                               # indicador canónico
+        "tasas de interés en 2023",                # periodo explícito
+        "tasas de interés de los últimos 3 años",  # periodo relativo
+        "depósitos en Arequipa",                   # departamento
+        "compara oro y zinc",                      # comparación
+        "evolución mensual de la producción minera nacional de oro en kilos",  # larga
+    ):
+        assert not is_generic_short_query(q), q
+
+
+_OPCIONES = [
+    {"id": "ref", "label": "Tasa de referencia del BCRP", "series": ["PD04722MM"],
+     "date_from": "2020-01", "date_to": "2024-12", "analysis_type": "evolution"},
+    {"id": "activa", "label": "Tasa activa (préstamos)", "series": ["PN07807NM"],
+     "date_from": "2020-01", "date_to": "2024-12", "analysis_type": "evolution"},
+    {"id": "interbancaria", "label": "Tasa interbancaria", "series": ["PD04692MD"],
+     "date_from": "2020-01", "date_to": "2024-12", "analysis_type": "evolution"},
+]
+
+
+def _planner_clarify():
+    return {"action": "clarify", "confidence": 0.5,
+            "interpretation": "Hay varias tasas de interés.",
+            "clarification_question": "¿Qué tasa te interesa?", "options": _OPCIONES}
+
+
+def test_fix3_parse_devuelve_aclaracion_solo_si_es_generica():
+    tok = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "calls": 0}
+    out = orch._parse_planner_response(_planner_clarify(), "tasas de interés", tok)
+    assert isinstance(out, orch.ClarificationNeeded) and out.ask_user
+    assert [o.id for o in out.options] == ["ref", "activa", "interbancaria"]
+    assert out.context["options"][0]["series"] == ["PD04722MM"]
+    # Con periodo explícito hay suficiente contexto: se ejecuta como antes.
+    out2 = orch._parse_planner_response(_planner_clarify(), "tasas de interés en 2023", tok)
+    assert isinstance(out2, orch.OrchestrationResult)
+
+
+def test_fix3_endpoint_pregunta_y_luego_ejecuta_la_opcion_elegida(monkeypatch):
+    import app.nlq.query_planner as qp
+    import app.nlq.rag_enrichment as rag_enrichment
+
+    async def fake_json(client, model, messages, **k):
+        return _planner_clarify(), {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+
+    async def fake_candidates(query, limit=35):
+        return []
+
+    async def identity(query, result, **k):
+        return result
+
+    elegidos = []
+
+    class _Resp:
+        def model_dump(self):
+            return {"charts": []}
+
+    async def fake_build(req, result, t0, username=None):
+        elegidos.append(list(result.series))
+        return _Resp()
+
+    monkeypatch.setattr(orch, "is_openai_available", lambda: True)
+    monkeypatch.setattr(orch, "get_openai_client", lambda: object())
+    monkeypatch.setattr(orch, "_request_orchestration_json", fake_json)
+    monkeypatch.setattr(qp, "gather_planner_candidates", fake_candidates)
+    monkeypatch.setattr(rag_enrichment, "enrich_query_with_rag", identity)
+    monkeypatch.setattr(main, "_build_query_response", fake_build)
+
+    payload = asyncio.run(main.nl_query(
+        main.NLQueryRequest(query_text="tasas de interés"), username="test"))
+    assert payload["kind"] == "clarification"
+    assert len(payload["options"]) == 3
+    assert payload["options"][1]["series_codes"] == ["PN07807NM"]
+    assert elegidos == []  # no se auto-ejecutó
+
+    payload2 = asyncio.run(main.nl_query(main.NLQueryRequest(
+        query_text=payload["original_query"],
+        clarification_answer="activa",
+        clarification_context=payload["context"],
+    ), username="test"))
+    assert payload2["kind"] == "result"
+    assert elegidos == [["PN07807NM"]]
+
