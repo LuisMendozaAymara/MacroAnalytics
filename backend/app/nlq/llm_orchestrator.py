@@ -466,6 +466,22 @@ def _enforce_coverage(query_text: str, outcome: OrchestrationResult) -> Orchestr
         return outcome
 
     original = outcome.series[0]
+    explicit = _explicit_period(query_text)
+    stale = all(
+        covers_period(c, _years_ago(_STALE_SERIES_YEARS), _current_month()) is False
+        for c in outcome.series
+    )
+    window = latest_window(outcome.series)
+    # Sin periodo fijado y con una serie reciente (p. ej. hospedajes hasta 2019), se
+    # respeta la serie elegida y se muestra su rango más reciente.
+    if not explicit and not stale and window:
+        outcome.date_from, outcome.date_to = window
+        outcome.period_note = (
+            f"{_series_label(original)} solo tiene datos hasta {window[1]}; mostramos "
+            f"el rango más reciente disponible ({window[0]}–{window[1]})."
+        )
+        return outcome
+
     alternatives = [
         c for c in (outcome.alternatives or [])
         if c not in outcome.series and covers_period(c, df, dt) is True
@@ -480,8 +496,7 @@ def _enforce_coverage(query_text: str, outcome: OrchestrationResult) -> Orchestr
         debug(f"Cobertura: {original} → {alternatives[0]} ({df}–{dt})")
         return outcome
 
-    if not _explicit_period(query_text):
-        window = latest_window(outcome.series)
+    if not explicit:
         if window:
             outcome.date_from, outcome.date_to = window
             outcome.period_note = (
@@ -652,6 +667,12 @@ async def plan_query(
             return refusal
         strong_vocab = assess_domain(query_text).strong_vocab
 
+        # Política de aclaración determinista (calibrada con el golden set v1):
+        # lectura dominante → se responde; varias lecturas sin dominante → se pregunta.
+        decided = _plan_by_clarification_policy(query_text)
+        if decided is not None:
+            return _finalize_plan_outcome(query_text, decided)
+
     if not strong_vocab and is_openai_available():
         # Sin vocabulario económico claro: decide el planificador LLM (puede declarar
         # la consulta fuera de dominio). Los atajos por reglas no aplican aquí.
@@ -696,24 +717,9 @@ async def plan_query(
 
     # Sin OpenAI: panorama macro explícito o RAG heurístico
     if not clarification_answer:
-        from app.nlq.query_planner import is_overview_query, resolve_overview_series
-
-        if is_overview_query(query_text):
-            codes = resolve_overview_series()
-            if len(codes) >= 3:
-                date_from, date_to = _detect_dates_from_text(query_text)
-                return _finalize_plan_outcome(
-                    query_text,
-                    OrchestrationResult(
-                        series=codes,
-                        date_from=date_from,
-                        date_to=date_to,
-                        analysis_type="overview",
-                        confidence=0.9,
-                        explanation="Panorama macroeconómico general del Perú con indicadores clave.",
-                        used_llm=False,
-                    ),
-                )
+        overview = _plan_overview(query_text)
+        if overview is not None:
+            return _finalize_plan_outcome(query_text, overview)
 
         rag_outcome = await _plan_with_rag(query_text)
         if rag_outcome is not None:
@@ -728,6 +734,118 @@ async def plan_query(
         _log_openai_error(exc)
         fallback = _orchestrate_fallback(query_text)
     return _finalize_plan_outcome(query_text, fallback)
+
+
+def _plan_overview(query_text: str) -> OrchestrationResult | None:
+    """Panorama macro (≥ 3 indicadores clave) para «¿Cómo está la economía?» y similares."""
+    from app.nlq.query_planner import is_overview_query, resolve_overview_series
+
+    if not is_overview_query(query_text):
+        return None
+    codes = resolve_overview_series()
+    if len(codes) < 3:
+        return None
+    date_from, date_to = _detect_dates_from_text(query_text)
+    return OrchestrationResult(
+        series=codes,
+        date_from=date_from,
+        date_to=date_to,
+        analysis_type="overview",
+        confidence=0.9,
+        explanation="Panorama macroeconómico general del Perú con indicadores clave.",
+        used_llm=False,
+    )
+
+
+def _commodity_clarification(query_text: str, commodity: str) -> ClarificationNeeded | None:
+    """«cobre» a secas: ¿cotización internacional o producción (nacional / por región)?"""
+    from app.catalog.metadata_catalog import get_catalog
+    from app.nlq.clarification_policy import _COMMODITIES
+    from app.nlq.query_planner import normalize_text
+
+    cat = get_catalog()
+    date_from, date_to = _detect_dates_from_text(query_text)
+    label = _COMMODITIES.get(commodity, commodity)
+
+    def _first(group_hint: str, name_test) -> str | None:
+        hits = sorted(
+            m.code for m in cat._by_code.values()  # noqa: SLF001 (catálogo en memoria)
+            if m.frequency == "mensual"
+            and group_hint in normalize_text(m.group or "")
+            and name_test(normalize_text(m.name_short or m.name))
+        )
+        return hits[0] if hits else None
+
+    options: list[ClarificationOption] = []
+    quote = _first("cotizaciones de productos (promedio", lambda n: n.startswith(commodity))
+    if quote:
+        options.append(ClarificationOption(
+            id="cotizacion", label=f"Precio internacional del {label}",
+            description="Cotización internacional mensual (US$), referencia de mercado.",
+            series=[quote], date_from=date_from, date_to=date_to, analysis_type="evolution",
+        ))
+    national = _first(
+        "produccion minera e hidrocarburos",
+        lambda n: re.search(rf"\b{commodity}\b", n) is not None,
+    )
+    if national:
+        options.append(ClarificationOption(
+            id="produccion", label=f"Producción nacional de {label}",
+            description="Volumen producido en el Perú (serie mensual del BCRP).",
+            series=[national], date_from=date_from, date_to=date_to, analysis_type="evolution",
+        ))
+    try:
+        from app.analysis.rag import find_departmental_production_codes
+
+        regional, _ = validate_codes(
+            find_departmental_production_codes(f"producción de {label} por departamento")
+        )
+    except Exception:
+        regional = []
+    if len(regional) >= 2:
+        options.append(ClarificationOption(
+            id="regiones", label=f"Producción de {label} por departamento",
+            description="Comparación de la producción entre las principales regiones.",
+            series=regional[:6], date_from=date_from, date_to=date_to, analysis_type="overview",
+        ))
+    if len(options) < 2:
+        return None
+    clar = _build_user_clarification(
+        query_text,
+        options,
+        interpretation=(
+            f"«{query_text.strip()}» puede referirse al precio internacional del {label} "
+            "o a su producción en el Perú: son series distintas."
+        ),
+        question=f"¿Qué quieres ver del {label}?",
+    )
+    clar.used_llm = False
+    return clar
+
+
+def _plan_by_clarification_policy(
+    query_text: str,
+) -> OrchestrationResult | ClarificationNeeded | None:
+    """Decisiones deterministas de la política de aclaración (antes del LLM).
+
+    - Panorama general → ejecutar el panorama (lectura dominante).
+    - Término canónico suelto («reservas», «dólar») → ejecutar su serie de referencia.
+    - Mineral suelto («cobre») → preguntar: cotización vs. producción.
+    """
+    from app.nlq.clarification_policy import ambiguous_commodity, is_short_unqualified_query
+
+    overview = _plan_overview(query_text)
+    if overview is not None:
+        return overview
+    if not is_short_unqualified_query(query_text):
+        return None
+    commodity = ambiguous_commodity(query_text)
+    if commodity:
+        return _commodity_clarification(query_text, commodity)
+    canon = _plan_canonical(query_text)
+    if canon is not None and len(canon.series) == 1:
+        return canon
+    return None
 
 
 def _plan_concept(query_text: str) -> OrchestrationResult | None:
@@ -1094,6 +1212,21 @@ def _plan_geography(
 
     if not options:
         return None
+
+    if geo.status == "unsupported" and len(options) >= 2:
+        # Lo pedido no existe (p. ej. inflación de Arequipa: el BCRP solo publica el IPC
+        # de Lima): se pregunta en vez de graficar series que el usuario no pidió.
+        clar = _build_user_clarification(
+            query_text,
+            options,
+            interpretation=geo.note or geo.interpretation,
+            question=(
+                f"El BCRP no publica «{geo.theme_label}» por departamento. "
+                "¿Quieres ver el dato nacional o un indicador disponible para la región?"
+            ),
+        )
+        clar.used_llm = False
+        return clar
 
     return _auto_execute_from_options(
         query_text,
@@ -2080,6 +2213,15 @@ def _orchestrate_fallback(query_text: str) -> OrchestrationResult:
         by_code[c["code"]]
         for c in _rank_by_query_period(query_text, [{"code": m.code} for m in candidates])
     ]
+    # Si todas son históricas (p. ej. precios de 1942–1947 ante «¿cómo vamos con los
+    # precios?»), es mejor recurrir a los indicadores destacados.
+    from app.nlq.coverage import covers_period
+
+    if candidates and all(
+        covers_period(m.code, _years_ago(_STALE_SERIES_YEARS), _current_month()) is False
+        for m in candidates
+    ):
+        candidates = []
 
     if not candidates:
         candidates = cat.list_featured()

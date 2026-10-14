@@ -305,3 +305,87 @@ def test_pregunta_metodologica_esta_en_dominio():
     from app.nlq.domain_guard import assess_domain
 
     assert assess_domain("¿Qué significa desestacionalizar una serie?").strong_vocab
+
+
+# ---------------------------------------------------------------------------
+# Issue 4 — calibración de la política de aclaración (golden set v1)
+# ---------------------------------------------------------------------------
+
+CANONICAS_V1 = [
+    "¿Cómo evolucionó la inflación anual en el Perú entre 2021 y 2024?",
+    "¿Cuál fue la inflación a 12 meses en diciembre de 2024?",
+    "Variación mensual del IPC de Lima durante 2023",
+    "¿A cuánto estuvo el dólar en 2024?",
+    "Tipo de cambio interbancario venta a fin de periodo de 2022 a 2024",
+    "¿Cuál fue el tipo de cambio promedio en diciembre de 2023?",
+    "¿Cuánto creció la economía peruana (PBI) en 2023?",
+    "Evolución del PBI mensual desde 2019 hasta 2024",
+    "Variación porcentual interanual del PBI en 2024",
+    "¿Cómo ha cambiado la tasa de referencia del BCRP desde 2020?",
+    "Tasa de referencia de la política monetaria en diciembre de 2024",
+    "Inflación sin alimentos y energía a 12 meses durante 2024",
+]
+
+
+def test_panorama_general_se_responde_sin_preguntar(sin_llm):
+    r = asyncio.run(orch.plan_query("¿Cómo está la economía?"))
+    assert isinstance(r, orch.OrchestrationResult)
+    assert r.analysis_type == "overview" and len(r.series) >= 3
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("reservas", "PN00027MM"),
+    ("reserbas internasionales netas", "PN00027MM"),
+    ("dólar", "PN01207PM"),
+])
+def test_termino_canonico_suelto_tiene_lectura_dominante(llm_simulado, texto, esperado):
+    # Aunque el LLM pidiera aclarar, la política responde con la lectura dominante
+    # (y no llega a consultarlo).
+    llm_simulado.append({"action": "clarify", "options": [
+        {"id": "a", "label": "A", "series": ["PN00026MM"]},
+        {"id": "b", "label": "B", "series": ["PN01234PM"]},
+    ]})
+    r = asyncio.run(orch.plan_query(texto))
+    assert isinstance(r, orch.OrchestrationResult)
+    assert r.series == [esperado]
+    assert len(llm_simulado) == 1  # el LLM no se consultó
+
+
+@pytest.mark.parametrize("texto", ["cobre", "oro", "el zinc"])
+def test_mineral_suelto_pregunta_cotizacion_o_produccion(sin_llm, texto):
+    r = asyncio.run(orch.plan_query(texto))
+    assert isinstance(r, orch.ClarificationNeeded) and r.ask_user
+    ids = {o.id for o in r.options}
+    assert {"cotizacion", "produccion"} <= ids
+    assert r.context and r.context["options"]
+
+
+@pytest.mark.parametrize("texto", ["precio del cobre", "producción de cobre", "cobre en 2024",
+                                   "producción de cobre por regiones"])
+def test_mineral_con_calificador_no_pregunta(sin_llm, texto):
+    r = asyncio.run(orch.plan_query(texto))
+    assert isinstance(r, orch.OrchestrationResult)
+
+
+def test_indicador_sin_desagregacion_departamental_pregunta(sin_llm):
+    r = asyncio.run(orch.plan_query("Inflación en Arequipa"))
+    assert isinstance(r, orch.ClarificationNeeded) and r.ask_user
+    assert r.options[0].series == ["PN01271PM"]  # IPC de Lima (nacional)
+    # La elección del usuario se resuelve sin volver a preguntar.
+    elegido = asyncio.run(orch.plan_query(
+        "Inflación en Arequipa", clarification_answer=r.options[0].id,
+        clarification_context=r.context,
+    ))
+    assert isinstance(elegido, orch.OrchestrationResult)
+    assert elegido.series == ["PN01271PM"]
+
+
+@pytest.mark.parametrize("texto", CANONICAS_V1)
+def test_consultas_canonicas_no_piden_aclaracion(sin_llm, texto):
+    from app.nlq.clarification_policy import ambiguous_commodity, is_generic_short_query
+
+    assert not is_generic_short_query(texto)
+    assert ambiguous_commodity(texto) is None
+    r = asyncio.run(orch.plan_query(texto))
+    assert isinstance(r, orch.OrchestrationResult)
+

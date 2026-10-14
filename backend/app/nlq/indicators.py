@@ -101,6 +101,18 @@ _INDICATORS: tuple[CanonicalIndicator, ...] = (
         own_sectors=("empleo",),
     ),
     CanonicalIndicator(
+        # «reservas» a secas: la lectura dominante son las reservas internacionales netas.
+        key="reservas",
+        label="Reservas internacionales netas",
+        aliases=(
+            "reservas internacionales netas",
+            "reservas internacionales",
+            "rin",
+            "reservas",
+        ),
+        codes=("PN00027MM", "PN00026MM"),
+    ),
+    CanonicalIndicator(
         key="expectativas",
         label="Expectativas empresariales (12 meses)",
         aliases=(
@@ -126,10 +138,35 @@ _BREAKDOWN_SECTORS = (
 )
 
 
+# Tolerancia a typos en alias («inflasion», «reserbas internasionales», «desempelo»):
+# cada palabra de ≥ 6 letras admite una edición (con transposición) y debe empezar por
+# la misma letra; las palabras cortas («pbi», «de», «dolar») deben coincidir exactas.
+_FUZZY_MIN_WORD = 6
+
+
+def _word_matches(token: str, word: str) -> bool:
+    if token == word:
+        return True
+    if len(word) < _FUZZY_MIN_WORD or token[:1] != word[:1] or abs(len(token) - len(word)) > 1:
+        return False
+    from app.nlq.domain_guard import _osa_distance
+
+    return _osa_distance(token, word) <= 1
+
+
 def _alias_present(alias: str, q: str) -> int:
-    """Devuelve la posición del alias como palabra completa, o -1 si no está."""
+    """Devuelve la posición del alias como palabra(s) completa(s), o -1 si no está."""
     m = re.search(rf"(?<![a-z0-9]){re.escape(alias)}(?![a-z0-9])", q)
-    return m.start() if m else -1
+    if m:
+        return m.start()
+    words = alias.split()
+    if not any(len(w) >= _FUZZY_MIN_WORD for w in words):
+        return -1
+    tokens = list(re.finditer(r"[a-z0-9]+", q))
+    for i in range(len(tokens) - len(words) + 1):
+        if all(_word_matches(tokens[i + k].group(), w) for k, w in enumerate(words)):
+            return tokens[i].start()
+    return -1
 
 
 def detect_indicators(query: str) -> list[CanonicalIndicator]:

@@ -314,7 +314,8 @@ _OVERVIEW_PATTERNS = (
 # Temas del panorama: (etiqueta, código preferido, términos de respaldo para búsqueda)
 # Selección de indicadores macro clave y actualizados (frecuencia mensual).
 _OVERVIEW_THEMES: list[tuple[str, str, list[str]]] = [
-    ("Inflación", "PN01271PM", ["inflacion mensual", "ipc variacion", "precios"]),
+    # Inflación a 12 meses: la cifra de referencia de la meta del BCRP (no la mensual).
+    ("Inflación (12 meses)", "PN01273PM", ["inflacion 12 meses", "ipc variacion", "precios"]),
     ("Actividad económica (PBI)", "PN01728AM", ["producto bruto interno", "pbi", "actividad economica"]),
     ("Tipo de cambio", "PN01207PM", ["tipo de cambio interbancario", "tipo de cambio"]),
     ("Tasa de referencia", "PD04722MM", ["tasa de referencia", "tasa de interes de referencia"]),
