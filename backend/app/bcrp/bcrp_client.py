@@ -13,10 +13,14 @@ BCRP_API_BASE = "https://estadisticas.bcrp.gob.pe/estadisticas/series/api"
 DEFAULT_TIMEOUT = 45.0
 MAX_SERIES_PER_REQUEST = 10
 
+# Abreviaturas de mes que usa BCRPData. Septiembre aparece como "Sep" en las series
+# mensuales y como "Set" (de "setiembre") en las diarias ("15.Set.25"); se aceptan
+# también "Sept" y "Seti" para no descartar observaciones por una variante.
 _MONTH_MAP = {
     "ene": "01", "feb": "02", "mar": "03", "abr": "04",
     "may": "05", "jun": "06", "jul": "07", "ago": "08",
-    "sep": "09", "oct": "10", "nov": "11", "dic": "12",
+    "sep": "09", "set": "09", "sept": "09", "seti": "09",
+    "oct": "10", "nov": "11", "dic": "12",
 }
 
 
@@ -70,7 +74,7 @@ def parse_bcrp_period(name: str) -> Optional[str]:
     name = name.strip()
 
     # Diaria: 02.Ene.24 (año de dos dígitos) o 02.Ene.2024
-    match = re.match(r"^(\d{1,2})\.([A-Za-z]{3})\.(\d{2}|\d{4})$", name)
+    match = re.match(r"^(\d{1,2})\.([A-Za-z]{3,4})\.(\d{2}|\d{4})$", name)
     if match:
         month = _MONTH_MAP.get(match.group(2).lower())
         if month:
@@ -95,7 +99,7 @@ def parse_bcrp_period(name: str) -> Optional[str]:
         month = {1: 3, 2: 6, 3: 9, 4: 12}[quarter]
         return f"{year}-{month:02d}"
 
-    match = re.match(r"^([A-Za-z]{3})\.(\d{4})$", name)
+    match = re.match(r"^([A-Za-z]{3,4})\.(\d{4})$", name)
     if match:
         month_key = match.group(1).lower()
         year = match.group(2)

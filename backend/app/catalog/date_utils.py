@@ -5,10 +5,13 @@ import re
 from datetime import date
 from typing import Optional
 
+# Mismas variantes que app/bcrp/bcrp_client.py: septiembre puede venir como
+# "Sep", "Set" (setiembre), "Sept" o "Seti".
 _MONTH_MAP = {
     "ene": "01", "feb": "02", "mar": "03", "abr": "04",
     "may": "05", "jun": "06", "jul": "07", "ago": "08",
-    "sep": "09", "oct": "10", "nov": "11", "dic": "12",
+    "sep": "09", "set": "09", "sept": "09", "seti": "09",
+    "oct": "10", "nov": "11", "dic": "12",
 }
 
 
@@ -29,7 +32,7 @@ def parse_catalog_date(raw: Optional[str]) -> Optional[str]:
         month = {1: 3, 2: 6, 3: 9, 4: 12}[quarter]
         return f"{year}-{month:02d}"
 
-    match = re.match(r"^([A-Za-z]{3})[-.](\d{4})$", text, re.IGNORECASE)
+    match = re.match(r"^([A-Za-z]{3,4})[-.](\d{4})$", text, re.IGNORECASE)
     if match:
         month = _MONTH_MAP.get(match.group(1).lower())
         if month:
