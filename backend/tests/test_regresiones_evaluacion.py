@@ -125,3 +125,14 @@ def test_bug4_histograma_una_sola_variacion():
     assert [round(v, 6) for v in nivel] == [10.0, -10.0, 10.0, 10.0, -10.0, 10.0]
     pct = [1.5, -0.2, 0.3, 0.8, 2.0, -1.0, 0.4]
     assert build("P", "monthly_pct", pct)["series"][0]["values"] == pct
+
+
+def test_bug5_consulta_con_departamento_no_lanza_nameerror():
+    from app.nlq.llm_orchestrator import OrchestrationResult, _constrain_outcome_to_geography
+
+    for query in ("inflación en Lima", "empleo en cusco"):
+        outcome = OrchestrationResult(
+            ["PN01273PM"], "2020-01", "2020-12", "evolution", 0.9, "x"
+        )
+        result = _constrain_outcome_to_geography(query, outcome)
+        assert result.series == ["PN01273PM"]
