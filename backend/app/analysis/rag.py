@@ -399,6 +399,9 @@ def apply_regional_overview_if_needed(query: str, outcome: object) -> object:
 
 
 _EMBED_MODEL = os.getenv("EMBED_MODEL", "text-embedding-3-small")
+
+# Tipos de documento pequeños: se buscan sin índice aproximado (ver retrieve).
+_SMALL_DOC_TYPES = ("glossary", "methodology")
 _EMBED_BATCH = 256
 _EMBED_CACHE_TTL = int(os.getenv("RAG_EMBED_CACHE_TTL", "300"))
 _EMBED_CACHE_MAX = int(os.getenv("RAG_EMBED_CACHE_MAX", "256"))
@@ -660,7 +663,7 @@ async def retrieve(
     if not is_rag_available():
         return ([], empty_metrics) if return_metrics else []
 
-    from sqlalchemy import select
+    from sqlalchemy import select, text
     from app.core.db import get_session
     from app.core.models import RagDocument
 
@@ -669,16 +672,40 @@ async def retrieve(
     embed_ms = int((time.monotonic() - t_embed) * 1000)
 
     t_search = time.monotonic()
+    # Glosario y metodología son ~30 documentos frente a ~17 000 series. El índice
+    # HNSW es aproximado y, en un grafo dominado por series, puede saltarse esos
+    # pocos documentos aunque sean los más cercanos (medido en la evaluación OE3).
+    # Por eso los tipos pequeños se buscan de forma EXACTA (sin índice) y las
+    # series siguen usando HNSW; luego se combinan por distancia.
+    wanted = list(doc_types) if doc_types else ["series", *_SMALL_DOC_TYPES]
+    small_types = [t for t in wanted if t in _SMALL_DOC_TYPES]
+    indexed_types = [t for t in wanted if t not in _SMALL_DOC_TYPES]
+
     async with get_session() as session:
         distance = RagDocument.embedding.cosine_distance(qvec).label("distance")
-        stmt = select(RagDocument, distance)
-        if doc_types:
-            stmt = stmt.where(RagDocument.doc_type.in_(doc_types))
-        stmt = stmt.order_by(distance).limit(k)
-        rows = await session.execute(stmt)
+        candidates: list[tuple[RagDocument, float | None]] = []
+        if indexed_types:
+            stmt = (
+                select(RagDocument, distance)
+                .where(RagDocument.doc_type.in_(indexed_types))
+                .order_by(distance)
+                .limit(k)
+            )
+            candidates.extend((await session.execute(stmt)).all())
+        if small_types:
+            # SET LOCAL: solo afecta a esta transacción (compatible con pgBouncer).
+            await session.execute(text("SET LOCAL enable_indexscan = off"))
+            stmt = (
+                select(RagDocument, distance)
+                .where(RagDocument.doc_type.in_(small_types))
+                .order_by(distance)
+                .limit(k)
+            )
+            candidates.extend((await session.execute(stmt)).all())
+        candidates.sort(key=lambda row: float("inf") if row[1] is None else row[1])
 
         results: list[dict] = []
-        for doc, dist in rows.all():
+        for doc, dist in candidates[:k]:
             if dist is not None and dist > max_distance:
                 continue
             d_val = float(dist) if dist is not None else None

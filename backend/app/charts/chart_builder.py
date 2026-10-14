@@ -13,15 +13,6 @@ COLORS = ["#3d8fd4", "#e57373", "#66bb6a", "#ffb74d"]
 _MONTHS = ("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
 
 
-def _compute_changes(data: list[dict]) -> list[float]:
-    vals: list[float] = []
-    for i in range(1, len(data)):
-        prev, curr = data[i - 1]["value"], data[i]["value"]
-        if prev is not None and curr is not None and prev != 0:
-            vals.append(((curr - prev) / abs(prev)) * 100)
-    return vals
-
-
 def _build_heatmap(data: list[dict]) -> dict | None:
     cells: dict[tuple[int, int], list[float]] = {}
     for p in data:
@@ -99,10 +90,14 @@ def _generate_description(
 
     if analysis_type == "evolution":
         change = last["value"] - first["value"]
-        direction = "incrementó" if change > 0 else "disminuyó"
+        # Si inicio y fin coinciden a 2 decimales, "disminuyó de 2.45 a 2.45" no tiene sentido.
+        if f"{first['value']:.2f}" == f"{last['value']:.2f}":
+            trend = f"se mantuvo en {last['value']:.2f} {unit}"
+        else:
+            direction = "incrementó" if change > 0 else "disminuyó"
+            trend = f"{direction} de {first['value']:.2f} a {last['value']:.2f} {unit}"
         return (
-            f"Entre {first['date']} y {last['date']}, {label} {direction} "
-            f"de {first['value']:.2f} a {last['value']:.2f} {unit} "
+            f"Entre {first['date']} y {last['date']}, {label} {trend} "
             f"(Δ {change:+.2f}). Máximo {mx:.2f}, mínimo {mn:.2f}, promedio {avg:.2f}."
         )
     if analysis_type == "variation":
@@ -197,10 +192,9 @@ def build_chart_config(
             analysis_type="variation",
             value_kind=serie_meta.value_kind,
         )
-        if serie_meta.value_kind in ("monthly_pct", "annual_pct", "cumulative_pct"):
-            changes = [float(p["value"]) for p in var_data if p["value"] is not None]
-        else:
-            changes = _compute_changes(var_data)
+        # process_series("variation") ya devuelve la variación % del nivel (o los
+        # valores nativos si la serie ya es %); no se vuelve a calcular el cambio.
+        changes = [float(p["value"]) for p in var_data if p["value"] is not None]
         if len(changes) < 4:
             return None
         main_data = [{"date": f"Δ{i + 1}", "value": v} for i, v in enumerate(changes)]

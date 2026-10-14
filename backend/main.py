@@ -530,6 +530,9 @@ async def _build_query_response(
     t0: float,
     username: str | None = None,
 ) -> QueryResponse:
+    # El planificador puede repetir códigos (p. ej. ['PD04722MM', 'PD04722MM']);
+    # se eliminan duplicados conservando el orden antes de consultar y graficar.
+    result.series = list(dict.fromkeys(result.series))
     if result.analysis_type == "overview":
         return await _build_overview_response(req, result, t0, username=username)
 
@@ -981,6 +984,12 @@ async def _build_overview_response(
             main_unit, main_category, main_freq = meta.unit, category_label, meta.frequency
             main_n = len(valid)
 
+    # Máximo de vistas por respuesta (chart_selector._MAX_VIEWS = 6): con el gráfico
+    # conjunto más 6 series se llegaba a 7; se descartan los individuales sobrantes
+    # (sus indicadores siguen en la síntesis).
+    from app.charts.chart_selector import _MAX_VIEWS
+    del chart_dicts[_MAX_VIEWS:]
+
     min_required = 1 if len(series_payload) == 1 else 2
     if len(chart_dicts) < min_required:
         raise HTTPException(
@@ -1373,10 +1382,14 @@ def _generate_description(
 
     if analysis_type == "evolution":
         change = last["value"] - first["value"]
-        direction = "incrementó" if change > 0 else "disminuyó"
+        # Si inicio y fin coinciden a 2 decimales, "disminuyó de 2.45 a 2.45" no tiene sentido.
+        if f"{first['value']:.2f}" == f"{last['value']:.2f}":
+            trend = f"se mantuvo en {last['value']:.2f} {unit}"
+        else:
+            direction = "incrementó" if change > 0 else "disminuyó"
+            trend = f"{direction} de {first['value']:.2f} a {last['value']:.2f} {unit}"
         base = (
-            f"Entre {date_from} y {date_to}, {label} {direction} "
-            f"de {first['value']:.2f} a {last['value']:.2f} {unit} "
+            f"Entre {date_from} y {date_to}, {label} {trend} "
             f"(variación de {change:+.2f}). "
             f"Máximo {mx:.2f}, mínimo {mn:.2f}, promedio {avg:.2f}. "
             f"Fuente: {BC_RP_SOURCE}."

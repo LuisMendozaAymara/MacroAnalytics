@@ -173,6 +173,7 @@ def _constrain_outcome_to_geography(
             series_looks_like_lme_quote,
         )
         from app.nlq.geography import analyze_geography, detect_departments, _display, _norm as geo_norm
+        from app.catalog.metadata_catalog import get_catalog
     except Exception:
         return outcome
 

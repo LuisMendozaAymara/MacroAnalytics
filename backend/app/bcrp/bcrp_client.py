@@ -1,7 +1,10 @@
 ﻿
 from __future__ import annotations
 
+import asyncio
+import calendar
 import re
+from datetime import date
 from typing import Optional
 
 import httpx
@@ -21,15 +24,57 @@ class BcrpApiError(Exception):
     """Error al consultar la API del BCRP."""
 
 
-def to_bcrp_period(yyyy_mm: str) -> str:
-    """Convierte '2018-01' → '2018-1' según el manual BCRP."""
-    year, month = yyyy_mm.split("-")
-    return f"{year}-{int(month)}"
+def series_frequency(code: str) -> str:
+    """Frecuencia según la última letra del código BCRP: M, Q (trimestral), A (anual), D (diaria)."""
+    last = (code or "").strip()[-1:].upper()
+    return last if last in ("M", "Q", "A", "D") else "M"
+
+
+def to_bcrp_period(yyyy_mm: str, frequency: str = "M", is_end: bool = False) -> str:
+    """
+    Convierte 'AAAA-MM' (o 'AAAA-MM-DD') al formato de rango del manual BCRP según frecuencia:
+    mensual '2018-1', trimestral '2018-1' (número de trimestre), anual '2018',
+    diaria '2018-1-31' (primer día del mes al inicio, último día al final).
+    Enviar 'AAAA-M' a una serie anual devuelve vacío o desplaza un año, y el mes
+    a una trimestral se interpreta como trimestre (verificado contra la API).
+    """
+    parts = yyyy_mm.split("-")
+    year, month = int(parts[0]), int(parts[1]) if len(parts) > 1 else 1
+    if frequency == "A":
+        return f"{year}"
+    if frequency == "Q":
+        return f"{year}-{(month - 1) // 3 + 1}"
+    if frequency == "D":
+        if len(parts) > 2:
+            day = int(parts[2])
+        else:
+            day = calendar.monthrange(year, month)[1] if is_end else 1
+        return f"{year}-{month}-{day}"
+    return f"{year}-{month}"
 
 
 def parse_bcrp_period(name: str) -> Optional[str]:
-    """Convierte etiquetas BCRP a YYYY-MM (mes representativo del periodo)."""
+    """
+    Convierte etiquetas BCRP a YYYY-MM (mes representativo del periodo).
+    Las series diarias ('02.Ene.24') se devuelven como YYYY-MM-DD; el resto del
+    sistema filtra por mes con date[:7] y el frontend acepta ese formato.
+    """
     name = name.strip()
+
+    # Diaria: 02.Ene.24 (año de dos dígitos) o 02.Ene.2024
+    match = re.match(r"^(\d{1,2})\.([A-Za-z]{3})\.(\d{2}|\d{4})$", name)
+    if match:
+        month = _MONTH_MAP.get(match.group(2).lower())
+        if month:
+            year_raw = match.group(3)
+            if len(year_raw) == 2:
+                # Pivote: años posteriores al actual se asumen del siglo XX.
+                year = 2000 + int(year_raw)
+                if year > date.today().year:
+                    year -= 100
+            else:
+                year = int(year_raw)
+            return f"{year}-{month}-{int(match.group(1)):02d}"
     if re.fullmatch(r"\d{4}", name):
         return f"{name}-01"
 
@@ -82,8 +127,10 @@ def _build_get_url(
 
     parts = ["-".join(codes), "json"]
     if date_from and date_to:
-        parts.append(to_bcrp_period(date_from))
-        parts.append(to_bcrp_period(date_to))
+        # Las peticiones son de un solo código o de códigos de igual frecuencia.
+        freq = series_frequency(codes[0])
+        parts.append(to_bcrp_period(date_from, freq))
+        parts.append(to_bcrp_period(date_to, freq, is_end=True))
     parts.append(language)
     return f"{BCRP_API_BASE}/{'/'.join(parts)}"
 
@@ -137,38 +184,89 @@ def _parse_response(payload: dict, codes: list[str]) -> tuple[dict[str, list[dic
     return result, api_names
 
 
+def _http_error(exc: Exception) -> BcrpApiError:
+    """Traduce errores httpx/JSON a mensajes para el usuario."""
+    if isinstance(exc, httpx.TimeoutException):
+        return BcrpApiError(
+            "Tiempo de espera agotado al consultar los datos. Intente un rango más corto."
+        )
+    if isinstance(exc, httpx.HTTPStatusError):
+        return BcrpApiError(
+            f"Error al consultar los datos (HTTP {exc.response.status_code})."
+        )
+    if isinstance(exc, httpx.RequestError):
+        return BcrpApiError(
+            "No se pudo conectar con la fuente de datos. Verifique su acceso a Internet."
+        )
+    return BcrpApiError("Respuesta inválida desde la fuente de datos.")
+
+
+def _check_payload(payload) -> dict:
+    if not isinstance(payload, dict):
+        raise BcrpApiError("Formato de respuesta inesperado desde la fuente de datos.")
+    return payload
+
+
+def _merge_per_code(codes: list[str], results: list) -> dict:
+    """
+    Une las respuestas individuales (una petición por código).
+
+    La API BCRP no respeta el orden de la URL en las columnas de una petición
+    múltiple (p. ej. PN01277PM-PN01276PM devuelve primero PN01276PM) y el JSON no
+    incluye el código de cada columna; por eso se pide cada serie por separado.
+    Si alguna serie falla pero otras tienen datos, queda vacía (como antes, cuando
+    la columna venía sin valores); si todas fallan se propaga el primer error.
+    """
+    observations: dict[str, list[dict]] = {}
+    api_names: dict[str, str] = {}
+    errors: list[BcrpApiError] = []
+    for code, res in zip(codes, results):
+        if isinstance(res, BcrpApiError):
+            errors.append(res)
+            observations[code] = []
+            continue
+        obs, names = res
+        observations[code] = obs[code]
+        api_names.update(names)
+    if errors and len(errors) == len(codes):
+        raise errors[0]
+    return {"observations": observations, "api_names": api_names}
+
+
+def _validate_codes(codes: list[str]) -> None:
+    if not codes or len(codes) > MAX_SERIES_PER_REQUEST:
+        raise BcrpApiError(
+            f"Se requiere entre 1 y {MAX_SERIES_PER_REQUEST} códigos de serie."
+        )
+
+
 async def fetch_series_async(
     codes: list[str],
     date_from: str,
     date_to: str,
     language: str = "esp",
-) -> dict[str, list[dict]]:
-    url = _build_get_url(codes, date_from, date_to, language)
-    try:
-        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
+) -> dict:
+    """Consulta cada código por separado (en paralelo) y une los resultados."""
+    _validate_codes(codes)
+
+    async def _one(client: httpx.AsyncClient, code: str):
+        url = _build_get_url([code], date_from, date_to, language)
+        try:
             response = await client.get(url)
             response.raise_for_status()
-            payload = response.json()
-    except httpx.TimeoutException as exc:
-        raise BcrpApiError(
-            "Tiempo de espera agotado al consultar los datos. Intente un rango más corto."
-        ) from exc
-    except httpx.HTTPStatusError as exc:
-        raise BcrpApiError(
-            f"Error al consultar los datos (HTTP {exc.response.status_code})."
-        ) from exc
-    except httpx.RequestError as exc:
-        raise BcrpApiError(
-            "No se pudo conectar con la fuente de datos. Verifique su acceso a Internet."
-        ) from exc
-    except ValueError as exc:
-        raise BcrpApiError("Respuesta inválida desde la fuente de datos.") from exc
+            payload = _check_payload(response.json())
+        except (httpx.HTTPError, ValueError) as exc:
+            return _http_error(exc)
+        except BcrpApiError as exc:
+            return exc
+        try:
+            return _parse_response(payload, [code])
+        except BcrpApiError as exc:
+            return exc
 
-    if not isinstance(payload, dict):
-        raise BcrpApiError("Formato de respuesta inesperado desde la fuente de datos.")
-
-    observations, api_names = _parse_response(payload, codes)
-    return {"observations": observations, "api_names": api_names}
+    async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
+        results = await asyncio.gather(*(_one(client, c) for c in codes))
+    return _merge_per_code(codes, list(results))
 
 
 def fetch_series(
@@ -182,29 +280,18 @@ def fetch_series(
       observations: dict[código] → [{date, value}, ...]
       api_names: dict[código] → nombre oficial BCRP
     """
-    url = _build_get_url(codes, date_from, date_to, language)
-    try:
-        with httpx.Client(timeout=DEFAULT_TIMEOUT) as client:
-            response = client.get(url)
-            response.raise_for_status()
-            payload = response.json()
-    except httpx.TimeoutException as exc:
-        raise BcrpApiError(
-            "Tiempo de espera agotado al consultar los datos. Intente un rango más corto."
-        ) from exc
-    except httpx.HTTPStatusError as exc:
-        raise BcrpApiError(
-            f"Error al consultar los datos (HTTP {exc.response.status_code})."
-        ) from exc
-    except httpx.RequestError as exc:
-        raise BcrpApiError(
-            "No se pudo conectar con la fuente de datos. Verifique su acceso a Internet."
-        ) from exc
-    except ValueError as exc:
-        raise BcrpApiError("Respuesta inválida desde la fuente de datos.") from exc
-
-    if not isinstance(payload, dict):
-        raise BcrpApiError("Formato de respuesta inesperado desde la fuente de datos.")
-
-    observations, api_names = _parse_response(payload, codes)
-    return {"observations": observations, "api_names": api_names}
+    _validate_codes(codes)
+    results: list = []
+    with httpx.Client(timeout=DEFAULT_TIMEOUT) as client:
+        for code in codes:
+            url = _build_get_url([code], date_from, date_to, language)
+            try:
+                response = client.get(url)
+                response.raise_for_status()
+                payload = _check_payload(response.json())
+                results.append(_parse_response(payload, [code]))
+            except (httpx.HTTPError, ValueError) as exc:
+                results.append(_http_error(exc))
+            except BcrpApiError as exc:
+                results.append(exc)
+    return _merge_per_code(codes, results)
