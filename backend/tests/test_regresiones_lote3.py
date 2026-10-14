@@ -510,3 +510,9 @@ def test_sin_periodo_en_el_texto_se_usa_el_rango_por_defecto(llm_simulado):
     r = asyncio.run(orch.plan_query("tasa de referensia del bcrp hoy en día"))
     assert r.date_to == orch._current_month()
 
+
+def test_departamento_con_typo_tras_otra_preposicion():
+    from app.nlq.geography import detect_departments
+
+    assert detect_departments("produccion de cobre en arekipa") == ["arequipa"]
+    assert detect_departments("inflación de junio de 2024") == []

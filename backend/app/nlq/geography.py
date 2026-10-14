@@ -255,6 +255,17 @@ def detect_departments(query: str) -> list[str]:
         canon = _fuzzy_canonical(fragment)
         if canon and canon not in found:
             found.append(canon)
+            continue
+        # «produccion de cobre en arekipa»: el fragmento tras el primer «de» arrastra
+        # «cobre en arekipa»; se prueba también cada tramo tras otra preposición. Solo
+        # tramos de ≥ 6 letras (evita «junio» → Junín).
+        for part in re.split(r"\b(?:en|de|del|para)\b", fragment)[1:]:
+            part = part.strip()
+            if len(part) < 6:
+                continue
+            canon = _fuzzy_canonical(part)
+            if canon and canon not in found:
+                found.append(canon)
 
     return found
 
