@@ -17,7 +17,7 @@ from pathlib import Path
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
-from app.core.runtime_log import configure_logging, debug
+from app.core.runtime_log import configure_logging, debug, warn
 
 configure_logging()
 
@@ -243,6 +243,15 @@ async def lifespan(app: FastAPI):
 
     cat = await bootstrap_metadata_catalog()
     debug(f"Catálogo cargado: {cat.size} series · {cat.source_label}")
+
+    # Precalienta el índice BM25 de la recuperación híbrida (~4 s) para que no lo pague
+    # la primera consulta. Un fallo aquí nunca impide arrancar la API.
+    try:
+        from app.analysis import rag
+
+        await rag.warm_series_bm25_index()
+    except Exception as exc:
+        warn(f"No se pudo precalentar el índice BM25 de series ({type(exc).__name__}): {exc}")
 
     yield
 
