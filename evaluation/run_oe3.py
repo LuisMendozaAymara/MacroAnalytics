@@ -208,8 +208,10 @@ def _user_msg(level: str, guide: str, context: str, question: str) -> str:
 async def generar_A(item: dict, cache: DiskCache) -> dict:
     from app.analysis import assistant
 
+    # La clave incluye rag.py: si cambia la recuperación (p. ej. commit 65dab55) cambia el
+    # contexto de A y la respuesta cacheada ya no es válida.
     key = DiskCache.make_key("oe3_A", item["id"], item["texto"], item["perfil"],
-                             _sha_src("app/analysis/assistant.py"))
+                             _sha_src("app/analysis/assistant.py"), _sha_src("app/analysis/rag.py"))
     hit = cache.get(key)
     if hit is not None:
         hit["desde_cache"] = True
@@ -288,6 +290,10 @@ async def generar_B(item: dict, rec_a: dict, cond: str, cache: DiskCache) -> dic
     key = DiskCache.make_key("oe3_B", cond, item["id"], kwargs)
     hit = cache.get(key)
     if hit is not None:
+        # La solicitud al generador es idéntica (sin contexto): se reutiliza la respuesta,
+        # pero el material de referencia del juez debe ser el contexto ACTUAL de A (si la
+        # recuperación cambió, el valor guardado en caché quedó obsoleto).
+        hit["contexto_mostrado_al_juez"] = rec_a["contexto"]
         hit["desde_cache"] = True
         return hit
     t_e = _etiqueta.set(f"gen:{cond}:{item['id']}")
@@ -674,7 +680,9 @@ def figura(desc_test: dict, n_test: int) -> Path:
     ax.set_axisbelow(True)
     ax.legend(frameon=False, fontsize=8, loc="upper center", ncol=2, bbox_to_anchor=(0.5, -0.12))
     fig.tight_layout()
-    out = eval_path(load_config()["rutas"]["figuras"], "oe3_puntajes_por_criterio.png")
+    # Nombre con fecha y commit: no sobrescribe la figura de corridas anteriores.
+    nombre = common.result_stem("oe3_puntajes_por_criterio") + ".png"
+    out = eval_path(load_config()["rutas"]["figuras"], nombre)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out)
     plt.close(fig)
@@ -839,7 +847,9 @@ def main_cli() -> int:
         print(f"Falta BD u OpenAI (bd={estado.get('bd')}, openai={estado.get('openai')}); no se ejecuta.")
         return 2
     corpus = common.corpus_fingerprint()
-    tracker = CostTracker(budget_usd=float(cfg["oe3"]["presupuesto_usd"]),
+    # OE3_PRESUPUESTO_USD permite fijar un tope menor para una corrida concreta.
+    presupuesto = float(os.getenv("OE3_PRESUPUESTO_USD") or cfg["oe3"]["presupuesto_usd"])
+    tracker = CostTracker(budget_usd=presupuesto,
                           prices=cfg["precios_usd_por_millon"])
     instalar_interceptores(tracker)
     t0 = time.time()

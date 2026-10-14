@@ -34,6 +34,15 @@ usa ``POST /query`` en ``backend/main.py``) seguido, como en main.py, de
 ``_auto_execute_from_clarification`` (si devolviera aclaración) y
 ``apply_regional_overview_if_needed``. Modelo y temperatura: los del sistema (OPENAI_MODEL,
 temperatura 0,1 en el planificador; 0 en el reintento y en ``comparison_resolver``).
+Cada consulta del planificador se ejecuta con ``asyncio.wait_for`` y un tiempo límite
+(``--timeout-planificador``, 90 s por defecto): si lo supera se registra ``tipo_resultado =
+"timeout"`` (sin plan; cuenta como fallo) y se continúa con la siguiente. Se añadió tras la
+corrida de b0589c9, cuyo paso del planificador quedó detenido más de 90 min. Si una consulta
+sigue bloqueada 30 s después del límite (bloqueo síncrono que ``wait_for`` no puede cancelar),
+``faulthandler`` vuelca las pilas en stderr para diagnóstico. Se cuentan aparte los resultados
+``fuera_de_dominio`` (``OutOfDomain``) y ``aclaracion`` (``ClarificationNeeded`` con
+``ask_user=True``; sus opciones se ejecutan para medir la localización). La caché de rankings
+incluye el commit, de modo que cada versión del código vuelve a consultar pgvector.
 
 Efectos laterales neutralizados SOLO dentro de este proceso (no se modifica código de
 producción): ``app.admin.rag_log.save_rag_log`` se sustituye por una función que no escribe,
@@ -51,6 +60,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import faulthandler
 import json
 import math
 import re
@@ -199,7 +209,10 @@ async def con_reintentos(nombre: str, args: tuple, fn, intentos: int = 4):
     global _CACHE_RANKINGS
     if _CACHE_RANKINGS is None:
         _CACHE_RANKINGS = common.DiskCache("oe1_rankings")
-    key = common.DiskCache.make_key(nombre, args, HUELLA_CORPUS.get("hash"))
+    # La clave incluye el commit: tras cambiar el código de recuperación se vuelve a medir
+    # contra pgvector en lugar de reutilizar rankings de otra versión.
+    key = common.DiskCache.make_key(nombre, args, HUELLA_CORPUS.get("hash"),
+                                    common.git_info().get("commit"))
     hit = _CACHE_RANKINGS.get(key)
     if hit is not None:
         return hit
@@ -367,7 +380,8 @@ def _codigos_propuestos_por_llm(respuestas: list[str]) -> list[str]:
     return out
 
 
-async def ejecutar_planificador(item: dict, cache: common.DiskCache, modelo: str) -> dict:
+async def ejecutar_planificador(item: dict, cache: common.DiskCache, modelo: str,
+                                timeout_s: float = 90.0) -> dict:
     import app.nlq.llm_orchestrator as llm
     from app.analysis.rag import apply_regional_overview_if_needed
 
@@ -376,21 +390,32 @@ async def ejecutar_planificador(item: dict, cache: common.DiskCache, modelo: str
     hit = cache.get(key)
     if hit is not None:
         hit["desde_cache"] = True
+        hit.setdefault("tipo_resultado", "plan" if hit.get("error") is None else "error")
         return hit
 
     n0 = len(LLM_LLAMADAS)
     t0 = time.monotonic()
     error = None
+    tipo_resultado = "plan"
+    # Volcado de pilas si la consulta sigue bloqueada 30 s después del tiempo límite
+    # (diagnóstico de bloqueos síncronos que asyncio.wait_for no puede cancelar).
+    faulthandler.dump_traceback_later(timeout_s + 30, repeat=False, file=sys.stderr)
     try:
-        outcome = await llm.plan_query(item["texto"])
+        # Tiempo límite por consulta: una consulta colgada se registra como "timeout"
+        # en lugar de bloquear la corrida (la corrida de b0589c9 quedó >90 min detenida).
+        outcome = await asyncio.wait_for(llm.plan_query(item["texto"]), timeout=timeout_s)
         if isinstance(outcome, llm.OutOfDomain):
             # Negativa fuera de dominio: plan sin series (se registra como tal).
+            tipo_resultado = "fuera_de_dominio"
             plan = {"series": [], "date_from": "", "date_to": "",
                     "analysis_type": "fuera_de_dominio", "used_llm": bool(outcome.used_llm),
                     "confidence": None}
         else:
             if isinstance(outcome, llm.ClarificationNeeded):
-                # OE1 mide la localización de series: se ejecutan las opciones ofrecidas.
+                # El sistema pediría aclaración al usuario (ask_user=True); se cuenta aparte
+                # y, como OE1 mide la localización de series, se ejecutan las opciones
+                # ofrecidas (equivale a que el usuario acepte la lectura propuesta).
+                tipo_resultado = "aclaracion" if outcome.ask_user else "plan"
                 outcome = llm._auto_execute_from_clarification(item["texto"], outcome)  # noqa: SLF001
             outcome = apply_regional_overview_if_needed(item["texto"], outcome)
             plan = {
@@ -403,12 +428,20 @@ async def ejecutar_planificador(item: dict, cache: common.DiskCache, modelo: str
             }
     except AbortoPresupuesto:
         raise
+    except asyncio.TimeoutError:
+        tipo_resultado = "timeout"
+        error = f"timeout: plan_query superó {timeout_s:.0f} s"
+        plan = None
     except Exception as exc:  # se registra; no se oculta
+        tipo_resultado = "error"
         error = f"{type(exc).__name__}: {exc}"
         plan = None
+    finally:
+        faulthandler.cancel_dump_traceback_later()
     llamadas = LLM_LLAMADAS[n0:]
     res = {
         "plan": plan,
+        "tipo_resultado": tipo_resultado,
         "error": error,
         "latencia_s": round(time.monotonic() - t0, 3),
         "llm_llamadas": len(llamadas),
@@ -578,7 +611,7 @@ async def principal_async(args, items: list[dict], tracker: common.CostTracker) 
             "texto_expandido": q_exp, "relevantes": common.relevance_map(it),
             "rankings": rk, "barrido_plataforma": barrido_d,
         })
-        print(f"[OE1] {n}/{len(items)} {it['id']} gasto={tracker.total_usd:.4f} USD")
+        print(f"[OE1] {n}/{len(items)} {it['id']} gasto={tracker.total_usd:.4f} USD", flush=True)
 
     # Planificador
     planes: dict[str, dict] = {}
@@ -587,17 +620,24 @@ async def principal_async(args, items: list[dict], tracker: common.CostTracker) 
 
         modelo = llm._openai_model()  # noqa: SLF001
         cache = common.DiskCache("planificador_oe1")
+        t_inicio = time.monotonic()
         for n, it in enumerate(items, 1):
-            for intento in range(3):  # reintento solo si plan_query lanzó excepción (p. ej. red)
-                planes[it["id"]] = await ejecutar_planificador(it, cache, modelo)
+            print(f"[OE1] plan {n}/{len(items)} {it['id']} ({it['split']}/{it['tipo']}) inicio "
+                  f"t+{time.monotonic() - t_inicio:.0f}s", flush=True)
+            # Reintento solo si plan_query lanzó una excepción (p. ej. red); un timeout no
+            # se reintenta (acota la duración de la corrida) y queda registrado como tal.
+            for intento in range(3):
+                planes[it["id"]] = await ejecutar_planificador(it, cache, modelo,
+                                                               args.timeout_planificador)
                 planes[it["id"]]["intentos"] = intento + 1
-                if planes[it["id"]]["error"] is None:
+                if planes[it["id"]]["tipo_resultado"] != "error":
                     break
                 await asyncio.sleep(3)
             p = planes[it["id"]]
-            print(f"[OE1] plan {n}/{len(items)} {it['id']} -> "
+            print(f"[OE1] plan {n}/{len(items)} {it['id']} -> {p['tipo_resultado']} "
                   f"{(p['plan'] or {}).get('series')} err={p['error']} "
-                  f"gasto={tracker.total_usd:.4f} USD")
+                  f"lat={p['latencia_s']}s cache={p['desde_cache']} "
+                  f"gasto={tracker.total_usd:.4f} USD", flush=True)
 
     return {"por_consulta": por_consulta, "planes": planes, "bm25": info_bm25,
             "umbrales": umbrales, "catalogo": get_catalog()}
@@ -608,6 +648,9 @@ def main() -> int:
     ap.add_argument("--presupuesto", type=float, default=0.30,
                     help="Tope de gasto estimado (USD) para esta corrida")
     ap.add_argument("--sin-planificador", action="store_true")
+    ap.add_argument("--timeout-planificador", type=float, default=90.0,
+                    help="Tiempo límite (s) por consulta del planificador; al superarlo se "
+                         "registra 'timeout' y se pasa a la siguiente")
     args = ap.parse_args()
 
     cfg = common.load_config()
@@ -763,6 +806,7 @@ def main() -> int:
             plan_filas.append({
                 "id": pc["id"], "tipo": pc["tipo"], "split": pc["split"], "texto": pc["texto"],
                 "comportamiento_esperado": it.get("comportamiento_esperado"),
+                "tipo_resultado": p.get("tipo_resultado"),
                 "error": p["error"], "series_plan": " ".join(series),
                 "n_series": len(series), "n_codigos_validos": len(validos),
                 "todos_validos": (len(validos) == len(series) and bool(series)) if plan else False,
@@ -793,6 +837,11 @@ def main() -> int:
             return {
                 "n": len(fs),
                 "errores": sum(1 for f in fs if f["error"]),
+                "n_plan": sum(1 for f in fs if f["tipo_resultado"] == "plan"),
+                "n_fuera_de_dominio": sum(1 for f in fs if f["tipo_resultado"] == "fuera_de_dominio"),
+                "n_aclaracion": sum(1 for f in fs if f["tipo_resultado"] == "aclaracion"),
+                "n_timeout": sum(1 for f in fs if f["tipo_resultado"] == "timeout"),
+                "n_error": sum(1 for f in fs if f["tipo_resultado"] == "error"),
                 "codigos_plan_total": n_cod,
                 "pct_codigos_plan_validados": (n_val / n_cod) if n_cod else None,
                 "pct_planes_100pct_validos": M.rate(f["todos_validos"] for f in fs),
@@ -825,8 +874,13 @@ def main() -> int:
             "periodo": evaluar_periodo.__doc__,
             "analisis": "analysis_type == mapa_analisis[analisis_esperado] (config.yaml); "
                         + (evaluar_analisis.__doc__ or ""),
-            "nota_aclarar": "plan_query nunca devuelve aclaración: las instancias 'aclarar' se ejecutan "
-                            "automáticamente (comportamiento del sistema; se evalúa en OE4).",
+            "tipo_resultado": "plan | fuera_de_dominio (OutOfDomain: plan sin series, cuenta como "
+                              "fallo en top-1/códigos) | aclaracion (ClarificationNeeded con "
+                              "ask_user=True: se cuenta aparte y se ejecutan sus opciones con "
+                              "_auto_execute_from_clarification para medir la localización) | "
+                              "timeout (plan_query superó --timeout-planificador; sin plan, cuenta "
+                              "como fallo; no se reintenta) | error (excepción tras 3 intentos).",
+            "timeout_planificador_s": args.timeout_planificador,
         }
 
     prov = common.provenance(corpus=huella_bd, extra={
@@ -838,7 +892,8 @@ def main() -> int:
         "parametros": {"profundidad": PROFUNDIDAD, "k_plataforma": K_PLATAFORMA,
                        "umbral_plataforma": UMBRAL_PLATAFORMA, "valores_k": KS,
                        "umbrales_barrido": res["umbrales"], "bm25": res["bm25"],
-                       "presupuesto_usd": args.presupuesto},
+                       "presupuesto_usd": args.presupuesto,
+                       "timeout_planificador_s": args.timeout_planificador},
         "efectos_laterales_neutralizados": ["save_rag_log (sin escritura en rag_query_logs)"],
     })
 

@@ -55,6 +55,8 @@ import metrics  # noqa: E402
 PCT_KINDS = ("monthly_pct", "annual_pct", "cumulative_pct")
 AUD_COUNT = {"ciudadano": 4, "estudiante": 5, "profesional": 6}
 EVAL_USER = "eval_oe2"
+# Desenlaces HTTP 200 sin gráficos (kind de la respuesta de nl_query) → estado del registro.
+KIND_ESTADO = {"out_of_domain": "fuera_de_dominio", "clarification": "aclaracion"}
 CHART_TYPES_ALL = (
     "kpi", "line", "step", "area", "bar_signed", "bar_level", "hbar", "bar_grouped",
     "scatter", "histogram", "heatmap", "waterfall",
@@ -198,6 +200,20 @@ async def run_pipeline(items: list[dict], tracker: common.CostTracker, budget_st
             rec["latencia_s"] = time.perf_counter() - t0
             rec["estado"] = "ok"
             rec["http_status"] = 200
+            # Adaptación (desde 0eb6dcc/ea6e24a): nl_query puede responder HTTP 200 sin
+            # gráficos con kind="out_of_domain" (negativa) o kind="clarification"
+            # (pregunta al usuario). En OE2 solo hay instancias con analisis_esperado y
+            # sin comportamiento "aclarar", así que ambos desenlaces cuentan como fallo
+            # (0 vistas) con un estado propio; no se responde la aclaración.
+            kind = payload.get("kind", "result")
+            rec["kind"] = kind
+            if kind != "result":
+                rec["estado"] = KIND_ESTADO.get(kind, kind)
+                rec["error"] = (f"[{kind}] " + str(payload.get("message")
+                                                   or payload.get("question") or ""))[:500]
+                rec["respuesta_no_grafica"] = {k: payload.get(k) for k in (
+                    "reason", "suggestions", "interpretation", "question", "options")}
+                payload = {"charts": [], "metadata": {}}
             charts = payload.get("charts", [])
             md = payload.get("metadata", {})
             rec["n_vistas"] = len(charts)
@@ -1006,6 +1022,11 @@ def main() -> int:
                          "proveedor_evaluacion": "ddg",
                          "motivo": "presupuesto de la corrida (web_search de OpenAI excluido)"},
         "modelo_llm_plataforma": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+        "adaptacion_desenlaces": (
+            "nl_query puede devolver kind=out_of_domain o kind=clarification (HTTP 200, sin "
+            "gráficos); se registran como estado fuera_de_dominio/aclaracion con 0 vistas "
+            "(fallo para la métrica 3–6). Esas respuestas no incluyen openai_usage, por lo "
+            "que su gasto LLM (si lo hubo) no entra en el estimado."),
         "presupuesto_usd_corrida": args.presupuesto,
         "instancias": len(items),
     })

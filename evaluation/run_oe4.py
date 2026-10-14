@@ -69,6 +69,21 @@ WEB_SEARCH_USD = 0.025
 PSEUDO_WEB = "openai_web_search_estimado"
 
 PCT_KINDS = ("monthly_pct", "annual_pct", "cumulative_pct")
+
+# Correcciones del instrumento (2026-10-14). Se registran en la procedencia de cada análisis y
+# en el resumen; ver README («OE4 — correcciones del instrumento»).
+CORRECCION_INSTRUMENTO = [
+    "1_verdad_por_frecuencia: serie_api pide el rango en el formato de la frecuencia de la serie "
+    "(anual AAAA, trimestral AAAA-t, diaria AAAA-M-D, mensual AAAA-M); antes pedía AAAA-M a toda "
+    "serie no anual y la API devolvía ventanas truncadas (trimestrales) o 'n.d.' (diarias).",
+    "2_plantilla_se_mantuvo: cifras.PATRONES_DESCRIPCION reconoce «se mantuvo en X (Δ …). Máximo …, "
+    "mínimo …, promedio …»; antes contaba como 'no_reconocida' (incorrecta).",
+    "3_rango_graficado_en_dato_puntual: en consultas analysis_type='point' el histograma y la "
+    "descripción de la cascada se recalculan sobre el rango graficado de la serie (fechas de sus "
+    "gráficos), no sobre el rango de un mes de la consulta.",
+    "4_cifra_puntual_desde_kpi: linea_base() toma la cifra de la plataforma de la vista KPI (y, si "
+    "no la hay, de vistas de nivel), nunca de la cascada, el histograma o el heatmap.",
+]
 FUENTE_BCRP = "Banco Central de Reserva del Perú"
 # Atribución explícita (no basta con nombrar al BCRP como actor de política monetaria).
 RE_FUENTE_TEXTO = re.compile(
@@ -280,25 +295,61 @@ def _valor_api(raw: Any) -> Optional[float]:
         return None
 
 
-def _periodo_api(clave: str) -> str:
-    y, m = clave[:4], int(clave[5:7])
+def frecuencia_codigo(code: str, frecuencia_catalogo: Optional[str] = None) -> str:
+    """'A' | 'Q' | 'D' | 'M'. Usa la frecuencia del catálogo si se conoce; si no, la última
+    letra del código BCRP (convención pública de BCRPData: ...M, ...Q, ...A, ...D)."""
+    f = (frecuencia_catalogo or "").lower()
+    if f.startswith("anual"):
+        return "A"
+    if f.startswith("trimes"):
+        return "Q"
+    if f.startswith("diar"):
+        return "D"
+    if f.startswith("mensual"):
+        return "M"
+    last = (code or "").strip()[-1:].upper()
+    return last if last in ("A", "Q", "D", "M") else "M"
+
+
+def periodo_api_frecuencia(clave: str, frecuencia: str, fin: bool) -> str:
+    """Rango de la API en el formato de la frecuencia de la serie (manual de BCRPData,
+    comprobado contra la API el 2026-10-14):
+      anual 'AAAA'; trimestral 'AAAA-t' (t = número de trimestre); diaria 'AAAA-M-D'
+      (día 1 al inicio, último día del mes al final); mensual 'AAAA-M'.
+    Pedir 'AAAA-M' a una trimestral trunca la ventana (PN39195BQ 2024-1/2024-12 → solo T1.24)
+    y a una diaria devuelve todo 'n.d.' (PD04650MD 2021-10/2021-11)."""
+    import calendar
+
+    y, m = int(clave[:4]), int(clave[5:7])
+    if frecuencia == "A":
+        return f"{y}"
+    if frecuencia == "Q":
+        return f"{y}-{(m - 1) // 3 + 1}"
+    if frecuencia == "D":
+        return f"{y}-{m}-{calendar.monthrange(y, m)[1] if fin else 1}"
     return f"{y}-{m}"
 
 
-def serie_api(code: str, desde: str, hasta: str, anual: bool = False) -> dict[str, Optional[float]]:
-    """{AAAA-MM: valor} de la API pública, con caché en disco (no se cachean errores)."""
+def serie_api(code: str, desde: str, hasta: str, anual: bool = False,
+              frecuencia: Optional[str] = None) -> dict[str, Optional[float]]:
+    """{AAAA-MM: valor} (diarias: AAAA-MM-DD) de la API pública, con caché en disco (no se
+    cachean errores). ``frecuencia`` ('A'|'Q'|'D'|'M') fija el formato del rango pedido."""
     import httpx
 
+    freq = "A" if anual else (frecuencia or "M")
     cache = common._cache("oe4_bcrp_crudo")  # noqa: SLF001
-    key = common.DiskCache.make_key("raw", code, desde, hasta, anual)
+    # Mensual y anual conservan la clave de caché original (mismo URL que antes de la corrección).
+    if freq in ("M", "A"):
+        key = common.DiskCache.make_key("raw", code, desde, hasta, anual)
+    else:
+        key = common.DiskCache.make_key("raw", code, desde, hasta, anual, "freq", freq)
     hit = cache.get(key)
     if hit is None:
         # Series anuales: la API interpreta «AAAA-1» como el año anterior (comprobado:
         # PM04863AA 2021-1/2023-1 devuelve 2020–2022), así que se piden años completos.
-        if anual:
-            url = f"{BCRP_API}/{code}/json/{desde[:4]}/{hasta[:4]}/esp"
-        else:
-            url = f"{BCRP_API}/{code}/json/{_periodo_api(desde)}/{_periodo_api(hasta)}/esp"
+        # Corrección de instrumento (1): trimestrales y diarias en su propio formato.
+        url = (f"{BCRP_API}/{code}/json/{periodo_api_frecuencia(desde, freq, False)}/"
+               f"{periodo_api_frecuencia(hasta, freq, True)}/esp")
         ultimo = None
         for intento in range(4):
             try:
@@ -359,8 +410,8 @@ class Verdad:
         k = (code, desde, hasta)
         if k not in self._mem:
             m = self.cat.get(code)
-            anual = bool(m and (m.frequency or "").lower().startswith("anual"))
-            self._mem[k] = serie_api(code, desde, hasta, anual=anual)
+            freq = frecuencia_codigo(code, m.frequency if m else None)
+            self._mem[k] = serie_api(code, desde, hasta, anual=freq == "A", frecuencia=freq)
         return self._mem[k]
 
     def value_kind(self, code: str) -> str:
@@ -388,6 +439,35 @@ def _rango_respuesta(resp: dict) -> tuple[str, str]:
     if not fechas:
         return "2000-01", ahora().strftime("%Y-%m")
     return _mover_mes(min(fechas), -72), max(fechas)
+
+
+def rango_graficado(resp: dict, code: str) -> Optional[tuple[str, str]]:
+    """(AAAA-MM inicial, AAAA-MM final) de lo que la respuesta GRAFICA para ``code``: fechas de
+    todas las vistas cuya serie principal es ``code`` (series con fecha y cascada)."""
+    fechas: list[str] = []
+    for ch in resp.get("charts") or []:
+        m = ch.get("metadata") or {}
+        codes = m.get("series_codes") or [m.get("series_code")]
+        if not codes or codes[0] != code:
+            continue
+        for s in (ch.get("series") or [])[:1]:
+            fechas += [d[:7] for d in s.get("dates") or [] if _es_fecha_mensual(d)]
+        fechas += [d[:7] for d in (ch.get("waterfall") or {}).get("dates", []) if _es_fecha_mensual(d)]
+    return (min(fechas), max(fechas)) if fechas else None
+
+
+def _rango_vista(resp: dict, code: str, desde: str, hasta: str) -> tuple[str, str]:
+    """Rango con que se recalculan histograma y cascada. Corrección de instrumento (3): en
+    consultas de dato puntual (analysis_type='point') el rango de la consulta es de un solo
+    mes, pero el histograma y la cascada se construyen sobre el historial de contexto que se
+    grafica; se usa entonces el rango realmente graficado para la serie."""
+    meta_g = resp.get("metadata") or {}
+    ini, fin = meta_g.get("date_from", desde)[:7], meta_g.get("date_to", hasta)[:7]
+    if meta_g.get("analysis_type") == "point":
+        r = rango_graficado(resp, code)
+        if r:
+            ini, fin = min(ini, r[0]), max(fin, r[1])
+    return ini, fin
 
 
 def verificar_graficos(resp: dict, verdad: Verdad, rel: float) -> tuple[list[dict], list[dict]]:
@@ -449,7 +529,7 @@ def verificar_graficos(resp: dict, verdad: Verdad, rel: float) -> tuple[list[dic
         elif ctype == "histogram":
             vals = (ch.get("series") or [{}])[0].get("values") or []
             vk = verdad.value_kind(main)
-            ini, fin = meta_g.get("date_from", desde)[:7], meta_g.get("date_to", hasta)[:7]
+            ini, fin = _rango_vista(resp, main, desde, hasta)
             if vk in PCT_KINDS:
                 semantico = [v for f, v in verdad.niveles(main, desde, hasta).items()
                              if ini <= f <= fin and v is not None]
@@ -491,8 +571,7 @@ def verificar_graficos(resp: dict, verdad: Verdad, rel: float) -> tuple[list[dic
                     esp = (b - a) if a is not None and b is not None else None
                 reg_valor(ci, ch, main, f, v, esp, "cascada", vista_v=vista)
             # La descripción de la cascada usa las 12 últimas observaciones crudas (niveles).
-            fin = meta_g.get("date_to", hasta)[:7]
-            ini = meta_g.get("date_from", desde)[:7]
+            ini, fin = _rango_vista(resp, main, desde, hasta)
             crudo = [v for f, v in verdad.niveles(main, desde, hasta).items() if ini <= f <= fin]
             datos_desc = crudo[-12:]
         else:
@@ -814,20 +893,31 @@ def linea_base(objetivos, verdad: Verdad, registros_por_id: dict, tracker, rel) 
         # Plataforma: ¿muestra la misma cifra (serie y período) y es correcta?
         rec = registros_por_id.get(o["id"])
         mostrado = None
+        vista_fuente = None
         if rec and rec.get("http_status") == 200:
-            for ch in rec["respuesta"].get("charts") or []:
+            # Corrección de instrumento (4): la cifra puntual se toma de la vista KPI (el «valor
+            # del último período»); solo si no hay KPI con esa serie/período se recurre a vistas
+            # de nivel (línea, barras, área…). Se excluyen cascada (sus valores son variaciones),
+            # histograma y heatmap. Antes se tomaba el ÚLTIMO gráfico que coincidía, que en
+            # can_12 era la cascada (0.0425 en lugar de 2.6046).
+            charts = rec["respuesta"].get("charts") or []
+            orden = ([c for c in charts if c.get("chart_type") == "kpi"]
+                     + [c for c in charts if c.get("chart_type") not in ("kpi", "waterfall", "histogram", "heatmap")])
+            for ch in orden:
                 codes = (ch.get("metadata") or {}).get("series_codes") or []
                 vista = (ch.get("metadata") or {}).get("view_analysis")
                 for si, s in enumerate(ch.get("series") or []):
-                    if si < len(codes) and codes[si] == o["codigo"] and (si > 0 or vista != "variation"):
+                    if mostrado is None and si < len(codes) and codes[si] == o["codigo"] and (si > 0 or vista != "variation"):
                         for f, v in zip(s.get("dates") or [], s.get("values") or []):
                             if f == o["periodo"] and v is not None:
-                                mostrado = v
+                                mostrado, vista_fuente = v, ch.get("chart_type")
+                if mostrado is not None:
+                    break
         ok = mostrado is not None and api is not None and coincide(mostrado, api, decimales_de_float(mostrado), rel)
         filas.append({**o, "sistema": "MacroAnalytics (plataforma)", "prompt": None,
                       "respuesta_cruda": None, "valor_mostrado": mostrado,
                       "decimales": decimales_de_float(mostrado) if mostrado is not None else None,
-                      "correcta": bool(ok), "cache": None,
+                      "correcta": bool(ok), "cache": None, "vista_fuente": vista_fuente,
                       "nota": None if mostrado is not None else "la plataforma no mostró esa serie/período"})
     return filas
 
@@ -1149,9 +1239,11 @@ def analizar(ruta_crudas: Optional[Path] = None) -> dict:
         "6_aclaraciones_ambiguas": aclaraciones,
         "gasto": tracker.summary(),
         "gasto_libro_total_usd": leer_libro().get("total_usd"),
+        "correccion_instrumento": CORRECCION_INSTRUMENTO,
     }
     prov = common.provenance(extra={"fase": "oe4_analisis", "respuestas_crudas": archivos_crudos,
-                                    "presupuesto_tarea_usd": PRESUPUESTO_USD})
+                                    "presupuesto_tarea_usd": PRESUPUESTO_USD,
+                                    "correccion_instrumento": CORRECCION_INSTRUMENTO})
     rutas = common.save_results("oe4_resumen", resumen, prov=prov, rows=filas_resp)
     common.save_results("oe4_cifras_graficos", {"filas": len(filas_graf) + len(filas_desc)}, prov=prov,
                         rows=filas_graf + [{**f, "origen": "descripcion"} for f in filas_desc])

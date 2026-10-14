@@ -240,6 +240,12 @@ PATRONES_DESCRIPCION = [
         rf"(?:incrementó|disminuyó) de (?P<first>{N2}) a (?P<last>{N2})\b.*?"
         rf"\((?:Δ|variación de) (?P<change>{N2})\)\. Máximo (?P<max>{N2}), "
         rf"mínimo (?P<min>{N2}), promedio (?P<avg>{N2})", re.S)),
+    # «se mantuvo en X» (chart_builder, commit ae4c080): inicio y fin iguales a 2 decimales.
+    # Corrección de instrumento: antes esta plantilla caía en «no_reconocida» (incorrecta).
+    ("se_mantuvo", re.compile(
+        rf"se mantuvo en (?P<first>{N2})\b.*?"
+        rf"\((?:Δ|variación de) (?P<change>{N2})\)\. Máximo (?P<max>{N2}), "
+        rf"mínimo (?P<min>{N2}), promedio (?P<avg>{N2})", re.S)),
     ("variacion", re.compile(
         rf"(?P<pos>\d+) de (?P<n>\d+) períodos(?: con variación)? positiv\w*; "
         rf"máxima (?P<maxpct>{N2})%, mínima (?P<minpct>{N2})%", re.S)),
@@ -252,7 +258,10 @@ def parsear_descripcion(desc: str) -> tuple[Optional[str], dict[str, str]]:
     for nombre, pat in PATRONES_DESCRIPCION:
         m = pat.search(desc or "")
         if m:
-            return nombre, {k: v for k, v in m.groupdict().items() if v is not None}
+            ranuras = {k: v for k, v in m.groupdict().items() if v is not None}
+            if nombre == "se_mantuvo":
+                ranuras["last"] = ranuras["first"]  # «se mantuvo en X»: X es inicio y fin
+            return nombre, ranuras
     return None, {}
 
 

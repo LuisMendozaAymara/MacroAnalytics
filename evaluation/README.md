@@ -132,6 +132,33 @@ cd backend; ..\env\Scripts\python.exe ..\evaluation\run_system.py   # latencia, 
 - Salidas: `results/oe4_*`, `results/sistema_*`,
   `figures/oe4_exactitud_cifras_plataforma_vs_linea_base.png`.
 
+### OE4 — correcciones del instrumento (2026-10-14)
+
+Al medir el commit `fbb0273` se detectó que varias cifras correctas se contaban como
+incorrectas por limitaciones del propio arnés. Se corrigió el instrumento y se volvieron a
+puntuar **ambas** corridas (b0589c9 y fbb0273) con el mismo instrumento, sin nuevas consultas
+ni llamadas al LLM (solo descargas de verdad de la API pública, con caché). Cada análisis
+registra la lista en `procedencia.correccion_instrumento` y en `resultados.correccion_instrumento`
+(constante `CORRECCION_INSTRUMENTO` de `run_oe4.py`).
+
+1. **Verdad por frecuencia** (`serie_api`, `periodo_api_frecuencia`, `frecuencia_codigo`): el
+   rango se pide en el formato de la frecuencia de la serie (anual `AAAA`, trimestral `AAAA-t`,
+   diaria `AAAA-M-D`, mensual `AAAA-M`). Antes se pedía `AAAA-M` a toda serie no anual: la API
+   truncaba trimestrales (PN39195BQ `2024-1/2024-12` → solo T1.24) y devolvía `n.d.` en diarias
+   (PD04650MD). La frecuencia sale del catálogo (o de la última letra del código); el parser de
+   la respuesta sigue siendo propio del arnés. Mensual y anual piden el mismo URL que antes.
+2. **Plantilla «se mantuvo en X»** (`cifras.PATRONES_DESCRIPCION`): la descripción que el backend
+   usa cuando inicio y fin coinciden a 2 decimales; antes caía en `no_reconocida` (incorrecta).
+3. **Rango graficado en dato puntual** (`rango_graficado`, `_rango_vista`): con
+   `analysis_type='point'` el histograma y la descripción de la cascada se recalculan sobre el
+   rango que la respuesta grafica para la serie, no sobre el mes único de la consulta.
+4. **Cifra puntual desde el KPI** (`linea_base`): la cifra de la plataforma se toma de la vista
+   KPI (o, en su defecto, de vistas de nivel); nunca de la cascada (variaciones), el histograma
+   ni el heatmap. Antes se tomaba el último gráfico que coincidía.
+
+Pruebas: `tests/test_cifras.py::test_plantilla_se_mantuvo` y `tests/test_instrumento_oe4.py`.
+Comparación: `results/oe4_comparacion_instrumento_corregido_<fecha>_<commit>.json|md`.
+
 ## Golden set
 
 - Esquema por línea: `id, tipo, texto, perfil, series_relevantes [{codigo, grado 2|1}],

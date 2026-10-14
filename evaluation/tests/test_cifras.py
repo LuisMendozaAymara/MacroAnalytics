@@ -64,3 +64,16 @@ def test_parsear_descripciones():
     assert tipo == "variacion" and s["pos"] == "7" and s["minpct"] == "-0.30"
     tipo, s = parsear_descripcion("Último valor de Tasa (2.5 %): 5.00 % (2024-12).")
     assert tipo == "puntual" and s["last"] == "5.00"
+
+
+def test_plantilla_se_mantuvo():
+    d = ("Entre 2024-12 y 2024-12, Tasas de interés del Banco Central de Reserva - Tasa de "
+         "Referencia de la Política Monetaria se mantuvo en 5.00 — (Δ +0.00). Máximo 5.00, "
+         "mínimo 5.00, promedio 5.00.")
+    tipo, r = parsear_descripcion(d)
+    assert tipo == "se_mantuvo"
+    assert r == {"first": "5.00", "last": "5.00", "change": "+0.00", "max": "5.00",
+                 "min": "5.00", "avg": "5.00"}
+    d2 = ("Entre 2024-01 y 2024-01, PBI per cápita (variación porcentual) se mantuvo en 2.56 % "
+          "(Δ +0.00). Máximo 2.56, mínimo 2.56, promedio 2.56.")
+    assert parsear_descripcion(d2)[1]["first"] == "2.56"

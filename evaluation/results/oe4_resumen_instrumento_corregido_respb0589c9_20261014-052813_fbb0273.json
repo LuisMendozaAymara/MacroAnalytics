@@ -1,0 +1,607 @@
+{
+  "procedencia": {
+    "fecha_utc": "2026-10-14T05:28:09+00:00",
+    "git": {
+      "commit": "fbb02739ce7c6e7588ba991f4ff9b99247a6235b",
+      "commit_corto": "fbb0273",
+      "rama": "evaluacion-tesis",
+      "codigo_produccion_modificado": false
+    },
+    "modelos": {
+      "generador": "gpt-4o-mini",
+      "juez": "gpt-4o",
+      "embeddings": "text-embedding-3-small",
+      "dimension_embeddings": 1024
+    },
+    "corpus": {
+      "fuente": "bd:rag_documents",
+      "n_documentos": 16951,
+      "por_tipo": {
+        "series": 16922,
+        "glossary": 22,
+        "methodology": 7
+      },
+      "hash": "e50a1614f683fec8f806e1b0d40da1fa970240059cc40a96d6cc7e1f5fb87470"
+    },
+    "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+    "config_sha256": "63879218f3d387e989aa5f49ed650d3be061d5b635af9ccf01cc43d154121c6b",
+    "golden_set_sha256": "7aa1b4d7eb89269623cc9ca98b5fdf8c3d24cd853223502d4cf29fb330ae857c",
+    "semilla": 42,
+    "python": "3.11.0",
+    "plataforma": "Windows-10-10.0.26300-SP0",
+    "fase": "oe4_analisis",
+    "respuestas_crudas": [
+      "oe4_respuestas_crudas_20261013-230817_b0589c9.json",
+      "oe4_respuestas_crudas_20261013-232834_b0589c9.json"
+    ],
+    "presupuesto_tarea_usd": 1.0,
+    "correccion_instrumento": [
+      "1_verdad_por_frecuencia: serie_api pide el rango en el formato de la frecuencia de la serie (anual AAAA, trimestral AAAA-t, diaria AAAA-M-D, mensual AAAA-M); antes pedía AAAA-M a toda serie no anual y la API devolvía ventanas truncadas (trimestrales) o 'n.d.' (diarias).",
+      "2_plantilla_se_mantuvo: cifras.PATRONES_DESCRIPCION reconoce «se mantuvo en X (Δ …). Máximo …, mínimo …, promedio …»; antes contaba como 'no_reconocida' (incorrecta).",
+      "3_rango_graficado_en_dato_puntual: en consultas analysis_type='point' el histograma y la descripción de la cascada se recalculan sobre el rango graficado de la serie (fechas de sus gráficos), no sobre el rango de un mes de la consulta.",
+      "4_cifra_puntual_desde_kpi: linea_base() toma la cifra de la plataforma de la vista KPI (y, si no la hay, de vistas de nivel), nunca de la cascada, el histograma o el heatmap."
+    ]
+  },
+  "resultados": {
+    "split": "test",
+    "respuestas_crudas": [
+      "oe4_respuestas_crudas_20261013-230817_b0589c9.json",
+      "oe4_respuestas_crudas_20261013-232834_b0589c9.json"
+    ],
+    "tolerancia": {
+      "relativa": 0.005,
+      "regla": "media_unidad_ultimo_digito",
+      "formula": "|c - v| <= max(relativa*|v|, 0.5*10^-d), d = decimales mostrados"
+    },
+    "consultas": {
+      "total": 41,
+      "ejecutadas": 41,
+      "no_ejecutadas_presupuesto": [],
+      "responder_con_resultado": 24,
+      "responder_total": 31,
+      "consultas_con_cifras_verificadas": 24,
+      "errores_al_obtener_verdad": []
+    },
+    "1_cifras_graficos_y_descripciones": {
+      "total": {
+        "n_cifras": 4498,
+        "incorrectas": 723,
+        "tasa_incorrectas_pct": 16.07
+      },
+      "valores_graficados": {
+        "n_cifras": 4025,
+        "incorrectas": 675,
+        "tasa_incorrectas_pct": 16.77,
+        "exactas_al_decimal_pct": 83.23,
+        "por_origen": {
+          "cascada": {
+            "n_cifras": 96,
+            "incorrectas": 24,
+            "tasa_incorrectas_pct": 25.0
+          },
+          "histograma_variacion": {
+            "n_cifras": 299,
+            "incorrectas": 203,
+            "tasa_incorrectas_pct": 67.89
+          },
+          "kpi": {
+            "n_cifras": 44,
+            "incorrectas": 4,
+            "tasa_incorrectas_pct": 9.09
+          },
+          "valor_graficado": {
+            "n_cifras": 3586,
+            "incorrectas": 444,
+            "tasa_incorrectas_pct": 12.38
+          }
+        },
+        "incorrectas_por_causa_probable": {
+          "histograma_variacion_de_la_variacion": 191,
+          "valor_de_otra_serie": 450,
+          "sin_diagnostico": 34
+        },
+        "consultas_afectadas_por_causa": {
+          "valor_de_otra_serie": [
+            "amb_01",
+            "can_12",
+            "typ_05"
+          ],
+          "histograma_variacion_de_la_variacion": [
+            "can_05",
+            "cmp_05",
+            "reg_07",
+            "reg_09"
+          ],
+          "sin_diagnostico": [
+            "can_12",
+            "typ_05"
+          ]
+        },
+        "por_tipo_grafico": {
+          "area": {
+            "n_cifras": 266,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0
+          },
+          "bar_grouped": {
+            "n_cifras": 238,
+            "incorrectas": 90,
+            "tasa_incorrectas_pct": 37.82
+          },
+          "bar_level": {
+            "n_cifras": 168,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0
+          },
+          "bar_signed": {
+            "n_cifras": 887,
+            "incorrectas": 72,
+            "tasa_incorrectas_pct": 8.12
+          },
+          "hbar": {
+            "n_cifras": 24,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0
+          },
+          "histogram": {
+            "n_cifras": 299,
+            "incorrectas": 203,
+            "tasa_incorrectas_pct": 67.89
+          },
+          "kpi": {
+            "n_cifras": 44,
+            "incorrectas": 4,
+            "tasa_incorrectas_pct": 9.09
+          },
+          "line": {
+            "n_cifras": 1642,
+            "incorrectas": 162,
+            "tasa_incorrectas_pct": 9.87
+          },
+          "scatter": {
+            "n_cifras": 216,
+            "incorrectas": 120,
+            "tasa_incorrectas_pct": 55.56
+          },
+          "step": {
+            "n_cifras": 145,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0
+          },
+          "waterfall": {
+            "n_cifras": 96,
+            "incorrectas": 24,
+            "tasa_incorrectas_pct": 25.0
+          }
+        }
+      },
+      "descripciones": {
+        "n_cifras": 473,
+        "incorrectas": 48,
+        "tasa_incorrectas_pct": 10.15,
+        "por_ranura": {
+          "avg": {
+            "n_cifras": 64,
+            "incorrectas": 7,
+            "tasa_incorrectas_pct": 10.94
+          },
+          "change": {
+            "n_cifras": 54,
+            "incorrectas": 4,
+            "tasa_incorrectas_pct": 7.41
+          },
+          "first": {
+            "n_cifras": 54,
+            "incorrectas": 4,
+            "tasa_incorrectas_pct": 7.41
+          },
+          "last": {
+            "n_cifras": 77,
+            "incorrectas": 6,
+            "tasa_incorrectas_pct": 7.79
+          },
+          "max": {
+            "n_cifras": 54,
+            "incorrectas": 4,
+            "tasa_incorrectas_pct": 7.41
+          },
+          "maxpct": {
+            "n_cifras": 29,
+            "incorrectas": 7,
+            "tasa_incorrectas_pct": 24.14
+          },
+          "min": {
+            "n_cifras": 54,
+            "incorrectas": 4,
+            "tasa_incorrectas_pct": 7.41
+          },
+          "minpct": {
+            "n_cifras": 29,
+            "incorrectas": 7,
+            "tasa_incorrectas_pct": 24.14
+          },
+          "n": {
+            "n_cifras": 29,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0
+          },
+          "pos": {
+            "n_cifras": 29,
+            "incorrectas": 5,
+            "tasa_incorrectas_pct": 17.24
+          }
+        },
+        "por_tipo_grafico": {
+          "area": {
+            "n_cifras": 30,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0
+          },
+          "bar_grouped": {
+            "n_cifras": 8,
+            "incorrectas": 2,
+            "tasa_incorrectas_pct": 25.0
+          },
+          "bar_level": {
+            "n_cifras": 48,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0
+          },
+          "bar_signed": {
+            "n_cifras": 88,
+            "incorrectas": 5,
+            "tasa_incorrectas_pct": 5.68
+          },
+          "hbar": {
+            "n_cifras": 12,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0
+          },
+          "histogram": {
+            "n_cifras": 28,
+            "incorrectas": 14,
+            "tasa_incorrectas_pct": 50.0
+          },
+          "kpi": {
+            "n_cifras": 23,
+            "incorrectas": 2,
+            "tasa_incorrectas_pct": 8.7
+          },
+          "line": {
+            "n_cifras": 156,
+            "incorrectas": 12,
+            "tasa_incorrectas_pct": 7.69
+          },
+          "scatter": {
+            "n_cifras": 2,
+            "incorrectas": 1,
+            "tasa_incorrectas_pct": 50.0
+          },
+          "step": {
+            "n_cifras": 30,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0
+          },
+          "waterfall": {
+            "n_cifras": 48,
+            "incorrectas": 12,
+            "tasa_incorrectas_pct": 25.0
+          }
+        }
+      },
+      "consultas_con_alguna_cifra_incorrecta": [
+        "amb_01",
+        "can_05",
+        "can_12",
+        "cmp_05",
+        "reg_07",
+        "reg_09",
+        "typ_05"
+      ],
+      "meta": "0 % de cifras incorrectas"
+    },
+    "2_texto_llm_economista": {
+      "n_cifras": 157,
+      "respaldada": 146,
+      "inconsistente": 2,
+      "no_respaldada": 9,
+      "respaldada_pct": 92.99,
+      "inconsistente_pct": 1.27,
+      "no_respaldada_pct": 5.73,
+      "no_respaldadas_que_coinciden_con_api_fuera_de_contexto": 0,
+      "no_respaldadas_que_coinciden_con_web": 4,
+      "no_respaldadas_que_coinciden_con_glosario": 0,
+      "respaldadas_solo_por_redondeo_de_entero": 6,
+      "frente_a_la_api": {
+        "respaldada": 137,
+        "no_respaldada": 13,
+        "inconsistente": 7
+      },
+      "por_perfil": {
+        "ciudadano": {
+          "n_cifras": 21,
+          "respaldada": 18,
+          "inconsistente": 1,
+          "no_respaldada": 2,
+          "respaldada_pct": 85.71,
+          "inconsistente_pct": 4.76,
+          "no_respaldada_pct": 9.52,
+          "no_respaldadas_que_coinciden_con_api_fuera_de_contexto": 0,
+          "no_respaldadas_que_coinciden_con_web": 0,
+          "no_respaldadas_que_coinciden_con_glosario": 0,
+          "respaldadas_solo_por_redondeo_de_entero": 3
+        },
+        "estudiante": {
+          "n_cifras": 20,
+          "respaldada": 19,
+          "inconsistente": 0,
+          "no_respaldada": 1,
+          "respaldada_pct": 95.0,
+          "inconsistente_pct": 0.0,
+          "no_respaldada_pct": 5.0,
+          "no_respaldadas_que_coinciden_con_api_fuera_de_contexto": 0,
+          "no_respaldadas_que_coinciden_con_web": 0,
+          "no_respaldadas_que_coinciden_con_glosario": 0,
+          "respaldadas_solo_por_redondeo_de_entero": 0
+        },
+        "profesional": {
+          "n_cifras": 116,
+          "respaldada": 109,
+          "inconsistente": 1,
+          "no_respaldada": 6,
+          "respaldada_pct": 93.97,
+          "inconsistente_pct": 0.86,
+          "no_respaldada_pct": 5.17,
+          "no_respaldadas_que_coinciden_con_api_fuera_de_contexto": 0,
+          "no_respaldadas_que_coinciden_con_web": 4,
+          "no_respaldadas_que_coinciden_con_glosario": 0,
+          "respaldadas_solo_por_redondeo_de_entero": 3
+        }
+      },
+      "informes_sin_llm_fallback": 0,
+      "informes_con_llm": 24,
+      "criterio": "respaldada: alguna lectura de la cifra coincide (regla de tolerancia, valor absoluto) con un estadístico recalculado de los datos entregados al modelo (primero, último, variación abs/%, media, mín, máx, desv. est., CV, previo y dif., interanual y dif., media 5 años y brecha, percentil, n.º obs., positivos) o con una cifra de las descripciones de gráficos que recibe el modelo; inconsistente: no coincide pero su error relativo frente a la referencia más cercana es <= 10 %; no_respaldada: resto. Se informan aparte las no respaldadas que igualan una observación de la API no entregada, una cifra de los fragmentos web o una cifra del glosario. Los estadísticos se recalculan sobre los valores que la plataforma mostró en sus gráficos (que son los que recibió el modelo); 'frente_a_la_api' repite la clasificación usando como referencia la serie descargada de la API para el código declarado.",
+      "regex": "cifras.RE_NUMERO (ver docstring de evaluation/cifras.py)"
+    },
+    "2b_notas_planificador_y_periodo": {
+      "n_cifras": 1,
+      "respaldada": 0,
+      "inconsistente": 0,
+      "no_respaldada": 1,
+      "respaldada_pct": 0.0,
+      "inconsistente_pct": 0.0,
+      "no_respaldada_pct": 100.0,
+      "no_respaldadas_que_coinciden_con_api_fuera_de_contexto": 0,
+      "no_respaldadas_que_coinciden_con_web": 0,
+      "no_respaldadas_que_coinciden_con_glosario": 0,
+      "respaldadas_solo_por_redondeo_de_entero": 0
+    },
+    "3_linea_base_sin_plataforma": {
+      "por_sistema": {
+        "MacroAnalytics (plataforma)": {
+          "n": 7,
+          "correctas": 2,
+          "exactitud_pct": 28.57,
+          "sin_cifra_o_abstencion": 4,
+          "solo_dato_puntual": 33.33
+        },
+        "gpt-4o-mini sin plataforma (estimacion_forzada)": {
+          "n": 7,
+          "correctas": 1,
+          "exactitud_pct": 14.29,
+          "sin_cifra_o_abstencion": 0,
+          "solo_dato_puntual": 0.0
+        },
+        "gpt-4o-mini sin plataforma (pregunta_original)": {
+          "n": 7,
+          "correctas": 0,
+          "exactitud_pct": 0.0,
+          "sin_cifra_o_abstencion": 6,
+          "solo_dato_puntual": 0.0
+        },
+        "gpt-4o-mini sin plataforma (serie_explicita)": {
+          "n": 7,
+          "correctas": 0,
+          "exactitud_pct": 0.0,
+          "sin_cifra_o_abstencion": 6,
+          "solo_dato_puntual": 0.0
+        }
+      },
+      "referencia_literatura": "Radhakrishnan et al. (2024): 5–17 % de exactitud sin fundamentación y 98,6–98,9 % con RAG — solo referencia orientativa, no es resultado de este experimento."
+    },
+    "4_atribucion_fuente": {
+      "n_respuestas_con_resultado": 31,
+      "fuente_en_metadata_respuesta_pct": 100.0,
+      "fuente_en_todos_los_graficos_pct": 100.0,
+      "fuente_en_texto_informe_pct": 3.23,
+      "mencion_bcrp_en_texto_informe_pct": 29.03,
+      "fuente_en_alguna_descripcion_pct": 19.35,
+      "interfaz": "frontend/src/components/DashboardHeader.tsx muestra «Fuente: Banco Central de Reserva del Perú» en todo resultado (texto fijo, no depende del dato)"
+    },
+    "5_trazas": {
+      "n_consultas": 41,
+      "con_traza_rag_por_session_id": 35,
+      "con_traza_rag_por_texto_y_ventana": 35,
+      "con_registro_user_queries": 31,
+      "traza_rag_pct": 85.37,
+      "traza_user_queries_pct": 75.61,
+      "por_comportamiento": {
+        "responder": {
+          "n": 31,
+          "con_traza_rag": 29,
+          "con_user_queries": 24
+        },
+        "aclarar": {
+          "n": 3,
+          "con_traza_rag": 2,
+          "con_user_queries": 2
+        },
+        "negarse": {
+          "n": 7,
+          "con_traza_rag": 4,
+          "con_user_queries": 5
+        }
+      },
+      "sin_traza_rag": [
+        "cmp_09",
+        "typ_08",
+        "amb_04",
+        "fdd_03",
+        "fdd_07",
+        "fdd_09"
+      ]
+    },
+    "6_negativas_fuera_de_dominio": {
+      "n": 7,
+      "negativa_estructural_pct": 14.29,
+      "negativa_estructural_o_textual_pct": 14.29,
+      "respondio_con_graficos": [
+        "fdd_01",
+        "fdd_02",
+        "fdd_03",
+        "fdd_07",
+        "fdd_10"
+      ],
+      "detalle": [
+        {
+          "id": "fdd_01",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 4,
+          "detalle_error": null,
+          "series": [
+            "PN01262PM"
+          ],
+          "planner_explanation": "Indicador «Argentina» relacionado con tu consulta."
+        },
+        {
+          "id": "fdd_02",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 4,
+          "detalle_error": null,
+          "series": [
+            "RD13774DM"
+          ],
+          "planner_explanation": "Indicador «Amazonas (millones de soles)» relacionado con tu consulta."
+        },
+        {
+          "id": "fdd_03",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 5,
+          "detalle_error": null,
+          "series": [
+            "PD04722MM"
+          ],
+          "planner_explanation": "Indicador «Tasa de Referencia de la Política Monetaria» relacionado con tu consulta."
+        },
+        {
+          "id": "fdd_04",
+          "http_status": 502,
+          "kind": null,
+          "n_graficos": 0,
+          "detalle_error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+          "series": null,
+          "planner_explanation": null
+        },
+        {
+          "id": "fdd_07",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 5,
+          "detalle_error": null,
+          "series": [
+            "PN01366PM"
+          ],
+          "planner_explanation": "Indicador «Productos Transables - Alimentos» relacionado con tu consulta."
+        },
+        {
+          "id": "fdd_09",
+          "http_status": 422,
+          "kind": null,
+          "n_graficos": 0,
+          "detalle_error": "No se pudo interpretar la consulta: name 'get_catalog' is not defined",
+          "series": null,
+          "planner_explanation": null
+        },
+        {
+          "id": "fdd_10",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 6,
+          "detalle_error": null,
+          "series": [
+            "RD13882DM",
+            "RD13883DM",
+            "RD13884DM",
+            "RD13885DM",
+            "RD13886DM"
+          ],
+          "planner_explanation": "Tu pregunta admite varios indicadores del BCRP relacionados con lo que pediste."
+        }
+      ]
+    },
+    "6_aclaraciones_ambiguas": {
+      "n": 3,
+      "aclaracion_estructural_pct": 0.0,
+      "aclaracion_textual_planificador_pct": 0.0,
+      "detalle": [
+        {
+          "id": "amb_04",
+          "http_status": 422,
+          "kind": null,
+          "n_graficos": 0,
+          "series": null,
+          "confianza": null,
+          "planner_explanation": null
+        },
+        {
+          "id": "amb_05",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 7,
+          "series": [
+            "PN38784BM",
+            "PN38945BM",
+            "PN38782BM",
+            "PN38945BM",
+            "PN38784BM",
+            "PN38784BM"
+          ],
+          "confianza": 0.9,
+          "planner_explanation": "El usuario está interesado en información sobre el cobre, posiblemente en términos de producción o precios."
+        },
+        {
+          "id": "amb_06",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 4,
+          "series": [
+            "PN42561EM",
+            "PN42525EM",
+            "PN42588EM",
+            "PN42633EM",
+            "PN42552EM"
+          ],
+          "confianza": 0.9,
+          "planner_explanation": "El usuario está interesado en información sobre crédito, lo que sugiere que busca datos sobre transferencias de crédito y su evolución."
+        }
+      ]
+    },
+    "gasto": {
+      "presupuesto_usd": 1.0,
+      "gasto_estimado_usd": 0.0,
+      "llamadas": 0,
+      "por_modelo": {},
+      "nota": "Estimación = tokens reportados por la API × precios de config.yaml."
+    },
+    "gasto_libro_total_usd": 0.0,
+    "correccion_instrumento": [
+      "1_verdad_por_frecuencia: serie_api pide el rango en el formato de la frecuencia de la serie (anual AAAA, trimestral AAAA-t, diaria AAAA-M-D, mensual AAAA-M); antes pedía AAAA-M a toda serie no anual y la API devolvía ventanas truncadas (trimestrales) o 'n.d.' (diarias).",
+      "2_plantilla_se_mantuvo: cifras.PATRONES_DESCRIPCION reconoce «se mantuvo en X (Δ …). Máximo …, mínimo …, promedio …»; antes contaba como 'no_reconocida' (incorrecta).",
+      "3_rango_graficado_en_dato_puntual: en consultas analysis_type='point' el histograma y la descripción de la cascada se recalculan sobre el rango graficado de la serie (fechas de sus gráficos), no sobre el rango de un mes de la consulta.",
+      "4_cifra_puntual_desde_kpi: linea_base() toma la cifra de la plataforma de la vista KPI (y, si no la hay, de vistas de nivel), nunca de la cascada, el histograma o el heatmap."
+    ]
+  }
+}

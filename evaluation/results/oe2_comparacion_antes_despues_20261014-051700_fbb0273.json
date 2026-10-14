@@ -1,0 +1,1753 @@
+{
+  "baseline": {
+    "resumen": "evaluation\\results\\oe2_resumen_20261013-233709_b0589c9.json",
+    "reglas": "evaluation\\results\\oe2_reglas_20261013-233709_b0589c9.json",
+    "trans": "evaluation\\results\\oe2_transformaciones_20261013-233710_b0589c9.json",
+    "crudo": "evaluation\\results\\oe2_crudo_20261013-233709_b0589c9.json"
+  },
+  "despues": {
+    "resumen": "evaluation\\results\\oe2_resumen_20261014-051633_fbb0273.json",
+    "reglas": "evaluation\\results\\oe2_reglas_20261014-051634_fbb0273.json",
+    "trans": "evaluation\\results\\oe2_transformaciones_20261014-051636_fbb0273.json",
+    "crudo": "evaluation\\results\\oe2_crudo_20261014-051633_fbb0273.json"
+  },
+  "commit_antes": "b0589c9",
+  "commit_despues": {
+    "commit": "fbb02739ce7c6e7588ba991f4ff9b99247a6235b",
+    "commit_corto": "fbb0273",
+    "rama": "evaluacion-tesis",
+    "codigo_produccion_modificado": false
+  },
+  "procedencia_despues": {
+    "fecha_utc": "2026-10-14T05:16:29+00:00",
+    "git": {
+      "commit": "fbb02739ce7c6e7588ba991f4ff9b99247a6235b",
+      "commit_corto": "fbb0273",
+      "rama": "evaluacion-tesis",
+      "codigo_produccion_modificado": false
+    },
+    "modelos": {
+      "generador": "gpt-4o-mini",
+      "juez": "gpt-4o",
+      "embeddings": "text-embedding-3-small",
+      "dimension_embeddings": 1024
+    },
+    "corpus": {
+      "fuente": "bd:rag_documents",
+      "n_documentos": 16951,
+      "por_tipo": {
+        "series": 16922,
+        "glossary": 22,
+        "methodology": 7
+      },
+      "hash": "e50a1614f683fec8f806e1b0d40da1fa970240059cc40a96d6cc7e1f5fb87470"
+    },
+    "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+    "config_sha256": "63879218f3d387e989aa5f49ed650d3be061d5b635af9ccf01cc43d154121c6b",
+    "golden_set_sha256": "7aa1b4d7eb89269623cc9ca98b5fdf8c3d24cd853223502d4cf29fb330ae857c",
+    "semilla": 42,
+    "python": "3.11.0",
+    "plataforma": "Windows-10-10.0.26100-SP0",
+    "script": "evaluation/run_oe2.py",
+    "modo_ejecucion": "en proceso: main.nl_query(NLQueryRequest, username='eval_oe2'); POST /query exige token Bearer y el arnés no inicia sesión",
+    "contexto_web": {
+      "proveedor_produccion": "openai (por defecto)",
+      "proveedor_evaluacion": "ddg",
+      "motivo": "presupuesto de la corrida (web_search de OpenAI excluido)"
+    },
+    "modelo_llm_plataforma": "gpt-4o-mini",
+    "adaptacion_desenlaces": "nl_query puede devolver kind=out_of_domain o kind=clarification (HTTP 200, sin gráficos); se registran como estado fuera_de_dominio/aclaracion con 0 vistas (fallo para la métrica 3–6). Esas respuestas no incluyen openai_usage, por lo que su gasto LLM (si lo hubo) no entra en el estimado.",
+    "presupuesto_usd_corrida": 0.5,
+    "instancias": 44
+  },
+  "pipeline": {
+    "test": {
+      "global": {
+        "antes": {
+          "consultas": 31,
+          "sin_error": 25,
+          "con_3_a_6_vistas_sin_error": 24,
+          "pct_3_a_6_vistas_sin_error": 0.7741935483870968,
+          "vistas_promedio": 4.88,
+          "latencia_p50_s": 22.16643630003091,
+          "latencia_p95_s": 28.71126650000224
+        },
+        "despues": {
+          "consultas": 31,
+          "sin_error": 26,
+          "con_3_a_6_vistas_sin_error": 26,
+          "pct_3_a_6_vistas_sin_error": 0.8387096774193549,
+          "vistas_promedio": 4.961538461538462,
+          "latencia_p50_s": 20.566697099944577,
+          "latencia_p95_s": 28.255071000021417
+        }
+      },
+      "por_tipo": {
+        "ambigua": {
+          "antes": {
+            "consultas": 3,
+            "sin_error": 2,
+            "con_3_a_6_vistas_sin_error": 2,
+            "pct_3_a_6_vistas_sin_error": 0.6666666666666666,
+            "vistas_promedio": 4.0,
+            "latencia_p50_s": 19.577156400075182,
+            "latencia_p95_s": 22.246357500040904
+          },
+          "despues": {
+            "consultas": 3,
+            "sin_error": 2,
+            "con_3_a_6_vistas_sin_error": 2,
+            "pct_3_a_6_vistas_sin_error": 0.6666666666666666,
+            "vistas_promedio": 4.0,
+            "latencia_p50_s": 14.875692699919455,
+            "latencia_p95_s": 23.051035570085514
+          }
+        },
+        "canonica": {
+          "antes": {
+            "consultas": 8,
+            "sin_error": 7,
+            "con_3_a_6_vistas_sin_error": 7,
+            "pct_3_a_6_vistas_sin_error": 0.875,
+            "vistas_promedio": 4.285714285714286,
+            "latencia_p50_s": 25.602124550030567,
+            "latencia_p95_s": 31.229267159977464
+          },
+          "despues": {
+            "consultas": 8,
+            "sin_error": 6,
+            "con_3_a_6_vistas_sin_error": 6,
+            "pct_3_a_6_vistas_sin_error": 0.75,
+            "vistas_promedio": 4.833333333333333,
+            "latencia_p50_s": 22.771080400038045,
+            "latencia_p95_s": 30.65284652496339
+          }
+        },
+        "comparacion": {
+          "antes": {
+            "consultas": 7,
+            "sin_error": 6,
+            "con_3_a_6_vistas_sin_error": 6,
+            "pct_3_a_6_vistas_sin_error": 0.8571428571428571,
+            "vistas_promedio": 5.166666666666667,
+            "latencia_p50_s": 23.780397700029425,
+            "latencia_p95_s": 25.746594040084165
+          },
+          "despues": {
+            "consultas": 7,
+            "sin_error": 7,
+            "con_3_a_6_vistas_sin_error": 7,
+            "pct_3_a_6_vistas_sin_error": 1.0,
+            "vistas_promedio": 5.142857142857143,
+            "latencia_p50_s": 20.572201100061648,
+            "latencia_p95_s": 22.550039149995428
+          }
+        },
+        "regional": {
+          "antes": {
+            "consultas": 7,
+            "sin_error": 7,
+            "con_3_a_6_vistas_sin_error": 7,
+            "pct_3_a_6_vistas_sin_error": 1.0,
+            "vistas_promedio": 5.0,
+            "latencia_p50_s": 14.936157499905676,
+            "latencia_p95_s": 17.013085680024233
+          },
+          "despues": {
+            "consultas": 7,
+            "sin_error": 7,
+            "con_3_a_6_vistas_sin_error": 7,
+            "pct_3_a_6_vistas_sin_error": 1.0,
+            "vistas_promedio": 5.0,
+            "latencia_p50_s": 14.809183900011703,
+            "latencia_p95_s": 16.410778369999026
+          }
+        },
+        "typo": {
+          "antes": {
+            "consultas": 6,
+            "sin_error": 3,
+            "con_3_a_6_vistas_sin_error": 2,
+            "pct_3_a_6_vistas_sin_error": 0.3333333333333333,
+            "vistas_promedio": 6.0,
+            "latencia_p50_s": 18.422113200009335,
+            "latencia_p95_s": 24.766405975009548
+          },
+          "despues": {
+            "consultas": 6,
+            "sin_error": 4,
+            "con_3_a_6_vistas_sin_error": 4,
+            "pct_3_a_6_vistas_sin_error": 0.6666666666666666,
+            "vistas_promedio": 5.25,
+            "latencia_p50_s": 19.007938550028484,
+            "latencia_p95_s": 26.054874124994967
+          }
+        }
+      }
+    },
+    "todas": {
+      "global": {
+        "antes": {
+          "consultas": 44,
+          "sin_error": 34,
+          "con_3_a_6_vistas_sin_error": 32,
+          "pct_3_a_6_vistas_sin_error": 0.7272727272727273,
+          "vistas_promedio": 4.911764705882353,
+          "latencia_p50_s": 22.205976800003555,
+          "latencia_p95_s": 29.80788220506511
+        },
+        "despues": {
+          "consultas": 44,
+          "sin_error": 38,
+          "con_3_a_6_vistas_sin_error": 38,
+          "pct_3_a_6_vistas_sin_error": 0.8636363636363636,
+          "vistas_promedio": 4.868421052631579,
+          "latencia_p50_s": 20.14655910001602,
+          "latencia_p95_s": 27.00189945998136
+        }
+      },
+      "por_tipo": {
+        "ambigua": {
+          "antes": {
+            "consultas": 4,
+            "sin_error": 3,
+            "con_3_a_6_vistas_sin_error": 3,
+            "pct_3_a_6_vistas_sin_error": 0.75,
+            "vistas_promedio": 4.0,
+            "latencia_p50_s": 21.06004590005614,
+            "latencia_p95_s": 24.470731064939173
+          },
+          "despues": {
+            "consultas": 4,
+            "sin_error": 3,
+            "con_3_a_6_vistas_sin_error": 3,
+            "pct_3_a_6_vistas_sin_error": 0.75,
+            "vistas_promedio": 4.0,
+            "latencia_p50_s": 19.41754985001171,
+            "latencia_p95_s": 25.532094765029616
+          }
+        },
+        "canonica": {
+          "antes": {
+            "consultas": 12,
+            "sin_error": 9,
+            "con_3_a_6_vistas_sin_error": 9,
+            "pct_3_a_6_vistas_sin_error": 0.75,
+            "vistas_promedio": 4.555555555555555,
+            "latencia_p50_s": 25.602124550030567,
+            "latencia_p95_s": 34.40117633499321
+          },
+          "despues": {
+            "consultas": 12,
+            "sin_error": 10,
+            "con_3_a_6_vistas_sin_error": 10,
+            "pct_3_a_6_vistas_sin_error": 0.8333333333333334,
+            "vistas_promedio": 4.8,
+            "latencia_p50_s": 22.771080400038045,
+            "latencia_p95_s": 30.247157224995316
+          }
+        },
+        "comparacion": {
+          "antes": {
+            "consultas": 10,
+            "sin_error": 8,
+            "con_3_a_6_vistas_sin_error": 8,
+            "pct_3_a_6_vistas_sin_error": 0.8,
+            "vistas_promedio": 5.25,
+            "latencia_p50_s": 23.337007950001862,
+            "latencia_p95_s": 25.599352810083655
+          },
+          "despues": {
+            "consultas": 10,
+            "sin_error": 10,
+            "con_3_a_6_vistas_sin_error": 10,
+            "pct_3_a_6_vistas_sin_error": 1.0,
+            "vistas_promedio": 5.1,
+            "latencia_p50_s": 21.003316200047266,
+            "latencia_p95_s": 22.82478420495172
+          }
+        },
+        "regional": {
+          "antes": {
+            "consultas": 10,
+            "sin_error": 9,
+            "con_3_a_6_vistas_sin_error": 8,
+            "pct_3_a_6_vistas_sin_error": 0.8,
+            "vistas_promedio": 5.111111111111111,
+            "latencia_p50_s": 14.99017919995822,
+            "latencia_p95_s": 18.315212235000217
+          },
+          "despues": {
+            "consultas": 10,
+            "sin_error": 9,
+            "con_3_a_6_vistas_sin_error": 9,
+            "pct_3_a_6_vistas_sin_error": 0.9,
+            "vistas_promedio": 5.0,
+            "latencia_p50_s": 14.669070550007746,
+            "latencia_p95_s": 16.587724324979355
+          }
+        },
+        "typo": {
+          "antes": {
+            "consultas": 8,
+            "sin_error": 5,
+            "con_3_a_6_vistas_sin_error": 4,
+            "pct_3_a_6_vistas_sin_error": 0.5,
+            "vistas_promedio": 5.2,
+            "latencia_p50_s": 20.713153599994257,
+            "latencia_p95_s": 28.458964470063805
+          },
+          "despues": {
+            "consultas": 8,
+            "sin_error": 6,
+            "con_3_a_6_vistas_sin_error": 6,
+            "pct_3_a_6_vistas_sin_error": 0.75,
+            "vistas_promedio": 4.833333333333333,
+            "latencia_p50_s": 18.356931250018533,
+            "latencia_p95_s": 25.606509495002683
+          }
+        }
+      }
+    }
+  },
+  "reglas": {
+    "sintetica": {
+      "R1": {
+        "antes": {
+          "verificaciones": 10371,
+          "cumplen": 10371,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 10371,
+          "cumplen": 10371,
+          "tasa": 1.0
+        }
+      },
+      "R2": {
+        "antes": {
+          "verificaciones": 10368,
+          "cumplen": 10368,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 10368,
+          "cumplen": 10368,
+          "tasa": 1.0
+        }
+      },
+      "R3": {
+        "antes": {
+          "verificaciones": 10368,
+          "cumplen": 10368,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 10368,
+          "cumplen": 10368,
+          "tasa": 1.0
+        }
+      },
+      "R4": {
+        "antes": {
+          "verificaciones": 705,
+          "cumplen": 705,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 705,
+          "cumplen": 705,
+          "tasa": 1.0
+        }
+      },
+      "R5": {
+        "antes": {
+          "verificaciones": 395,
+          "cumplen": 395,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 395,
+          "cumplen": 395,
+          "tasa": 1.0
+        }
+      },
+      "R6": {
+        "antes": {
+          "verificaciones": 1838,
+          "cumplen": 1838,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 1838,
+          "cumplen": 1838,
+          "tasa": 1.0
+        }
+      },
+      "R7": {
+        "antes": {
+          "verificaciones": 3041,
+          "cumplen": 3041,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 3041,
+          "cumplen": 3041,
+          "tasa": 1.0
+        }
+      },
+      "R8": {
+        "antes": {
+          "verificaciones": 2906,
+          "cumplen": 2906,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 2906,
+          "cumplen": 2906,
+          "tasa": 1.0
+        }
+      },
+      "R9": {
+        "antes": {
+          "verificaciones": 2595,
+          "cumplen": 2595,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 2595,
+          "cumplen": 2595,
+          "tasa": 1.0
+        }
+      },
+      "R10": {
+        "antes": {
+          "verificaciones": 2578,
+          "cumplen": 2578,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 2578,
+          "cumplen": 2578,
+          "tasa": 1.0
+        }
+      },
+      "R11": {
+        "antes": {
+          "verificaciones": 10368,
+          "cumplen": 10368,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 10368,
+          "cumplen": 10368,
+          "tasa": 1.0
+        }
+      },
+      "R12": {
+        "antes": {
+          "verificaciones": 10368,
+          "cumplen": 10368,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 10368,
+          "cumplen": 10368,
+          "tasa": 1.0
+        }
+      },
+      "R9b": {
+        "antes": {
+          "verificaciones": 5185,
+          "cumplen": 332,
+          "tasa": 0.06403085824493732
+        },
+        "despues": {
+          "verificaciones": 5185,
+          "cumplen": 332,
+          "tasa": 0.06403085824493732
+        }
+      }
+    },
+    "real_todas": {
+      "R1": {
+        "antes": {
+          "verificaciones": 96,
+          "cumplen": 94,
+          "tasa": 0.9791666666666666
+        },
+        "despues": {
+          "verificaciones": 108,
+          "cumplen": 108,
+          "tasa": 1.0
+        }
+      },
+      "R2": {
+        "antes": {
+          "verificaciones": 31,
+          "cumplen": 31,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 35,
+          "cumplen": 35,
+          "tasa": 1.0
+        }
+      },
+      "R3": {
+        "antes": {
+          "verificaciones": 31,
+          "cumplen": 31,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 35,
+          "cumplen": 35,
+          "tasa": 1.0
+        }
+      },
+      "R4": {
+        "antes": {
+          "verificaciones": 4,
+          "cumplen": 4,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 7,
+          "cumplen": 7,
+          "tasa": 1.0
+        }
+      },
+      "R6": {
+        "antes": {
+          "verificaciones": 7,
+          "cumplen": 7,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 8,
+          "cumplen": 8,
+          "tasa": 1.0
+        }
+      },
+      "R7": {
+        "antes": {
+          "verificaciones": 12,
+          "cumplen": 12,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 12,
+          "cumplen": 12,
+          "tasa": 1.0
+        }
+      },
+      "R8": {
+        "antes": {
+          "verificaciones": 27,
+          "cumplen": 27,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 33,
+          "cumplen": 33,
+          "tasa": 1.0
+        }
+      },
+      "R9": {
+        "antes": {
+          "verificaciones": 8,
+          "cumplen": 8,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 8,
+          "cumplen": 8,
+          "tasa": 1.0
+        }
+      },
+      "R10": {
+        "antes": {
+          "verificaciones": 14,
+          "cumplen": 14,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 13,
+          "cumplen": 13,
+          "tasa": 1.0
+        }
+      },
+      "R12": {
+        "antes": {
+          "verificaciones": 31,
+          "cumplen": 31,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 35,
+          "cumplen": 35,
+          "tasa": 1.0
+        }
+      },
+      "R9b": {
+        "antes": {
+          "verificaciones": 28,
+          "cumplen": 20,
+          "tasa": 0.7142857142857143
+        },
+        "despues": {
+          "verificaciones": 32,
+          "cumplen": 24,
+          "tasa": 0.75
+        }
+      }
+    },
+    "real_test": {
+      "R1": {
+        "antes": {
+          "verificaciones": 73,
+          "cumplen": 72,
+          "tasa": 0.9863013698630136
+        },
+        "despues": {
+          "verificaciones": 74,
+          "cumplen": 74,
+          "tasa": 1.0
+        }
+      },
+      "R2": {
+        "antes": {
+          "verificaciones": 24,
+          "cumplen": 24,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 24,
+          "cumplen": 24,
+          "tasa": 1.0
+        }
+      },
+      "R3": {
+        "antes": {
+          "verificaciones": 24,
+          "cumplen": 24,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 24,
+          "cumplen": 24,
+          "tasa": 1.0
+        }
+      },
+      "R4": {
+        "antes": {
+          "verificaciones": 2,
+          "cumplen": 2,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 4,
+          "cumplen": 4,
+          "tasa": 1.0
+        }
+      },
+      "R6": {
+        "antes": {
+          "verificaciones": 7,
+          "cumplen": 7,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 7,
+          "cumplen": 7,
+          "tasa": 1.0
+        }
+      },
+      "R7": {
+        "antes": {
+          "verificaciones": 10,
+          "cumplen": 10,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 11,
+          "cumplen": 11,
+          "tasa": 1.0
+        }
+      },
+      "R8": {
+        "antes": {
+          "verificaciones": 22,
+          "cumplen": 22,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 24,
+          "cumplen": 24,
+          "tasa": 1.0
+        }
+      },
+      "R9": {
+        "antes": {
+          "verificaciones": 6,
+          "cumplen": 6,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 5,
+          "cumplen": 5,
+          "tasa": 1.0
+        }
+      },
+      "R10": {
+        "antes": {
+          "verificaciones": 9,
+          "cumplen": 9,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 8,
+          "cumplen": 8,
+          "tasa": 1.0
+        }
+      },
+      "R12": {
+        "antes": {
+          "verificaciones": 24,
+          "cumplen": 24,
+          "tasa": 1.0
+        },
+        "despues": {
+          "verificaciones": 24,
+          "cumplen": 24,
+          "tasa": 1.0
+        }
+      },
+      "R9b": {
+        "antes": {
+          "verificaciones": 22,
+          "cumplen": 16,
+          "tasa": 0.7272727272727273
+        },
+        "despues": {
+          "verificaciones": 22,
+          "cumplen": 17,
+          "tasa": 0.7727272727272727
+        }
+      }
+    }
+  },
+  "transformaciones": {
+    "T1_variacion_vs_pandas_redondeo4": {
+      "antes": {
+        "valores": 501,
+        "series": 9,
+        "cumplen": 501,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      },
+      "despues": {
+        "valores": 501,
+        "series": 9,
+        "cumplen": 501,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      }
+    },
+    "T1_variacion_vs_pandas_sin_redondeo": {
+      "antes": {
+        "valores": 501,
+        "series": 9,
+        "cumplen": 9,
+        "tasa": 0.017964,
+        "error_abs_max": 4.9975299076354673e-05,
+        "no_comparables": 0
+      },
+      "despues": {
+        "valores": 501,
+        "series": 9,
+        "cumplen": 9,
+        "tasa": 0.017964,
+        "error_abs_max": 4.9975299076354673e-05,
+        "no_comparables": 0
+      }
+    },
+    "T2_pct_no_recalculada": {
+      "antes": {
+        "valores": 501,
+        "series": 9,
+        "cumplen": 501,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      },
+      "despues": {
+        "valores": 501,
+        "series": 9,
+        "cumplen": 501,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      }
+    },
+    "T3_filtrado_fechas": {
+      "antes": {
+        "valores": 18,
+        "series": 18,
+        "cumplen": 18,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      },
+      "despues": {
+        "valores": 18,
+        "series": 18,
+        "cumplen": 18,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      }
+    },
+    "T3_valores_en_rango": {
+      "antes": {
+        "valores": 516,
+        "series": 18,
+        "cumplen": 516,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      },
+      "despues": {
+        "valores": 516,
+        "series": 18,
+        "cumplen": 516,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      }
+    },
+    "T4_valor_puntual": {
+      "antes": {
+        "valores": 18,
+        "series": 18,
+        "cumplen": 18,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      },
+      "despues": {
+        "valores": 18,
+        "series": 18,
+        "cumplen": 18,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      }
+    },
+    "T5_grafico_bar_signed": {
+      "antes": {
+        "valores": 1002,
+        "series": 18,
+        "cumplen": 1002,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      },
+      "despues": {
+        "valores": 1002,
+        "series": 18,
+        "cumplen": 1002,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      }
+    },
+    "T5_grafico_cascada": {
+      "antes": {
+        "valores": 204,
+        "series": 18,
+        "cumplen": 204,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      },
+      "despues": {
+        "valores": 204,
+        "series": 18,
+        "cumplen": 204,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      }
+    },
+    "T5_grafico_histograma_n": {
+      "antes": {
+        "valores": 18,
+        "series": 18,
+        "cumplen": 9,
+        "tasa": 0.5,
+        "error_abs_max": 1.0,
+        "no_comparables": 0
+      },
+      "despues": {
+        "valores": 18,
+        "series": 18,
+        "cumplen": 18,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      }
+    },
+    "T5_grafico_histograma_valores": {
+      "antes": {
+        "valores": 984,
+        "series": 18,
+        "cumplen": 501,
+        "tasa": 0.509146,
+        "error_abs_max": 5404.376094206257,
+        "no_comparables": 0
+      },
+      "despues": {
+        "valores": 993,
+        "series": 18,
+        "cumplen": 993,
+        "tasa": 1.0,
+        "error_abs_max": 0.0,
+        "no_comparables": 0
+      }
+    }
+  },
+  "transformaciones_series_usadas": {
+    "antes": [
+      "PN01207PM",
+      "PN01205PM",
+      "PN01206PM",
+      "PN01273PM",
+      "PN01271PM",
+      "PN01277PM",
+      "RD14265DQ",
+      "RD14299DQ",
+      "RD14930DQ",
+      "PN02507AQ",
+      "RD15243DQ",
+      "PN03501MQ",
+      "RD15553DA",
+      "RD15548DA",
+      "PM40027BA",
+      "PM04863AA",
+      "PM04923AA",
+      "PM05043AA"
+    ],
+    "despues": [
+      "PN01207PM",
+      "PN01205PM",
+      "PN01206PM",
+      "PN01273PM",
+      "PN01271PM",
+      "PN01277PM",
+      "RD14265DQ",
+      "RD14299DQ",
+      "RD14930DQ",
+      "PN02507AQ",
+      "RD15243DQ",
+      "PN03501MQ",
+      "RD15519DA",
+      "RD15553DA",
+      "RD15603DA",
+      "PM04863AA",
+      "PM04923AA",
+      "PM05043AA"
+    ]
+  },
+  "cliente_backend_series_anuales": {
+    "antes": [
+      {
+        "serie": "RD15519DA",
+        "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "recuperada_con_rango_AAAA": false
+      },
+      {
+        "serie": "RD15553DA",
+        "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "recuperada_con_rango_AAAA": true
+      },
+      {
+        "serie": "RD15603DA",
+        "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "recuperada_con_rango_AAAA": false
+      },
+      {
+        "serie": "RD15548DA",
+        "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "recuperada_con_rango_AAAA": true
+      },
+      {
+        "serie": "PM40027BA",
+        "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "recuperada_con_rango_AAAA": true
+      },
+      {
+        "serie": "PM04863AA",
+        "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "recuperada_con_rango_AAAA": true
+      },
+      {
+        "serie": "PM04923AA",
+        "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "recuperada_con_rango_AAAA": true
+      },
+      {
+        "serie": "PM05043AA",
+        "error_cliente": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "recuperada_con_rango_AAAA": true
+      }
+    ],
+    "despues": []
+  },
+  "transformaciones_graficos_reales": {
+    "antes": {
+      "nivel_sin_transformar": {
+        "valores": 2045,
+        "consultas": 29,
+        "error_abs_max": 0.0,
+        "cumplen_1e-9": 2045,
+        "cumplen_1e-9_vs_redondeo4": 441
+      },
+      "pct_nativa_no_recalculada": {
+        "valores": 360,
+        "consultas": 8,
+        "error_abs_max": 0.0,
+        "cumplen_1e-9": 360,
+        "cumplen_1e-9_vs_redondeo4": 2
+      },
+      "variacion_recalculada": {
+        "valores": 749,
+        "consultas": 19,
+        "error_abs_max": 4.97678892648068e-05,
+        "cumplen_1e-9": 92,
+        "cumplen_1e-9_vs_redondeo4": 749
+      }
+    },
+    "despues": {
+      "nivel_sin_transformar": {
+        "valores": 2696,
+        "consultas": 35,
+        "error_abs_max": 0.0,
+        "cumplen_1e-9": 2696,
+        "cumplen_1e-9_vs_redondeo4": 696
+      },
+      "pct_nativa_no_recalculada": {
+        "valores": 372,
+        "consultas": 8,
+        "error_abs_max": 0.0,
+        "cumplen_1e-9": 372,
+        "cumplen_1e-9_vs_redondeo4": 3
+      },
+      "variacion_recalculada": {
+        "valores": 1127,
+        "consultas": 24,
+        "error_abs_max": 4.97678892648068e-05,
+        "cumplen_1e-9": 100,
+        "cumplen_1e-9_vs_redondeo4": 1127
+      }
+    }
+  },
+  "instancias_con_fallo": [
+    {
+      "id": "amb_07",
+      "split": "test",
+      "tipo": "ambigua",
+      "perfil": "profesional",
+      "categoria": "persiste",
+      "antes": {
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "overview": null,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "latencia_s": 22.54
+      },
+      "despues": {
+        "estado": "aclaracion",
+        "http_status": 200,
+        "n_vistas": 0,
+        "overview": false,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "[clarification] ¿Te refieres a reservas internacionales netas o a otro tipo de reservas?",
+        "latencia_s": 13.28
+      },
+      "nota": "Cambia el modo de fallo: antes 502 sin datos; ahora pide aclaración ('¿reservas internacionales netas u otro tipo?'). El golden set espera 'responder' (no 'aclarar'), por eso cuenta como fallo; es una conducta defendible ante 'reservas'."
+    },
+    {
+      "id": "can_01",
+      "split": "test",
+      "tipo": "canonica",
+      "perfil": "ciudadano",
+      "categoria": "nuevo_fallo",
+      "antes": {
+        "estado": "ok",
+        "http_status": 200,
+        "n_vistas": 4,
+        "overview": false,
+        "tipos": [
+          "kpi",
+          "line",
+          "bar_signed",
+          "bar_grouped"
+        ],
+        "series_codes": [
+          "PN01271PM",
+          "PN01276PM"
+        ],
+        "rango": "2021-01..2024-12",
+        "error": null,
+        "latencia_s": 28.67
+      },
+      "despues": {
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "overview": null,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "Respuesta inválida desde la fuente de datos.",
+        "latencia_s": 21.92
+      },
+      "nota": "Fallo transitorio de la API BCRP (respuesta no JSON → 'Respuesta inválida'). Mismas series y rango que antes (PN01271PM, PN01276PM, 2021-01..2024-12). Reintento aislado en proceso tras la corrida: ok, 4 vistas. No es regresión del código."
+    },
+    {
+      "id": "can_03",
+      "split": "dev",
+      "tipo": "canonica",
+      "perfil": "estudiante",
+      "categoria": "corregido",
+      "antes": {
+        "estado": "error",
+        "http_status": 422,
+        "n_vistas": 0,
+        "overview": null,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "No se pudo interpretar la consulta: name 'get_catalog' is not defined",
+        "latencia_s": 5.54
+      },
+      "despues": {
+        "estado": "ok",
+        "http_status": 200,
+        "n_vistas": 5,
+        "overview": false,
+        "tipos": [
+          "kpi",
+          "line",
+          "bar_signed",
+          "area",
+          "bar_level"
+        ],
+        "series_codes": [
+          "RD12990DM"
+        ],
+        "rango": "2021-10..2026-10",
+        "error": null,
+        "latencia_s": 15.51
+      },
+      "nota": "Cuenta como corregido para la métrica OE2 (5 vistas sin error), pero el contenido es incorrecto: responde con RD12990DM (Oro en Lima, producción minera) y rango por defecto 2021-10..2026-10 en lugar del IPC de Lima 2023. Error de selección de serie (OE1/planificador), no de graficación."
+    },
+    {
+      "id": "can_04",
+      "split": "test",
+      "tipo": "canonica",
+      "perfil": "ciudadano",
+      "categoria": "persiste",
+      "antes": {
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "overview": null,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "latencia_s": 22.88
+      },
+      "despues": {
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "overview": null,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "latencia_s": 21.32
+      },
+      "nota": "Persiste: el planificador elige series históricas CD111xxDA (compendio 1950-1957) para 'dólar en 2024'; la API no tiene datos en ese rango. Selección de serie."
+    },
+    {
+      "id": "can_09",
+      "split": "dev",
+      "tipo": "canonica",
+      "perfil": "profesional",
+      "categoria": "corregido",
+      "antes": {
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "overview": null,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "latencia_s": 19.54
+      },
+      "despues": {
+        "estado": "ok",
+        "http_status": 200,
+        "n_vistas": 4,
+        "overview": false,
+        "tipos": [
+          "kpi",
+          "line",
+          "bar_grouped",
+          "area"
+        ],
+        "series_codes": [
+          "PM04863AA",
+          "PN01728AM"
+        ],
+        "rango": "2024-01..2024-12",
+        "error": null,
+        "latencia_s": 25.65
+      },
+      "nota": "Ahora responde (PM04863AA vs PN01728AM, 2024) con 4 vistas; antes fallaba por rango de serie anual (corregido por el envío de rangos según frecuencia, 156256f)."
+    },
+    {
+      "id": "cmp_09",
+      "split": "test",
+      "tipo": "comparacion",
+      "perfil": "estudiante",
+      "categoria": "corregido",
+      "antes": {
+        "estado": "error",
+        "http_status": 422,
+        "n_vistas": 0,
+        "overview": null,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "No se pudo interpretar la consulta: name 'get_catalog' is not defined",
+        "latencia_s": 4.0
+      },
+      "despues": {
+        "estado": "ok",
+        "http_status": 200,
+        "n_vistas": 5,
+        "overview": false,
+        "tipos": [
+          "kpi",
+          "line",
+          "bar_signed",
+          "bar_level",
+          "area"
+        ],
+        "series_codes": [
+          "RD12990DM"
+        ],
+        "rango": "2021-10..2026-10",
+        "error": null,
+        "latencia_s": 17.12
+      },
+      "nota": "Igual que can_03: 5 vistas sin error pero con RD12990DM (Oro en Lima) y rango por defecto; no compara PBI y desempleo. Corregido solo en el sentido estricto de OE2."
+    },
+    {
+      "id": "cmp_10",
+      "split": "dev",
+      "tipo": "comparacion",
+      "perfil": "ciudadano",
+      "categoria": "corregido",
+      "antes": {
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "overview": null,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "Sin datos parseables para la serie PD04637PD.",
+        "latencia_s": 18.65
+      },
+      "despues": {
+        "estado": "ok",
+        "http_status": 200,
+        "n_vistas": 4,
+        "overview": false,
+        "tipos": [
+          "kpi",
+          "line",
+          "bar_signed",
+          "bar_grouped"
+        ],
+        "series_codes": [
+          "PD04637PD",
+          "PD04638PD"
+        ],
+        "rango": "2024-01..2024-12",
+        "error": null,
+        "latencia_s": 21.77
+      },
+      "nota": "Ahora responde con series diarias PD04637PD/PD04638PD (af08f4c: fechas diarias)."
+    },
+    {
+      "id": "reg_03",
+      "split": "dev",
+      "tipo": "regional",
+      "perfil": "profesional",
+      "categoria": "corregido",
+      "antes": {
+        "estado": "ok",
+        "http_status": 200,
+        "n_vistas": 7,
+        "overview": true,
+        "tipos": [
+          "line",
+          "bar_signed",
+          "line",
+          "histogram",
+          "bar_signed",
+          "bar_signed",
+          "bar_signed"
+        ],
+        "series_codes": [
+          "RD12952DM",
+          "RD12953DM",
+          "RD12954DM",
+          "RD12955DM",
+          "RD12956DM",
+          "RD12957DM"
+        ],
+        "rango": "2024-01..2024-12",
+        "error": null,
+        "latencia_s": 19.1
+      },
+      "despues": {
+        "estado": "ok",
+        "http_status": 200,
+        "n_vistas": 6,
+        "overview": true,
+        "tipos": [
+          "line",
+          "bar_signed",
+          "line",
+          "histogram",
+          "bar_signed",
+          "bar_signed"
+        ],
+        "series_codes": [
+          "RD12952DM",
+          "RD12953DM",
+          "RD12954DM",
+          "RD12955DM",
+          "RD12956DM",
+          "RD12957DM"
+        ],
+        "rango": "2024-01..2024-12",
+        "error": null,
+        "latencia_s": 16.38
+      },
+      "nota": "Panorama regional: 7 → 6 vistas (48942c3 limita el panorama a 6)."
+    },
+    {
+      "id": "reg_06",
+      "split": "dev",
+      "tipo": "regional",
+      "perfil": "ciudadano",
+      "categoria": "persiste",
+      "antes": {
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "overview": null,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "latencia_s": 7.6
+      },
+      "despues": {
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "overview": null,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "latencia_s": 6.48
+      },
+      "nota": "Persiste: RD13356DM (Cusco) con rango por defecto 2021-10..2026-10 en lugar de 2015-2019; la API no devuelve datos (y con 2015-2019 responde no JSON)."
+    },
+    {
+      "id": "typ_03",
+      "split": "test",
+      "tipo": "typo",
+      "perfil": "estudiante",
+      "categoria": "corregido",
+      "antes": {
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "overview": null,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "latencia_s": 14.11
+      },
+      "despues": {
+        "estado": "ok",
+        "http_status": 200,
+        "n_vistas": 4,
+        "overview": false,
+        "tipos": [
+          "kpi",
+          "line",
+          "bar_grouped",
+          "area"
+        ],
+        "series_codes": [
+          "PM04865AA",
+          "PN01728AM"
+        ],
+        "rango": "2024-01..2024-12",
+        "error": null,
+        "latencia_s": 27.18
+      },
+      "nota": "Ahora responde (PM04865AA vs PN01728AM, 2024) con 4 vistas; misma causa que can_09."
+    },
+    {
+      "id": "typ_06",
+      "split": "test",
+      "tipo": "typo",
+      "perfil": "ciudadano",
+      "categoria": "corregido",
+      "antes": {
+        "estado": "ok",
+        "http_status": 200,
+        "n_vistas": 7,
+        "overview": true,
+        "tipos": [
+          "line",
+          "bar_signed",
+          "line",
+          "area",
+          "line",
+          "line",
+          "bar_signed"
+        ],
+        "series_codes": [
+          "RD12952DM",
+          "RD12953DM",
+          "RD12954DM",
+          "RD12955DM",
+          "RD12956DM",
+          "RD12957DM"
+        ],
+        "rango": "2021-10..2026-10",
+        "error": null,
+        "latencia_s": 25.61
+      },
+      "despues": {
+        "estado": "ok",
+        "http_status": 200,
+        "n_vistas": 6,
+        "overview": true,
+        "tipos": [
+          "line",
+          "bar_signed",
+          "line",
+          "area",
+          "line",
+          "line"
+        ],
+        "series_codes": [
+          "RD12952DM",
+          "RD12953DM",
+          "RD12954DM",
+          "RD12955DM",
+          "RD12956DM",
+          "RD12957DM"
+        ],
+        "rango": "2021-10..2026-10",
+        "error": null,
+        "latencia_s": 22.69
+      },
+      "nota": "Panorama regional: 7 → 6 vistas (48942c3)."
+    },
+    {
+      "id": "typ_07",
+      "split": "test",
+      "tipo": "typo",
+      "perfil": "estudiante",
+      "categoria": "persiste",
+      "antes": {
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "overview": null,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "latencia_s": 13.43
+      },
+      "despues": {
+        "estado": "error",
+        "http_status": 502,
+        "n_vistas": 0,
+        "overview": null,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "La API no devolvió observaciones para el rango solicitado. Verifique que las fechas estén dentro del período publicado de la serie.",
+        "latencia_s": 14.5
+      },
+      "nota": "Persiste: 'esportaciones' → RD38153BM (exportaciones de Amazonas) sin datos en 2023. Selección de serie."
+    },
+    {
+      "id": "typ_08",
+      "split": "test",
+      "tipo": "typo",
+      "perfil": "profesional",
+      "categoria": "persiste",
+      "antes": {
+        "estado": "error",
+        "http_status": 422,
+        "n_vistas": 0,
+        "overview": null,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "No se pudo interpretar la consulta: name 'get_catalog' is not defined",
+        "latencia_s": 22.25
+      },
+      "despues": {
+        "estado": "fuera_de_dominio",
+        "http_status": 200,
+        "n_vistas": 0,
+        "overview": false,
+        "tipos": [],
+        "series_codes": null,
+        "rango": "None..None",
+        "error": "[out_of_domain] Tu consulta está fuera del alcance de MacroAnalytics: solo respondo consultas sobre indicadores económicos del Perú publicados por el BCRP. Prueba, por ejemplo, con inflación, tipo de cambio, PBI o producción minera.",
+        "latencia_s": 13.43
+      },
+      "nota": "Cambia el modo de fallo: antes 422 (get_catalog no definido); ahora la guarda de dominio la rechaza ('sin vocabulario económico': no reconoce la errata 'desempelo'). Falso negativo de dominio."
+    }
+  ],
+  "conteo_categorias": {
+    "corregido": 7,
+    "persiste": 5,
+    "nuevo_fallo": 1
+  },
+  "incumplimientos_reales_despues": [
+    {
+      "id": "can_07",
+      "tipo": "canonica",
+      "split": "test",
+      "perfil": "ciudadano",
+      "regla": "R9b",
+      "cumple": false,
+      "grafico": "bar_signed",
+      "detalle": "value_kind=monthly_pct"
+    },
+    {
+      "id": "can_08",
+      "tipo": "canonica",
+      "split": "dev",
+      "perfil": "estudiante",
+      "regla": "R9b",
+      "cumple": false,
+      "grafico": "bar_signed",
+      "detalle": "value_kind=monthly_pct"
+    },
+    {
+      "id": "can_12",
+      "tipo": "canonica",
+      "split": "test",
+      "perfil": "profesional",
+      "regla": "R9b",
+      "cumple": false,
+      "grafico": "bar_signed",
+      "detalle": "value_kind=annual_pct"
+    },
+    {
+      "id": "cmp_01",
+      "tipo": "comparacion",
+      "split": "test",
+      "perfil": "profesional",
+      "regla": "R9b",
+      "cumple": false,
+      "grafico": "bar_signed",
+      "detalle": "value_kind=monthly_pct"
+    },
+    {
+      "id": "cmp_02",
+      "tipo": "comparacion",
+      "split": "dev",
+      "perfil": "profesional",
+      "regla": "R9b",
+      "cumple": false,
+      "grafico": "bar_signed",
+      "detalle": "value_kind=monthly_pct"
+    },
+    {
+      "id": "cmp_07",
+      "tipo": "comparacion",
+      "split": "test",
+      "perfil": "profesional",
+      "regla": "R9b",
+      "cumple": false,
+      "grafico": "bar_signed",
+      "detalle": "value_kind=monthly_pct"
+    },
+    {
+      "id": "typ_01",
+      "tipo": "typo",
+      "split": "dev",
+      "perfil": "ciudadano",
+      "regla": "R9b",
+      "cumple": false,
+      "grafico": "bar_signed",
+      "detalle": "value_kind=monthly_pct"
+    },
+    {
+      "id": "typ_05",
+      "tipo": "typo",
+      "split": "test",
+      "perfil": "profesional",
+      "regla": "R9b",
+      "cumple": false,
+      "grafico": "bar_signed",
+      "detalle": "value_kind=monthly_pct"
+    }
+  ],
+  "incumplimientos_sinteticos_despues_excepto_R9b": [],
+  "costo": {
+    "antes": {
+      "presupuesto_usd": 0.48,
+      "gasto_estimado_usd": 0.017563,
+      "llamadas": 34,
+      "por_modelo": {
+        "gpt-4o-mini": {
+          "tokens_entrada": 77217,
+          "tokens_salida": 9967,
+          "usd": 0.017563,
+          "llamadas": 34
+        }
+      },
+      "nota": "Estimación = tokens reportados por la API × precios de config.yaml."
+    },
+    "despues": {
+      "presupuesto_usd": 0.5,
+      "gasto_estimado_usd": 0.021621,
+      "llamadas": 38,
+      "por_modelo": {
+        "gpt-4o-mini": {
+          "tokens_entrada": 97823,
+          "tokens_salida": 11580,
+          "usd": 0.021621,
+          "llamadas": 38
+        }
+      },
+      "nota": "Estimación = tokens reportados por la API × precios de config.yaml."
+    },
+    "reintento_can_01": {
+      "presupuesto_usd": 0.05,
+      "gasto_estimado_usd": 0.000754,
+      "llamadas": 1,
+      "por_modelo": {
+        "gpt-4o-mini": {
+          "tokens_entrada": 3981,
+          "tokens_salida": 262,
+          "usd": 0.000754,
+          "llamadas": 1
+        }
+      },
+      "nota": "Estimación = tokens reportados por la API × precios de config.yaml."
+    },
+    "total_estimado_usd": 0.022375
+  },
+  "abortado_despues": null,
+  "estado_backend": {
+    "antes": {
+      "bd": true,
+      "catalogo_series": 16922,
+      "catalogo_fuente": "Supabase · series_metadata"
+    },
+    "despues": {
+      "bd": true,
+      "catalogo_series": 16922,
+      "catalogo_fuente": "Supabase · series_metadata"
+    }
+  },
+  "sensibilidad_can_01": {
+    "reintento": {
+      "id": "can_01",
+      "estado": "ok",
+      "http_status": 200,
+      "n_vistas": 4,
+      "tipos": [
+        "kpi",
+        "line",
+        "bar_signed",
+        "bar_grouped"
+      ],
+      "latencia_s": 29.690936099970713,
+      "series_codes": [
+        "PN01271PM",
+        "PN01276PM"
+      ],
+      "date_from": "2021-01",
+      "date_to": "2024-12",
+      "error": null,
+      "fetch_errors": [
+        null
+      ],
+      "costo": {
+        "presupuesto_usd": 0.05,
+        "gasto_estimado_usd": 0.000754,
+        "llamadas": 1,
+        "por_modelo": {
+          "gpt-4o-mini": {
+            "tokens_entrada": 3981,
+            "tokens_salida": 262,
+            "usd": 0.000754,
+            "llamadas": 1
+          }
+        },
+        "nota": "Estimación = tokens reportados por la API × precios de config.yaml."
+      },
+      "fecha_utc": "2026-10-14T05:19:24+00:00"
+    },
+    "test_pct_3_a_6_si_can_01_se_cuenta_con_el_reintento": 0.8709677419354839,
+    "nota": "No reemplaza la métrica principal; solo muestra el efecto del fallo transitorio."
+  },
+  "notas_metodologicas": [
+    "Misma configuración que la línea base: en proceso main.nl_query(NLQueryRequest, username='eval_oe2'); WEB_CONTEXT_PROVIDER=ddg (declarado en procedencia); mismas 44 instancias (31 test); misma malla sintética; misma rutina de transformaciones.",
+    "Adaptación mínima de run_oe2.py: nl_query puede devolver kind=out_of_domain o kind=clarification (HTTP 200, sin gráficos). Se registran como estado 'fuera_de_dominio'/'aclaracion' con 0 vistas y cuentan como fallo de la métrica 3–6 (todas las instancias evaluadas esperan 'responder'; las de 'aclarar' ya estaban excluidas). Esas respuestas no traen openai_usage: su gasto LLM (≤2 llamadas) no entra en el estimado.",
+    "Reglas re-derivadas: app/charts/chart_selector.py no cambió entre b0589c9 y fbb0273 (git diff vacío), por lo que R1–R12 se mantienen. series_traits.py cambió 'diaria' de 12 a 252 períodos/año (afecta solo a R5 con series diarias: ya no son elegibles para mapa de calor). R9b sigue siendo una NO-regla (formulación anterior de la Tabla 23); el código mantiene bar_signed con la tasa nativa, conforme a R9.",
+    "Conformidad real: las verificaciones dependen de qué consultas responden; los denominadores difieren entre corridas.",
+    "Transformaciones: misma rutina y semilla. El conjunto de series anuales cambió (RD15519DA y RD15603DA reemplazan a RD15548DA y PM40027BA) porque ahora el cliente del backend sí obtiene series anuales (156256f) y el estrato se llena en otro orden; ya no hizo falta el rodeo por rango AAAA. Son 18 series en ambas corridas.",
+    "El criterio OE2 (3–6 vistas sin error) no evalúa si la serie elegida es la pedida: can_03 y cmp_09 pasan a 'ok' con una serie equivocada (RD12990DM).",
+    "Latencias de reloj con API BCRP en vivo y OpenAI: varianza entre corridas esperable. Además, durante esta corrida se ejecutaron en paralelo otras evaluaciones (OE3/OE4/sistema, archivos 20261014-0509..0518), que comparten la API BCRP y OpenAI; la latencia puede estar levemente inflada."
+  ]
+}
