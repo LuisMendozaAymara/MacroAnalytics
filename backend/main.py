@@ -564,6 +564,63 @@ async def rag_reindex(req: ReindexRequest, username: str = Depends(require_admin
     )
 
 
+def _track_non_result(
+    req: NLQueryRequest,
+    *,
+    username: str | None,
+    kind: str,
+    t0: float,
+    message: str = "",
+    tokens: dict | None = None,
+    success: bool = True,
+    error: str | None = None,
+) -> None:
+    """Registra en user_queries y rag_query_logs las consultas sin gráficos.
+
+    Negativas (fuera de dominio), aclaraciones y errores no dejaban traza: la
+    trazabilidad de la evaluación (OE4) solo contaba las consultas con resultado.
+    Se guarda una fila mínima con el tipo de salida en ``analysis_type`` / ``source``.
+    """
+    from app.admin.rag_log import save_rag_log
+
+    tokens = tokens or {}
+    prompt_t = int(tokens.get("prompt_tokens", 0) or 0)
+    completion_t = int(tokens.get("completion_tokens", 0) or 0)
+    cost = estimate_total_cost(prompt_tokens=prompt_t, completion_tokens=completion_t)
+    execution_ms = int((time.monotonic() - t0) * 1000)
+    asyncio.create_task(
+        register_query(
+            series_codes=[],
+            series_names=[],
+            date_from=None,
+            date_to=None,
+            analysis_type=kind,
+            chart_type=None,
+            query_text=req.query_text or (req.clarification_answer or ""),
+            session_id=req.session_id,
+            execution_ms=execution_ms,
+            username=username,
+            success=success,
+            chart_count=0,
+            tokens_total=int(tokens.get("total_tokens", 0) or 0),
+            estimated_cost_usd=cost,
+            error_message=error,
+        )
+    )
+    asyncio.create_task(
+        save_rag_log(
+            query_text=req.query_text or (req.clarification_answer or ""),
+            source=f"query_{kind}"[:32],
+            docs=[],
+            response_text=message or error or None,
+            tokens_total=int(tokens.get("total_tokens", 0) or 0) or None,
+            estimated_cost_usd=cost or None,
+            username=username,
+            session_id=req.session_id or None,
+        )
+    )
+
+
 @app.post("/query")
 async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
     """
@@ -589,6 +646,10 @@ async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
             detail={"query_text": req.query_text[:500]},
             username=username,
         )
+        _track_non_result(
+            req, username=username, kind="error", t0=t0, success=False,
+            error=f"HTTP 422: no se pudo interpretar la consulta: {exc}"[:2000],
+        )
         raise HTTPException(status_code=422, detail=f"No se pudo interpretar la consulta: {exc}")
 
     if isinstance(outcome, OutOfDomain):
@@ -598,6 +659,10 @@ async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
             message=f"Consulta fuera de dominio ({outcome.reason})",
             detail={"query_text": req.query_text[:500]},
             username=username,
+        )
+        _track_non_result(
+            req, username=username, kind="out_of_domain", t0=t0,
+            message=f"{outcome.reason}: {outcome.message}", tokens=outcome.openai_tokens,
         )
         return OutOfDomainResponse(
             original_query=outcome.original_query,
@@ -610,6 +675,10 @@ async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
     if isinstance(outcome, ClarificationNeeded) and outcome.ask_user:
         # Consulta genuinamente ambigua: se devuelven las opciones para que el usuario
         # elija; su elección vuelve como clarification_answer + clarification_context.
+        _track_non_result(
+            req, username=username, kind="clarification", t0=t0,
+            message=outcome.question, tokens=outcome.openai_tokens,
+        )
         return ClarificationResponse(
             original_query=outcome.original_query,
             interpretation=outcome.interpretation,
@@ -645,7 +714,14 @@ async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
         username=username,
         session_id=req.session_id,
     )
-    response = await _build_query_response(req, result, t0, username=username)
+    try:
+        response = await _build_query_response(req, result, t0, username=username)
+    except HTTPException as exc:
+        _track_non_result(
+            req, username=username, kind="error", t0=t0, success=False,
+            error=f"HTTP {exc.status_code}: {exc.detail}"[:2000], tokens=result.openai_tokens,
+        )
+        raise
     payload = response.model_dump()
     payload["kind"] = "result"
     return payload

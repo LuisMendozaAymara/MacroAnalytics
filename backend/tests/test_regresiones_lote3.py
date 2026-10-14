@@ -389,3 +389,71 @@ def test_consultas_canonicas_no_piden_aclaracion(sin_llm, texto):
     r = asyncio.run(orch.plan_query(texto))
     assert isinstance(r, orch.OrchestrationResult)
 
+
+# ---------------------------------------------------------------------------
+# Issue 5 — negativas, aclaraciones y errores dejan traza
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def trazas(monkeypatch):
+    import app.admin.rag_log as rag_log
+
+    filas: list[dict] = []
+
+    async def fake_register(*_a, **kw):
+        filas.append({"tabla": "user_queries", **kw})
+
+    async def fake_rag_log(**kw):
+        filas.append({"tabla": "rag_query_logs", **kw})
+
+    async def nada(*_a, **_kw):
+        return None
+
+    monkeypatch.setattr(main, "register_query", fake_register)
+    monkeypatch.setattr(rag_log, "save_rag_log", fake_rag_log)
+    monkeypatch.setattr(main, "log_event", nada)
+    return filas
+
+
+async def _consultar(texto: str) -> dict | int:
+    req = main.NLQueryRequest(query_text=texto, session_id="sesion-prueba")
+    try:
+        out = await main.nl_query(req, username="usuario_prueba")
+    except HTTPException as exc:
+        out = exc.status_code
+    await asyncio.sleep(0)  # deja correr las tareas de registro
+    await asyncio.sleep(0)
+    return out
+
+
+@pytest.mark.parametrize("texto, kind", [
+    ("Escribe un poema sobre el mar", "out_of_domain"),
+    ("cobre", "clarification"),
+])
+def test_negativas_y_aclaraciones_quedan_registradas(sin_llm, trazas, texto, kind):
+    out = asyncio.run(_consultar(texto))
+    assert out["kind"] == kind
+    uq = [f for f in trazas if f["tabla"] == "user_queries"]
+    rl = [f for f in trazas if f["tabla"] == "rag_query_logs"]
+    assert len(uq) == 1 and uq[0]["analysis_type"] == kind
+    assert uq[0]["session_id"] == "sesion-prueba" and uq[0]["series_codes"] == []
+    assert len(rl) == 1 and rl[0]["source"] == f"query_{kind}"
+    assert rl[0]["session_id"] == "sesion-prueba"
+
+
+def test_errores_quedan_registrados(sin_llm, trazas, monkeypatch):
+    async def falla(*_a, **_kw):
+        raise HTTPException(status_code=404, detail="No hay datos publicados")
+
+    monkeypatch.setattr(main, "_build_query_response", falla)
+    import app.nlq.rag_enrichment as enrich
+
+    async def sin_enriquecer(_q, result, **_kw):
+        return result
+
+    monkeypatch.setattr(enrich, "enrich_query_with_rag", sin_enriquecer)
+    out = asyncio.run(_consultar("Evolución del PBI mensual desde 2019 hasta 2024"))
+    assert out == 404
+    uq = [f for f in trazas if f["tabla"] == "user_queries"]
+    assert len(uq) == 1 and uq[0]["success"] is False and uq[0]["analysis_type"] == "error"
+    assert "404" in uq[0]["error_message"]

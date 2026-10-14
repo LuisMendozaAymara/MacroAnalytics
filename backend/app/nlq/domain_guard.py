@@ -195,6 +195,8 @@ class OutOfDomain:
     reason: str
     suggestions: list[str]
     used_llm: bool = False
+    # Tokens del planificador LLM que emitió el juicio (para la traza de costos).
+    openai_tokens: dict[str, int] | None = None
 
 
 _SUGGESTIONS = [

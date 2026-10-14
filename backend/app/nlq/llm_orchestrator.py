@@ -1444,6 +1444,7 @@ async def _plan_with_openai(
     )
     if refusal is not None:
         debug(f"Consulta fuera de dominio ({refusal.reason}): {query_text[:80]}")
+        refusal.openai_tokens = token_usage
         return refusal
     if action == "fuera_de_dominio":
         # Hay vocabulario económico fuerte: no se acepta la negativa del LLM. Antes se
@@ -1473,6 +1474,7 @@ async def _plan_with_openai(
             return fallback
     if isinstance(outcome, ClarificationNeeded):
         outcome.used_llm = True
+        outcome.openai_tokens = token_usage
         return outcome
 
     series_codes = outcome.series
