@@ -457,19 +457,23 @@ def format_rag_context_for_prompt(
     return text[:max_chars] + ("\n\n" if text else "")
 
 
-async def fetch_rag_context_for_planner(query: str) -> tuple[str, list[dict]]:
-    """Recupera contexto RAG unificado para el planificador (glosario + series)."""
-    if not is_rag_available():
-        return "", []
+async def fetch_rag_context_for_planner(query: str) -> tuple[str, list[dict], dict]:
+    """Recupera contexto RAG unificado para el planificador (glosario + series).
 
-    docs, _metrics = await retrieve(
+    Devuelve (contexto_formateado, documentos, métricas {embed_ms, search_ms}); las
+    métricas se reutilizan al registrar la traza para no guardarlas como 0.
+    """
+    if not is_rag_available():
+        return "", [], {}
+
+    docs, metrics = await retrieve(
         query,
         k=8,
         doc_types=["glossary", "methodology", "series"],
         max_distance=0.76,
         return_metrics=True,
     )
-    return format_rag_context_for_prompt(docs), docs
+    return format_rag_context_for_prompt(docs), docs, metrics
 
 
 def _content_hash(text: str) -> str:

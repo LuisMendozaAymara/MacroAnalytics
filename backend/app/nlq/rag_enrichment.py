@@ -64,7 +64,9 @@ async def enrich_query_with_rag(
     is_structured = session_id == "structured" or bool(series_codes)
 
     if result.rag_docs:
+        # Documentos ya recuperados por el planificador: se registran sus tiempos reales.
         docs = list(result.rag_docs)
+        metrics = dict(getattr(result, "rag_metrics", None) or metrics)
     elif query_text.strip():
         try:
             retrieved, metrics = await retrieve(

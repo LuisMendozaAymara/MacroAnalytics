@@ -295,3 +295,26 @@ def test_fix3_endpoint_pregunta_y_luego_ejecuta_la_opcion_elegida(monkeypatch):
     assert payload2["kind"] == "result"
     assert elegidos == [["PN07807NM"]]
 
+
+# ---------------------------------------------------------------------------
+# Fix 4: tiempos reales en la traza RAG del pipeline
+# ---------------------------------------------------------------------------
+
+def test_fix4_traza_reutiliza_tiempos_del_planificador(monkeypatch):
+    import app.admin.rag_log as rag_log
+    import app.analysis.rag as rag
+    from app.nlq.rag_enrichment import enrich_query_with_rag
+
+    guardados = []
+
+    async def fake_save(**k):
+        guardados.append(k)
+
+    monkeypatch.setattr(rag, "is_rag_available", lambda: True)
+    monkeypatch.setattr(rag_log, "save_rag_log", fake_save)
+    doc = {"doc_type": "series", "ref_id": "PN01273PM", "title": "IPC", "content": "x",
+           "category": "precios", "distance": 0.2, "similarity": 0.8}
+    res = orch.OrchestrationResult(["PN01273PM"], "2023-01", "2023-12", "evolution", 0.9, "x",
+                                   rag_docs=[doc], rag_metrics={"embed_ms": 140, "search_ms": 35})
+    asyncio.run(enrich_query_with_rag("inflación 2023", res))
+    assert guardados[0]["embed_ms"] == 140 and guardados[0]["search_ms"] == 35

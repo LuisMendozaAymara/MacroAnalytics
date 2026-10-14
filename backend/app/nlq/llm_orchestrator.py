@@ -44,6 +44,8 @@ class OrchestrationResult:
     rag_used: bool = False
     rag_docs: list[dict] | None = None
     openai_tokens: dict[str, int] | None = None
+    # Tiempos reales de la recuperación que produjo rag_docs (embed_ms, search_ms).
+    rag_metrics: dict[str, int] | None = None
 
 
 
@@ -452,6 +454,7 @@ def _auto_execute_from_rag_hits(
     *,
     interpretation: str = "",
     rag_docs: list[dict] | None = None,
+    rag_metrics: dict | None = None,
 ) -> OrchestrationResult:
     pool = sorted(
         hits,
@@ -485,6 +488,7 @@ def _auto_execute_from_rag_hits(
         used_llm=False,
         rag_used=True,
         rag_docs=rag_docs,
+        rag_metrics=rag_metrics,
     )
 
 
@@ -736,6 +740,7 @@ async def _plan_with_rag(
         return None
 
     rag_docs: list[dict] = []
+    rag_metrics: dict = {}
     try:
         from app.admin.rag_log import save_rag_log
 
@@ -743,6 +748,7 @@ async def _plan_with_rag(
             query_text, k=12, doc_types=["series"], max_distance=0.72, return_metrics=True
         )
         rag_docs = docs
+        rag_metrics = metrics
         await save_rag_log(
             query_text=query_text,
             source="nlq_planner",
@@ -804,6 +810,7 @@ async def _plan_with_rag(
                     used_llm=False,
                     rag_used=True,
                     rag_docs=rag_docs or None,
+                rag_metrics=rag_metrics or None,
                 )
 
         from app.analysis.rag import find_departmental_production_codes
@@ -824,6 +831,7 @@ async def _plan_with_rag(
                 used_llm=False,
                 rag_used=True,
                 rag_docs=rag_docs or None,
+                rag_metrics=rag_metrics or None,
             )
 
     good = [h for h in hits if _score(h) >= 0.35]
@@ -858,6 +866,7 @@ async def _plan_with_rag(
             good,
             interpretation="Encontré varios indicadores relacionados; los mostramos juntos.",
             rag_docs=rag_docs or None,
+            rag_metrics=rag_metrics or None,
         )
 
     return None
@@ -1143,9 +1152,12 @@ async def _plan_with_openai(
 
     rag_context = ""
     planner_rag_docs: list[dict] = []
+    planner_rag_metrics: dict = {}
     try:
         from app.analysis.rag import fetch_rag_context_for_planner
-        rag_context, planner_rag_docs = await fetch_rag_context_for_planner(query_text)
+        rag_context, planner_rag_docs, planner_rag_metrics = await fetch_rag_context_for_planner(
+            query_text
+        )
     except Exception:
         pass
 
@@ -1225,6 +1237,7 @@ async def _plan_with_openai(
     outcome = _correct_planner_outcome(query_text, outcome, candidates)
     outcome.rag_used = bool(planner_rag_docs)
     outcome.rag_docs = planner_rag_docs or None
+    outcome.rag_metrics = planner_rag_metrics or None
     outcome.openai_tokens = token_usage
     debug(
         f"Planificador OpenAI: {token_usage['total_tokens']} tokens "
@@ -1468,9 +1481,12 @@ async def _orchestrate_with_openai(query_text: str) -> OrchestrationResult:
 
     rag_context = ""
     orchestrator_rag_docs: list[dict] = []
+    orchestrator_rag_metrics: dict = {}
     try:
         from app.analysis.rag import fetch_rag_context_for_planner
-        rag_context, orchestrator_rag_docs = await fetch_rag_context_for_planner(query_text)
+        rag_context, orchestrator_rag_docs, orchestrator_rag_metrics = (
+            await fetch_rag_context_for_planner(query_text)
+        )
     except Exception:
         pass
 
@@ -1518,6 +1534,7 @@ async def _orchestrate_with_openai(query_text: str) -> OrchestrationResult:
     result = _build_orchestration_result(data, series_codes)
     result.rag_used = bool(orchestrator_rag_docs)
     result.rag_docs = orchestrator_rag_docs or None
+    result.rag_metrics = orchestrator_rag_metrics or None
     result.openai_tokens = token_usage
     debug(
         f"Orquestador OpenAI: {token_usage['total_tokens']} tokens "
