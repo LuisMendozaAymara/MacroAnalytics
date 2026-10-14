@@ -259,10 +259,30 @@ def _try_regional_mineral_overview(query_text: str) -> OrchestrationResult | Non
     )
 
 
+def _same_geography(code_a: str, code_b: str) -> bool:
+    """False si los grupos de dos series nombran departamentos distintos.
+
+    ``prefer_monthly_code`` empareja por nombre corto y «Total Exportaciones» de Piura
+    (trimestral) acababa en «Total Exportaciones» de Amazonas (mensual).
+    """
+    from app.catalog.metadata_catalog import get_catalog
+    from app.nlq.geography import detect_departments
+
+    cat = get_catalog()
+    a, b = cat.get(code_a), cat.get(code_b)
+    if not a or not b:
+        return True
+    return detect_departments(a.group or "") == detect_departments(b.group or "")
+
+
 def _prefer_monthly_series(outcome: OrchestrationResult) -> OrchestrationResult:
     from app.catalog.series_catalog import prefer_monthly_code
 
-    outcome.series = [prefer_monthly_code(c) for c in outcome.series]
+    preferred = []
+    for code in outcome.series:
+        monthly = prefer_monthly_code(code)
+        preferred.append(monthly if _same_geography(code, monthly) else code)
+    outcome.series = preferred
     return outcome
 
 
@@ -466,6 +486,44 @@ def _dedupe_series(outcome: OrchestrationResult) -> OrchestrationResult:
     return outcome
 
 
+# Palabras demasiado comunes en los nombres del catálogo para indicar el tema.
+_GENERIC_WORDS = frozenset({
+    "peru", "total", "nacional", "mensual", "millones", "miles", "valores", "indice",
+    "variacion", "porcentual", "promedio", "periodo", "segun", "sobre",
+})
+
+
+def _topic_words(text: str) -> set[str]:
+    from app.nlq.query_planner import normalize_text
+
+    return {
+        w for w in re.findall(r"[a-z]+", normalize_text(text or ""))
+        if len(w) >= 5 and w not in _GENERIC_WORDS
+    }
+
+
+def _rank_alternatives(query_text: str, original: str, alternatives: list[str]) -> list[str]:
+    """Ordena las candidatas de reemplazo por afinidad temática con la consulta y con la
+    serie que no tenía datos (antes se tomaba sin más la primera candidata RAG, p. ej.
+    «BCI Perú» en lugar de una serie de exportaciones)."""
+    from app.catalog.metadata_catalog import get_catalog
+    from app.nlq.typos import correct_query_typos
+
+    cat = get_catalog()
+    meta = cat.get(original)
+    sources = [
+        _topic_words(correct_query_typos(query_text)),
+        _topic_words(f"{meta.name_short} {meta.name}" if meta else ""),
+    ]
+
+    def score(code: str) -> int:
+        m = cat.get(code)
+        words = _topic_words(f"{m.name_short} {m.name} {m.group}" if m else "")
+        return sum(len(words & src) for src in sources)
+
+    return sorted(alternatives, key=score, reverse=True)
+
+
 def _enforce_coverage(query_text: str, outcome: OrchestrationResult) -> OrchestrationResult:
     """Garantiza que el plan tenga series con datos (según catálogo) en su periodo.
 
@@ -510,10 +568,10 @@ def _enforce_coverage(query_text: str, outcome: OrchestrationResult) -> Orchestr
     if not explicit and not stale and window:
         return _use_latest_window()
 
-    alternatives = [
+    alternatives = _rank_alternatives(query_text, original, [
         c for c in (outcome.alternatives or [])
         if c not in outcome.series and covers_period(c, df, dt) is True
-    ]
+    ])
     if alternatives:
         outcome.series = alternatives[:1]
         _fix_analysis_type_for_count(outcome)
@@ -1542,7 +1600,7 @@ async def _plan_with_openai(
     outcome.alternatives = [
         str(c["code"]).upper() for c in candidates
         if c.get("code") and str(c["code"]).upper() not in outcome.series
-    ][:10]
+    ]
     outcome.rag_used = bool(planner_rag_docs)
     outcome.rag_docs = planner_rag_docs or None
     outcome.rag_metrics = planner_rag_metrics or None

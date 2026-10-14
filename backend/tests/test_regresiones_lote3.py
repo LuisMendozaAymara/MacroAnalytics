@@ -577,3 +577,22 @@ def test_candidatos_del_planificador_usan_la_consulta_corregida(sin_llm):
     cands = asyncio.run(gather_planner_candidates("esportaciones del peru 2023"))
     sin_typo = asyncio.run(gather_planner_candidates("exportaciones del peru 2023"))
     assert [c["code"] for c in cands[:10]] == [c["code"] for c in sin_typo[:10]]
+
+
+# ---------------------------------------------------------------------------
+# Reemplazo de series sin datos: misma geografía y afinidad temática
+# ---------------------------------------------------------------------------
+
+def test_preferir_mensual_no_cambia_de_departamento():
+    # «Total Exportaciones» de Piura (trimestral) no es la de Amazonas (mensual).
+    out = orch.OrchestrationResult(
+        series=["RD40803BQ"], date_from="2023-01", date_to="2023-12",
+        analysis_type="evolution", confidence=0.8, explanation="",
+    )
+    assert orch._prefer_monthly_series(out).series == ["RD40803BQ"]
+
+
+def test_reemplazo_elige_la_candidata_mas_afin_al_tema():
+    alts = ["PN41806SM", "PN41814SM", "PN38714BM"]  # BCI Perú ×2, exportaciones
+    ranked = orch._rank_alternatives("esportaciones del peru 2023", "RD40803BQ", alts)
+    assert ranked[0] == "PN38714BM"
