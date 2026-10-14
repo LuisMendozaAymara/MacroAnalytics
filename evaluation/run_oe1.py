@@ -3,6 +3,11 @@
 Experimento numérico sobre las instancias del golden set cuyo ``tipo`` está en
 ``config.yaml :: golden_set.tipos_series`` (canonica, regional, comparacion, ambigua, typo).
 
+Golden set: por defecto el ACTIVO (``config.yaml :: golden_set_activo``, v2); ``--golden`` permite
+otra ruta. ``--splits`` (por defecto ``test``) limita las instancias evaluadas: con v2, ``dev`` son
+las 70 instancias de v1 (ya usadas para calibrar) y ``test`` las 150 nuevas retenidas, que son las
+cifras de la tesis. El sha256 del golden set usado queda en la procedencia.
+
 Configuraciones comparadas
 --------------------------
 (a) ``bm25``        Línea base léxica: ``rank_bm25.BM25Okapi`` (k1=1.5, b=0.75, epsilon=0.25,
@@ -13,9 +18,15 @@ Configuraciones comparadas
 (b) ``denso``       ``app.analysis.rag.retrieve(query, doc_types=['series'], k=PROF,
                     max_distance=1.0)``: embeddings sin expansión ni reordenamiento.
 (c) ``denso_exp``   Igual que (b) pero con ``expand_query_for_rag(query)`` como texto de consulta.
-(d) ``plataforma``  ``series_candidates_for_query(query, k=12, max_distance=0.72)``: expansión +
-                    ``_rerank_series_hits`` + ``expand_regional_candidates`` (lo que usa el
-                    planificador). Aplica su propio umbral 0,72, por lo que puede devolver < k.
+(d) ``plataforma``  ``series_candidates_for_query(query, k=12, max_distance=0.72)``: desde el
+                    commit 8ab1b7b es HÍBRIDA: ranking denso de la consulta SIN expansión
+                    (pgvector, profundidad 50, solo entran los de distancia <= umbral) + BM25
+                    en memoria sobre el mismo texto de las series (profundidad 50), fusionados
+                    con RRF (k=60); sin ``_rerank_series_hits``; ``expand_regional_candidates``
+                    completa la lista. Si ningún vecino denso cumple el umbral devuelve [], por
+                    lo que puede devolver < k. (El planificador además corrige typos con
+                    ``correct_query_typos`` antes de llamarla; (d) mide la función tal cual,
+                    con la consulta original.)
 
 Métricas (``metrics.py``): P@k, R@k, nDCG@k (graduada 2/1) para k = 5, 8, 12, y MRR@12
 (rango recíproco cortado en 12 para que las cuatro configuraciones sean comparables: (d) nunca
@@ -24,12 +35,20 @@ cifras de la tesis son las de ``test``. Ningún parámetro se ajusta con estos r
 
 Barrido del umbral de distancia coseno (0,60–0,85, paso 0,05, más 0,72 de referencia):
 - (b): se filtra el ranking denso (profundidad PROF) por ``distancia <= t``.
-- (d): se vuelve a llamar ``series_candidates_for_query(query, k=12, max_distance=t)``.
+- (d): ``fuse_series_candidates(query, denso, bm25, k=12, max_distance=t)`` (la misma función de
+  producción que usa ``series_candidates_for_query``) sobre el ranking denso de profundidad 50 de
+  la consulta original (el de (b), cacheado) y ``bm25_rank_series(query, 50)``: el ranking denso
+  no depende de ``max_distance`` (se pide con 1,0), así se evitan 7 consultas pgvector por
+  instancia. La equivalencia con la llamada real se verifica en t = 0,72 para cada consulta y
+  se informa en ``verificacion_barrido_plataforma``.
 Se reporta Recall@k y cuántos documentos descarta el umbral entre los vecinos que cada
-configuración examina (top-12 para (b); top-24 de la consulta expandida para (d), que es lo
-que ``series_candidates_for_query`` pide a pgvector con k=12).
+configuración examina (top-12 para (b); top-50 denso de la consulta original para (d), que es
+lo que ``series_candidates_for_query`` pide a pgvector).
 
-Planificador de extremo a extremo: ``app.nlq.llm_orchestrator.plan_query`` (punto de entrada que
+Planificador de extremo a extremo (todas las instancias de los splits elegidos, incluidas
+``conceptual`` y ``fuera_de_dominio``, para contrastar el tipo de resultado con
+``comportamiento_esperado``; las métricas de localización del resumen ``global`` usan solo los
+tipos de series): ``app.nlq.llm_orchestrator.plan_query`` (punto de entrada que
 usa ``POST /query`` en ``backend/main.py``) seguido, como en main.py, de
 ``_auto_execute_from_clarification`` (si devolviera aclaración) y
 ``apply_regional_overview_if_needed``. Modelo y temperatura: los del sistema (OPENAI_MODEL,
@@ -54,6 +73,10 @@ registrar tokens en el ``CostTracker`` y abortar si se supera el presupuesto.
 Uso (desde la raíz del repositorio)::
 
     env\\Scripts\\python.exe evaluation/run_oe1.py [--presupuesto 0.30] [--sin-planificador]
+        [--golden data/golden_set_v2.jsonl] [--splits test]
+
+Si el presupuesto se agota DURANTE el planificador, las consultas restantes se registran como
+``no_ejecutada_presupuesto`` (se guardan los resultados de recuperación y los planes obtenidos).
 """
 
 from __future__ import annotations
@@ -253,16 +276,36 @@ async def _ranking_plataforma(query: str, max_distance: float) -> list[dict]:
     from app.analysis.rag import series_candidates_for_query
 
     rows = await series_candidates_for_query(query, k=K_PLATAFORMA, max_distance=max_distance)
+    return _filas_plataforma(rows)
+
+
+def _filas_plataforma(rows: list[dict]) -> list[dict]:
     return [
         {
             "codigo": str(r["code"]).strip().upper(),
             "distancia": r.get("rag_distance"),
-            "puntaje_rerank": r.get("rag_score"),
-            # sin distancia = añadida por expand_regional_candidates (no viene de pgvector)
-            "origen": "pgvector" if r.get("rag_distance") is not None else "expansion_regional",
+            "puntaje_rrf": r.get("rag_score"),
+            # rag_origen (híbrido): ambos | denso | bm25 | expansion_regional
+            "origen": r.get("rag_origen") or (
+                "denso" if r.get("rag_distance") is not None else "expansion_regional"),
         }
         for r in rows
     ]
+
+
+async def ranking_plataforma_barrido(query: str, denso: list[dict], max_distance: float) -> list[dict]:
+    """(d) con otro umbral sin repetir pgvector: misma composición que
+    ``series_candidates_for_query`` (denso de la consulta original, profundidad 50, + BM25,
+    ``fuse_series_candidates`` con los parámetros por defecto del módulo)."""
+    import app.analysis.rag as rag
+
+    assert not rag._HYBRID_EXPAND_DENSE and not rag._HYBRID_EXPAND_BM25  # noqa: SLF001
+    assert rag._HYBRID_DEPTH == PROFUNDIDAD  # noqa: SLF001
+    dense_docs = [{"ref_id": r["codigo"], "distance": r["distancia"]} for r in denso]
+    bm25_hits = await rag.bm25_rank_series(query, rag._HYBRID_DEPTH)  # noqa: SLF001
+    rows = rag.fuse_series_candidates(query, dense_docs, bm25_hits, k=K_PLATAFORMA,
+                                      max_distance=max_distance)
+    return _filas_plataforma(rows)
 
 
 def metricas_consulta(codigos: list[str], rel: dict[str, int]) -> dict:
@@ -504,7 +547,7 @@ def figuras(resumen_test: dict, por_tipo_test: dict, barrido: dict, n_test: int)
     _estilo_ejes(ax)
     ax.legend(frameon=False, fontsize=8, ncol=2, loc="upper left")
     fig.tight_layout()
-    p = figdir / "oe1_metricas_por_configuracion.png"
+    p = figdir / f"{common.result_stem('oe1_metricas_por_configuracion')}.png"
     fig.savefig(p)
     plt.close(fig)
     out.append(p)
@@ -523,7 +566,7 @@ def figuras(resumen_test: dict, por_tipo_test: dict, barrido: dict, n_test: int)
     _estilo_ejes(ax)
     ax.legend(frameon=False, fontsize=8, ncol=2, loc="upper right")
     fig.tight_layout()
-    p = figdir / "oe1_mrr_por_tipo.png"
+    p = figdir / f"{common.result_stem('oe1_mrr_por_tipo')}.png"
     fig.savefig(p)
     plt.close(fig)
     out.append(p)
@@ -549,7 +592,7 @@ def figuras(resumen_test: dict, por_tipo_test: dict, barrido: dict, n_test: int)
     ax2.set_title("Documentos descartados por el umbral (test)")
     ax1.legend(frameon=False, fontsize=8)
     fig.tight_layout()
-    p = figdir / "oe1_barrido_umbral.png"
+    p = figdir / f"{common.result_stem('oe1_barrido_umbral')}.png"
     fig.savefig(p)
     plt.close(fig)
     out.append(p)
@@ -571,7 +614,8 @@ def umbrales_barrido() -> list[float]:
     return sorted(vals)
 
 
-async def principal_async(args, items: list[dict], tracker: common.CostTracker) -> dict:
+async def principal_async(args, items: list[dict], tracker: common.CostTracker,
+                          items_plan: list[dict]) -> dict:
     from rank_bm25 import BM25Okapi
 
     from app.analysis.rag import expand_query_for_rag
@@ -604,9 +648,16 @@ async def principal_async(args, items: list[dict], tracker: common.CostTracker) 
         }
         barrido_d = {}
         for t in umbrales:
-            barrido_d[f"{t:.2f}"] = (rk["plataforma"] if t == UMBRAL_PLATAFORMA
-                                     else await ranking_plataforma(q, t))
+            barrido_d[f"{t:.2f}"] = await ranking_plataforma_barrido(q, rk["denso"], t)
+        # Verificación: la recomposición coincide con la llamada real en el umbral del sistema
+        coincide = ([r["codigo"] for r in barrido_d[f"{UMBRAL_PLATAFORMA:.2f}"]]
+                    == [r["codigo"] for r in rk["plataforma"]])
+        if not coincide:
+            print(f"[OE1] AVISO {it['id']}: recomposición del barrido != llamada real en "
+                  f"{UMBRAL_PLATAFORMA}", flush=True)
+        barrido_d[f"{UMBRAL_PLATAFORMA:.2f}"] = rk["plataforma"]  # en 0,72 manda la llamada real
         por_consulta.append({
+            "barrido_coincide_en_umbral_sistema": coincide,
             "id": it["id"], "tipo": it["tipo"], "split": it["split"], "texto": q,
             "texto_expandido": q_exp, "relevantes": common.relevance_map(it),
             "rankings": rk, "barrido_plataforma": barrido_d,
@@ -615,32 +666,52 @@ async def principal_async(args, items: list[dict], tracker: common.CostTracker) 
 
     # Planificador
     planes: dict[str, dict] = {}
+    sin_presupuesto = None
     if not args.sin_planificador:
         import app.nlq.llm_orchestrator as llm
 
         modelo = llm._openai_model()  # noqa: SLF001
         cache = common.DiskCache("planificador_oe1")
         t_inicio = time.monotonic()
-        for n, it in enumerate(items, 1):
-            print(f"[OE1] plan {n}/{len(items)} {it['id']} ({it['split']}/{it['tipo']}) inicio "
+        for n, it in enumerate(items_plan, 1):
+            if sin_presupuesto:
+                planes[it["id"]] = {"plan": None, "tipo_resultado": "no_ejecutada_presupuesto",
+                                    "error": sin_presupuesto, "latencia_s": None,
+                                    "llm_llamadas": 0, "llm_tokens_entrada": 0,
+                                    "llm_tokens_salida": 0, "llm_temperaturas": [],
+                                    "codigos_propuestos_llm": [], "desde_cache": False}
+                continue
+            print(f"[OE1] plan {n}/{len(items_plan)} {it['id']} ({it['split']}/{it['tipo']}) inicio "
                   f"t+{time.monotonic() - t_inicio:.0f}s", flush=True)
             # Reintento solo si plan_query lanzó una excepción (p. ej. red); un timeout no
             # se reintenta (acota la duración de la corrida) y queda registrado como tal.
-            for intento in range(3):
-                planes[it["id"]] = await ejecutar_planificador(it, cache, modelo,
-                                                               args.timeout_planificador)
-                planes[it["id"]]["intentos"] = intento + 1
-                if planes[it["id"]]["tipo_resultado"] != "error":
-                    break
-                await asyncio.sleep(3)
+            try:
+                for intento in range(3):
+                    planes[it["id"]] = await ejecutar_planificador(it, cache, modelo,
+                                                                   args.timeout_planificador)
+                    planes[it["id"]]["intentos"] = intento + 1
+                    if planes[it["id"]]["tipo_resultado"] != "error":
+                        break
+                    await asyncio.sleep(3)
+            except AbortoPresupuesto as exc:
+                sin_presupuesto = f"presupuesto agotado: {exc}"
+                print(f"[OE1] PRESUPUESTO agotado en {it['id']}; resto sin ejecutar", flush=True)
+                planes.pop(it["id"], None)
+                planes[it["id"]] = {"plan": None, "tipo_resultado": "no_ejecutada_presupuesto",
+                                    "error": sin_presupuesto, "latencia_s": None,
+                                    "llm_llamadas": 0, "llm_tokens_entrada": 0,
+                                    "llm_tokens_salida": 0, "llm_temperaturas": [],
+                                    "codigos_propuestos_llm": [], "desde_cache": False}
+                continue
             p = planes[it["id"]]
-            print(f"[OE1] plan {n}/{len(items)} {it['id']} -> {p['tipo_resultado']} "
+            print(f"[OE1] plan {n}/{len(items_plan)} {it['id']} -> {p['tipo_resultado']} "
                   f"{(p['plan'] or {}).get('series')} err={p['error']} "
                   f"lat={p['latencia_s']}s cache={p['desde_cache']} "
                   f"gasto={tracker.total_usd:.4f} USD", flush=True)
 
     return {"por_consulta": por_consulta, "planes": planes, "bm25": info_bm25,
-            "umbrales": umbrales, "catalogo": get_catalog()}
+            "umbrales": umbrales, "catalogo": get_catalog(),
+            "planificador_presupuesto_agotado": sin_presupuesto}
 
 
 def main() -> int:
@@ -651,9 +722,19 @@ def main() -> int:
     ap.add_argument("--timeout-planificador", type=float, default=90.0,
                     help="Tiempo límite (s) por consulta del planificador; al superarlo se "
                          "registra 'timeout' y se pasa a la siguiente")
+    ap.add_argument("--golden", default=None,
+                    help="Ruta del golden set (relativa a evaluation/); por defecto "
+                         "config.yaml :: golden_set_activo")
+    ap.add_argument("--splits", default="test",
+                    help="Splits a evaluar, separados por comas (por defecto: test)")
     args = ap.parse_args()
 
     cfg = common.load_config()
+    golden_rel = args.golden or cfg.get("golden_set_activo") or cfg["golden_set"]["ruta"]
+    golden_path = common.eval_path(golden_rel)
+    golden_sha = common.file_sha256(golden_path)
+    splits = [s.strip() for s in args.splits.split(",") if s.strip()]
+    print(f"[OE1] Golden set: {golden_path} (sha256 {golden_sha}); splits: {splits}")
     estado = common.init_backend(db=True)
     if not estado.get("bd") or not estado.get("openai"):
         print(f"[OE1] Backend no disponible (bd={estado.get('bd')}, openai={estado.get('openai')}). "
@@ -672,12 +753,22 @@ def main() -> int:
 
     tracker = common.CostTracker(budget_usd=float(args.presupuesto),
                                  prices=cfg["precios_usd_por_millon"])
-    items = common.load_golden_set(tipos=cfg["golden_set"]["tipos_series"])
+    todos = [json.loads(l) for l in golden_path.read_text(encoding="utf-8").splitlines()
+             if l.strip()]
+    todos = [i for i in todos if i["split"] in splits]
+    tipos_series = cfg["golden_set"]["tipos_series"]
+    items = [i for i in todos if i["tipo"] in tipos_series]
     items.sort(key=lambda i: (i["split"], i["tipo"], i["id"]))
+    # Planificador: primero los tipos de series (métricas principales), luego fuera_de_dominio
+    # y conceptual (comportamiento); si el presupuesto se agota, se pierde lo menos crítico.
+    orden_tipo = {t: n for n, t in enumerate(tipos_series + ["fuera_de_dominio", "conceptual"])}
+    items_plan = sorted(todos, key=lambda i: (i["split"], orden_tipo.get(i["tipo"], 99),
+                                              i["tipo"], i["id"]))
+    print(f"[OE1] Instancias de recuperación: {len(items)}; planificador: {len(items_plan)}")
 
     abortado = None
     try:
-        res = asyncio.run(principal_async(args, items, tracker))
+        res = asyncio.run(principal_async(args, items, tracker, items_plan))
     except AbortoPresupuesto as exc:
         abortado = str(exc)
         print(f"[OE1] ABORTADO por presupuesto: {abortado}")
@@ -685,7 +776,9 @@ def main() -> int:
 
     if res is None:
         common.save_results("oe1_abortado", {"motivo": abortado, "costo": tracker.summary()},
-                            prov=common.provenance(corpus=huella_bd))
+                            prov=common.provenance(corpus=huella_bd, extra={
+                                "golden_set": {"ruta": golden_rel, "sha256": golden_sha},
+                                "golden_set_sha256": golden_sha}))
         return 3
 
     por_consulta, planes, catalogo = res["por_consulta"], res["planes"], res["catalogo"]
@@ -707,7 +800,7 @@ def main() -> int:
 
     resumen: dict[str, dict] = {}
     por_tipo: dict[str, dict] = {}
-    for split in ("dev", "test"):
+    for split in splits:
         resumen[split], por_tipo[split] = {}, {}
         for c in CONFIGS:
             recs = [f for f in filas if f["split"] == split and f["configuracion"] == c]
@@ -716,10 +809,12 @@ def main() -> int:
 
     # --- (d) devuelve menos de k
     menos_k = {}
-    for split in ("dev", "test"):
+    for split in splits:
         ns = [len(pc["rankings"]["plataforma"]) for pc in por_consulta if pc["split"] == split]
         exp = [sum(1 for r in pc["rankings"]["plataforma"] if r["origen"] == "expansion_regional")
                for pc in por_consulta if pc["split"] == split]
+        solo_bm25 = [sum(1 for r in pc["rankings"]["plataforma"] if r["origen"] == "bm25")
+                     for pc in por_consulta if pc["split"] == split]
         menos_k[split] = {
             "n_consultas": len(ns),
             "media_devueltos": sum(ns) / len(ns),
@@ -728,12 +823,13 @@ def main() -> int:
             "consultas_con_menos_de_5": sum(1 for n in ns if n < 5),
             "consultas_vacias": sum(1 for n in ns if n == 0),
             "media_anadidos_por_expansion_regional": sum(exp) / len(exp),
+            "media_aportados_solo_por_bm25": sum(solo_bm25) / len(solo_bm25),
         }
 
     # --- barrido de umbral
     barrido: dict[str, dict] = {}
     filas_barrido: list[dict] = []
-    for split in ("dev", "test"):
+    for split in splits:
         barrido[split] = {"denso": [], "plataforma": []}
         pcs = [pc for pc in por_consulta if pc["split"] == split]
         for t in res["umbrales"]:
@@ -749,13 +845,14 @@ def main() -> int:
                 # (d) plataforma con max_distance=t; descartados entre los 24 vecinos que pide
                 rd = pc["barrido_plataforma"][f"{t:.2f}"]
                 lista_d = [r["codigo"] for r in rd]
-                vecinos = pc["rankings"]["denso_exp"][:max(K_PLATAFORMA * 2, 16)]
+                # vecinos que la plataforma híbrida pide a pgvector: top-50 de la consulta original
+                vecinos = pc["rankings"]["denso"][:PROFUNDIDAD]
                 desc_d += sum(1 for r in vecinos if r["distancia"] is None or r["distancia"] > t)
                 vacias_d += int(not lista_d)
                 devueltos_d += len(lista_d)
                 recs_d.append(metricas_consulta(lista_d, pc["relevantes"]))
             n = len(pcs)
-            vecinos_d = max(K_PLATAFORMA * 2, 16)
+            vecinos_d = PROFUNDIDAD
             for c, recs, desc, base, vac in (("denso", recs_b, desc_b, KMAX, vacias_b),
                                              ("plataforma", recs_d, desc_d, vecinos_d, vacias_d)):
                 agg = M.aggregate(recs, keys)
@@ -772,7 +869,7 @@ def main() -> int:
 
     # --- comparaciones estadísticas (test y dev)
     estadistica: dict[str, dict] = {}
-    for split in ("test", "dev"):
+    for split in splits:
         pcs = [pc for pc in por_consulta if pc["split"] == split]
         estadistica[split] = {}
         for x, y in (("plataforma", "bm25"), ("denso", "bm25"), ("plataforma", "denso"),
@@ -787,9 +884,11 @@ def main() -> int:
     resumen_plan: dict[str, Any] = {}
     if planes:
         mapa = cfg["mapa_analisis"]
-        for pc in por_consulta:
-            it = next(i for i in items if i["id"] == pc["id"])
-            p = planes[pc["id"]]
+        kind_esperado = {"responder": "plan", "aclarar": "aclaracion", "negarse": "fuera_de_dominio"}
+        for it in items_plan:
+            pc = {"id": it["id"], "tipo": it["tipo"], "split": it["split"], "texto": it["texto"],
+                  "relevantes": common.relevance_map(it)}
+            p = planes[it["id"]]
             plan = p["plan"] or {}
             series = plan.get("series") or []
             validos = [c for c in series if catalogo.get(c) is not None]
@@ -807,6 +906,9 @@ def main() -> int:
                 "id": pc["id"], "tipo": pc["tipo"], "split": pc["split"], "texto": pc["texto"],
                 "comportamiento_esperado": it.get("comportamiento_esperado"),
                 "tipo_resultado": p.get("tipo_resultado"),
+                "comportamiento_ok": (None if p.get("tipo_resultado") == "no_ejecutada_presupuesto"
+                                      else p.get("tipo_resultado")
+                                      == kind_esperado.get(it.get("comportamiento_esperado"))),
                 "error": p["error"], "series_plan": " ".join(series),
                 "n_series": len(series), "n_codigos_validos": len(validos),
                 "todos_validos": (len(validos) == len(series) and bool(series)) if plan else False,
@@ -829,6 +931,10 @@ def main() -> int:
                 "desde_cache": p["desde_cache"],
             })
 
+        def _lat(fs: list[dict]) -> list[float]:
+            return [f["latencia_s"] for f in fs
+                    if not f["desde_cache"] and f["latencia_s"] is not None]
+
         def _resumir(fs: list[dict]) -> dict:
             n_cod = sum(f["n_series"] for f in fs)
             n_val = sum(f["n_codigos_validos"] for f in fs)
@@ -842,6 +948,9 @@ def main() -> int:
                 "n_aclaracion": sum(1 for f in fs if f["tipo_resultado"] == "aclaracion"),
                 "n_timeout": sum(1 for f in fs if f["tipo_resultado"] == "timeout"),
                 "n_error": sum(1 for f in fs if f["tipo_resultado"] == "error"),
+                "n_no_ejecutada_presupuesto": sum(1 for f in fs if f["tipo_resultado"]
+                                                  == "no_ejecutada_presupuesto"),
+                "pct_comportamiento_ok": M.rate(f["comportamiento_ok"] for f in fs),
                 "codigos_plan_total": n_cod,
                 "pct_codigos_plan_validados": (n_val / n_cod) if n_cod else None,
                 "pct_planes_100pct_validos": M.rate(f["todos_validos"] for f in fs),
@@ -857,14 +966,34 @@ def main() -> int:
                 "pct_analisis_ok": M.rate(f["analisis_ok"] for f in fs),
                 "n_analisis_evaluables": sum(1 for f in fs if f["analisis_ok"] is not None),
                 "pct_used_llm": M.rate(f["used_llm"] for f in fs),
-                "latencia_s_p50": M.p50([f["latencia_s"] for f in fs if not f["desde_cache"]]),
-                "latencia_s_p95": M.p95([f["latencia_s"] for f in fs if not f["desde_cache"]]),
+                "latencia_s_p50": M.p50(_lat(fs)),
+                "latencia_s_p95": M.p95(_lat(fs)),
+                "latencia_s_media": (sum(_lat(fs)) / len(_lat(fs))) if _lat(fs) else None,
+                "latencia_s_max": max(_lat(fs), default=None),
             }
 
-        for split in ("dev", "test"):
+        def _matriz(fs: list[dict]) -> dict:
+            out: dict[str, dict] = {}
+            for f in fs:
+                e = f["comportamiento_esperado"] or "?"
+                out.setdefault(e, {})
+                out[e][f["tipo_resultado"]] = out[e].get(f["tipo_resultado"], 0) + 1
+            return out
+
+        for split in splits:
             fs = [f for f in plan_filas if f["split"] == split]
-            resumen_plan[split] = {"global": _resumir(fs), "por_tipo": {
-                t: _resumir([f for f in fs if f["tipo"] == t]) for t in sorted({f["tipo"] for f in fs})}}
+            fs_series = [f for f in fs if f["tipo"] in tipos_series]
+            resumen_plan[split] = {
+                "global": _resumir(fs_series),
+                "global_todas_las_instancias": _resumir(fs),
+                "comportamiento": {
+                    "matriz_esperado_vs_obtenido": _matriz(fs),
+                    "por_comportamiento_esperado": {
+                        e: _resumir([f for f in fs if f["comportamiento_esperado"] == e])
+                        for e in sorted({f["comportamiento_esperado"] for f in fs})},
+                },
+                "por_tipo": {t: _resumir([f for f in fs if f["tipo"] == t])
+                             for t in sorted({f["tipo"] for f in fs})}}
         resumen_plan["criterios"] = {
             "codigos_validados": "código del plan final existe en el catálogo CSV (get_catalog().get). "
                                  "Se reporta también la tasa sobre los códigos que el LLM escribió en su "
@@ -881,12 +1010,22 @@ def main() -> int:
                               "timeout (plan_query superó --timeout-planificador; sin plan, cuenta "
                               "como fallo; no se reintenta) | error (excepción tras 3 intentos).",
             "timeout_planificador_s": args.timeout_planificador,
+            "comportamiento": "tipo_resultado esperado según comportamiento_esperado: responder -> "
+                              "plan, aclarar -> aclaracion, negarse -> fuera_de_dominio. 'global' "
+                              "resume solo los tipos de series (localización); "
+                              "'global_todas_las_instancias' incluye conceptual y fuera_de_dominio.",
+            "presupuesto_agotado": res.get("planificador_presupuesto_agotado"),
         }
 
     prov = common.provenance(corpus=huella_bd, extra={
         "modelos": {**common.provenance(corpus=huella_bd)["modelos"],
                     "generador_efectivo_backend": modelo_gen},
         "corpus_local_csv": huella_local,
+        "golden_set": {"ruta": golden_rel, "sha256": golden_sha, "splits_evaluados": splits},
+        "golden_set_sha256": golden_sha,  # sustituye al de config golden_set.ruta (v1)
+        "script_run_oe1_sha256": common.file_sha256(Path(__file__).resolve()),
+        "recuperacion_plataforma": "series_candidates_for_query híbrida (BM25 + denso, RRF; "
+                                   "commit 8ab1b7b)",
         "corpus_bd_sincronizado_con_csv": sincronizado,
         "costo": tracker.summary(),
         "parametros": {"profundidad": PROFUNDIDAD, "k_plataforma": K_PLATAFORMA,
@@ -898,8 +1037,17 @@ def main() -> int:
     })
 
     salida = {
-        "descripcion": "OE1: BM25 vs denso vs denso+expansión vs plataforma; barrido de umbral; planificador",
-        "n_instancias": {s: sum(1 for i in items if i["split"] == s) for s in ("dev", "test")},
+        "descripcion": "OE1: BM25 vs denso vs denso+expansión vs plataforma (híbrida); barrido de "
+                       "umbral; planificador",
+        "golden_set": golden_rel,
+        "n_instancias": {s: sum(1 for i in items if i["split"] == s) for s in splits},
+        "n_instancias_planificador": {s: sum(1 for i in items_plan if i["split"] == s)
+                                      for s in splits},
+        "verificacion_barrido_plataforma": {
+            "consultas": len(por_consulta),
+            "coinciden_con_llamada_real_en_umbral_sistema": sum(
+                1 for pc in por_consulta if pc["barrido_coincide_en_umbral_sistema"]),
+        },
         "resumen": resumen, "por_tipo": por_tipo, "plataforma_menos_de_k": menos_k,
         "barrido_umbral": barrido, "estadistica": estadistica, "planificador": resumen_plan,
         "por_consulta": [{k: v for k, v in pc.items()} for pc in por_consulta],
@@ -910,7 +1058,8 @@ def main() -> int:
     rutas["barrido"] = common.save_results("oe1_barrido_umbral", barrido, prov=prov, rows=filas_barrido)
     if plan_filas:
         rutas["plan"] = common.save_results("oe1_planificador", resumen_plan, prov=prov, rows=plan_filas)
-    figs = figuras(resumen["test"], por_tipo["test"], barrido, salida["n_instancias"]["test"])
+    figs = (figuras(resumen["test"], por_tipo["test"], barrido, salida["n_instancias"]["test"])
+            if "test" in splits else [])
 
     print("\n[OE1] Archivos escritos:")
     for v in rutas.values():

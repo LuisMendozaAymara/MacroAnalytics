@@ -27,8 +27,21 @@ Presupuesto: el contexto web con proveedor ``openai`` (herramienta web_search) s
 por ``ddg`` (DuckDuckGo, gratuito) mediante la variable de entorno ``WEB_CONTEXT_PROVIDER``
 para no superar el presupuesto de esta corrida; se declara en la procedencia.
 
+Golden set (adaptación v2): por defecto se lee ``golden_set_activo`` de config.yaml
+(``data/golden_set_v2.jsonl``) y se filtra por ``--split`` (por defecto ``test``: las 150
+consultas held-out); la ruta y su sha256 quedan en la procedencia. Las series de la
+verificación de transformaciones se toman de las instancias de ese split (y de las series
+efectivamente usadas en sus respuestas); solo si un estrato queda vacío se completa con el
+catálogo (se declara el origen de cada serie en el resumen).
+
+Gasto: además del uso que reporta ``metadata.openai_usage`` (orquestador + economista),
+se cuentan TODAS las llamadas al SDK de OpenAI (chat, embeddings, responses) envolviendo
+los métodos ``create`` de las clases asíncronas del SDK en este proceso (sin tocar código
+de producción); el máximo de ambos conteos se usa para el tope de presupuesto.
+
 Uso (desde la raíz del repositorio):
     env\\Scripts\\python.exe evaluation/run_oe2.py [--limite N] [--presupuesto 0.50]
+        [--golden data/golden_set_v2.jsonl] [--split test] [--prefijo oe2_v2test]
 """
 
 from __future__ import annotations
@@ -38,6 +51,7 @@ import asyncio
 import csv
 import dataclasses
 import itertools
+import json
 import math
 import os
 import random
@@ -113,6 +127,60 @@ def pct_change_pandas(dates: list[str], values: list) -> dict[str, float | None]
 
 
 # ---------------------------------------------------------------------------
+# 0) Conteo de gasto a nivel del SDK de OpenAI (todas las llamadas del proceso)
+# ---------------------------------------------------------------------------
+
+_sdk_usage: dict = {"por_modelo": {}, "llamadas": 0, "usd": 0.0, "sin_precio": []}
+
+
+def _install_sdk_counter(prices: dict) -> None:
+    from openai.resources.chat.completions import AsyncCompletions
+    from openai.resources.embeddings import AsyncEmbeddings
+    from openai.resources.responses import AsyncResponses
+
+    keys = sorted(prices, key=len, reverse=True)
+
+    def _account(resp, kind: str) -> None:
+        usage = getattr(resp, "usage", None)
+        model = str(getattr(resp, "model", "") or "")
+        if usage is None:
+            return
+        pt = int(getattr(usage, "prompt_tokens", None) or getattr(usage, "input_tokens", 0) or 0)
+        ct = int(getattr(usage, "completion_tokens", None)
+                 or getattr(usage, "output_tokens", 0) or 0)
+        key = next((k for k in keys if model.startswith(k)), None)
+        m = _sdk_usage["por_modelo"].setdefault(model or "?", {
+            "tipo": kind, "clave_precio": key, "tokens_entrada": 0, "tokens_salida": 0,
+            "usd": 0.0, "llamadas": 0})
+        m["tokens_entrada"] += pt
+        m["tokens_salida"] += ct
+        m["llamadas"] += 1
+        _sdk_usage["llamadas"] += 1
+        if key is None:
+            _sdk_usage["sin_precio"].append(model)
+            return
+        c = (pt * float(prices[key]["entrada"]) + ct * float(prices[key]["salida"])) / 1e6
+        m["usd"] += c
+        _sdk_usage["usd"] += c
+
+    for cls, kind in ((AsyncCompletions, "chat"), (AsyncEmbeddings, "embeddings"),
+                      (AsyncResponses, "responses")):
+        orig = cls.create
+
+        def make(orig=orig, kind=kind):
+            async def create(self, *a, **kw):
+                resp = await orig(self, *a, **kw)
+                try:
+                    _account(resp, kind)
+                except Exception:  # noqa: BLE001 — el conteo nunca debe romper la consulta
+                    pass
+                return resp
+            return create
+
+        cls.create = make()
+
+
+# ---------------------------------------------------------------------------
 # 1) Flujo completo (en proceso)
 # ---------------------------------------------------------------------------
 
@@ -184,10 +252,12 @@ async def run_pipeline(items: list[dict], tracker: common.CostTracker, budget_st
     registros: list[dict] = []
     abortado = None
     for i, it in enumerate(items, 1):
-        if tracker.total_usd >= budget_stop:
+        gasto = max(tracker.total_usd, _sdk_usage["usd"])
+        if gasto >= budget_stop:
             abortado = (f"Se detuvo antes de {it['id']}: gasto estimado "
-                        f"{tracker.total_usd:.4f} USD ≥ umbral {budget_stop:.2f} USD")
+                        f"{gasto:.4f} USD ≥ umbral {budget_stop:.2f} USD")
             break
+        sdk0 = _sdk_usage["usd"]
         _capture.clear()
         req = main_mod.NLQueryRequest(query_text=it["texto"], session_id="eval_oe2",
                                       audience_level=it["perfil"])
@@ -274,12 +344,14 @@ async def run_pipeline(items: list[dict], tracker: common.CostTracker, budget_st
             rec["traceback"] = traceback.format_exc()[-1500:]
             rec["n_vistas"] = 0
             rec["tipos"] = []
+        rec["gasto_sdk_usd"] = _sdk_usage["usd"] - sdk0
         rec["planes_capturados"] = list(_capture.get("planes", []))
         rec["fetches"] = list(_capture.get("fetches", []))
         registros.append(rec)
         print(f"[{i}/{len(items)}] {it['id']:<8} {rec['estado']:<6} "
               f"vistas={rec.get('n_vistas')} t={rec.get('latencia_s', 0):.1f}s "
-              f"gasto≈{tracker.total_usd:.4f} USD {rec.get('error', '')[:80]}", flush=True)
+              f"gasto≈{tracker.total_usd:.4f}/{_sdk_usage['usd']:.4f} USD "
+              f"{(rec.get('error') or '')[:80]}", flush=True)
 
     # Dejar terminar las tareas de registro (register_query) creadas con create_task.
     pend = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
@@ -593,7 +665,9 @@ def run_synthetic() -> list[dict]:
 # 3) Transformaciones (series reales, recálculo independiente)
 # ---------------------------------------------------------------------------
 
-def pick_transform_series(cat, golden: list[dict], seed: int) -> list[str]:
+def pick_transform_series(cat, golden: list[dict], seed: int,
+                          extra_codes: list[str] | None = None,
+                          completar_azar: bool = True, cupo: int = 6) -> list[str]:
     """Estratos frecuencia × (nivel | %): prioriza series del golden set y completa al azar."""
     strata: dict[tuple[str, str], list[str]] = defaultdict(list)
     gold_codes = []
@@ -601,10 +675,17 @@ def pick_transform_series(cat, golden: list[dict], seed: int) -> list[str]:
         for s in it.get("series_relevantes", []):
             if s["codigo"] not in gold_codes:
                 gold_codes.append(s["codigo"])
+    for code in extra_codes or []:
+        if code not in gold_codes:
+            gold_codes.append(code)
+    if not completar_azar:
+        random.Random(seed).shuffle(gold_codes)  # muestra aleatoria (semilla) del split
     for code in gold_codes:
         m = cat.get(code)
         if m:
             strata[(m.frequency, "pct" if m.value_kind in PCT_KINDS else "nivel")].append(code)
+    vacios = {k for k in itertools.product(("mensual", "trimestral", "anual"), ("nivel", "pct"))
+              if not strata[k]}
     rng = random.Random(seed)
     all_codes = sorted(cat._by_code)  # noqa: SLF001
     rng.shuffle(all_codes)
@@ -613,12 +694,14 @@ def pick_transform_series(cat, golden: list[dict], seed: int) -> list[str]:
         if not m or m.frequency not in ("mensual", "trimestral", "anual"):
             continue
         key = (m.frequency, "pct" if m.value_kind in PCT_KINDS else "nivel")
+        if not completar_azar and key not in vacios:
+            continue
         if len(strata[key]) < 6:
             strata[key].append(code)
     elegidos = []
     for fl in ("mensual", "trimestral", "anual"):
         for k in ("nivel", "pct"):
-            elegidos.extend(strata[(fl, k)][:6])
+            elegidos.extend(strata[(fl, k)][:cupo])
     return elegidos
 
 
@@ -641,13 +724,18 @@ def _fetch_annual_cached(code: str, y0: int, y1: int):
     return res
 
 
-def run_transforms(cat, golden: list[dict], seed: int, tol: float) -> tuple[list[dict], dict]:
+def run_transforms(cat, golden: list[dict], seed: int, tol: float,
+                   extra_codes: list[str] | None = None, por_estrato: int = 3,
+                   completar_azar: bool = True) -> tuple[list[dict], dict]:
     from app.bcrp.bcrp_client import BcrpApiError
     from app.bcrp.data_processor import process_series
     from app.charts.chart_builder import build_chart_config
     from app.charts.chart_selector import ChartViewPlan
 
-    candidates = pick_transform_series(cat, golden, seed)
+    candidates = pick_transform_series(cat, golden, seed, extra_codes, completar_azar,
+                                       cupo=6 if completar_azar else 10_000)
+    origen_split = {s["codigo"] for it in golden for s in it.get("series_relevantes", [])}
+    origen_split |= set(extra_codes or [])
     filas: list[dict] = []
     series_ok: list[dict] = []
     fallos_anual: list[dict] = []
@@ -655,7 +743,7 @@ def run_transforms(cat, golden: list[dict], seed: int, tol: float) -> tuple[list
     for code in candidates:
         m = cat.get(code)
         key = (m.frequency, "pct" if m.value_kind in PCT_KINDS else "nivel")
-        if per_stratum[key] >= 3:
+        if per_stratum[key] >= por_estrato:
             continue
         via = "cliente_backend(AAAA-MM)"
         try:
@@ -680,7 +768,9 @@ def run_transforms(cat, golden: list[dict], seed: int, tol: float) -> tuple[list
             series_ok.append({"serie": code, "usada": False, "motivo": "<4 valores"})
             continue
         per_stratum[key] += 1
-        series_ok.append({"serie": code, "usada": True, "frecuencia": m.frequency,
+        series_ok.append({"serie": code, "usada": True,
+                          "origen": ("instancias del split / respuestas" if code in origen_split
+                                     else "catálogo al azar (estrato sin series del split)"), "frecuencia": m.frequency,
                           "value_kind": m.value_kind, "n_obs": len(obs),
                           "n_validos": len(valid), "nombre": m.name_short[:80],
                           "obtencion": via})
@@ -851,6 +941,32 @@ def summarize(registros: list[dict]) -> dict:
     return out
 
 
+def causa_fallo(rec: dict) -> str:
+    """Clasificación de la causa de un fallo de la métrica 3–6 vistas sin error."""
+    est = rec.get("estado")
+    err = (rec.get("error") or "").lower()
+    fetch_err = " ".join((f.get("error") or "") for f in rec.get("fetches", [])).lower()
+    if est == "fuera_de_dominio":
+        return "fuera_de_dominio_indebido (negativa a una consulta del dominio)"
+    if est == "aclaracion":
+        return "aclaracion_indebida (pidió aclarar una consulta con respuesta esperada)"
+    if est == "abortado_presupuesto":
+        return "abortado_por_presupuesto"
+    if est == "error":
+        if "nodata" in fetch_err or "sin datos" in err or "no devolvió observaciones" in err \
+                or "sin datos" in fetch_err or "no devolvió observaciones" in fetch_err:
+            return f"sin_datos (HTTP {rec.get('http_status')})"
+        if rec.get("http_status") == 502 or fetch_err:
+            return f"error_fuente_bcrp (HTTP {rec.get('http_status')})"
+        if rec.get("http_status") == 500:
+            return "error_no_controlado (HTTP 500)"
+        return f"error (HTTP {rec.get('http_status')})"
+    n = rec.get("n_vistas", 0)
+    if not 3 <= n <= 6:
+        return f"vistas_fuera_de_rango ({n})"
+    return "otro"
+
+
 def rule_rates(filas: list[dict], key="regla") -> dict:
     agg: dict = {}
     for f in filas:
@@ -862,7 +978,8 @@ def rule_rates(filas: list[dict], key="regla") -> dict:
     return dict(sorted(agg.items(), key=lambda kv: (len(kv[0]), kv[0])))
 
 
-def make_figures(registros: list[dict], stem: str) -> list[str]:
+def make_figures(registros: list[dict], stem: str, prefijo: str = "oe2",
+                 etiqueta: str = "todas las instancias") -> list[str]:
     import matplotlib
 
     matplotlib.use("Agg")
@@ -889,7 +1006,7 @@ def make_figures(registros: list[dict], stem: str) -> list[str]:
     ax.set_xticks(ks)
     ax.set_xlabel("Número de vistas generadas (0 = error)", color=ink)
     ax.set_ylabel("Consultas", color=ink)
-    ax.set_title("OE2 · Vistas por consulta según perfil (todas las instancias)",
+    ax.set_title(f"OE2 · Vistas por consulta según perfil ({etiqueta})",
                  color=ink, fontsize=11, loc="left")
     ax.legend(frameon=False)
     for s in ("top", "right"):
@@ -897,7 +1014,7 @@ def make_figures(registros: list[dict], stem: str) -> list[str]:
     ax.grid(axis="y", color="#e6e5e0", linewidth=0.8)
     ax.set_axisbelow(True)
     fig.tight_layout()
-    p1 = figdir / f"oe2_vistas_por_perfil_{stem}.png"
+    p1 = figdir / f"{prefijo}_vistas_por_perfil_{stem}.png"
     fig.savefig(p1)
     plt.close(fig)
     paths.append(str(p1))
@@ -920,14 +1037,14 @@ def make_figures(registros: list[dict], stem: str) -> list[str]:
     ax.set_xticks(range(1, len(tipos) + 1))
     ax.set_xticklabels([f"{t}\n(n={len(d)})" for t, d in zip(tipos, data)])
     ax.set_ylabel("Latencia de la consulta completa (s)", color=ink)
-    ax.set_title("OE2 · Latencia de extremo a extremo por tipo de consulta",
+    ax.set_title(f"OE2 · Latencia de extremo a extremo por tipo de consulta ({etiqueta})",
                  color=ink, fontsize=11, loc="left")
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
     ax.grid(axis="y", color="#e6e5e0", linewidth=0.8)
     ax.set_axisbelow(True)
     fig.tight_layout()
-    p2 = figdir / f"oe2_latencia_por_tipo_{stem}.png"
+    p2 = figdir / f"{prefijo}_latencia_por_tipo_{stem}.png"
     fig.savefig(p2)
     plt.close(fig)
     paths.append(str(p2))
@@ -941,6 +1058,14 @@ def main() -> int:
     ap.add_argument("--limite", type=int, default=None)
     ap.add_argument("--presupuesto", type=float, default=0.50)
     ap.add_argument("--sin-pipeline", action="store_true")
+    ap.add_argument("--golden", default=None,
+                    help="ruta relativa a evaluation/ (por defecto: golden_set_activo)")
+    ap.add_argument("--split", default="test", help="split a medir ('todos' = sin filtro)")
+    ap.add_argument("--prefijo", default="oe2_v2test", help="prefijo de resultados/figuras")
+    ap.add_argument("--series-por-estrato", type=int, default=4)
+    ap.add_argument("--reusar-crudo", default=None,
+                    help="JSON oe2_*_crudo de una corrida previa: no se vuelven a ejecutar las "
+                         "consultas; se recalculan reglas, transformaciones y figuras")
     args = ap.parse_args()
 
     cfg = common.load_config()
@@ -952,8 +1077,14 @@ def main() -> int:
 
     tracker = common.CostTracker.from_config()
     tracker.budget_usd = args.presupuesto
+    _install_sdk_counter(tracker.prices)
 
-    golden = common.load_golden_set()
+    golden_rel = args.golden or cfg.get("golden_set_activo") or cfg["golden_set"]["ruta"]
+    golden_path = common.eval_path(golden_rel)
+    golden = [json.loads(line) for line in golden_path.read_text(encoding="utf-8").splitlines()
+              if line.strip()]
+    if args.split != "todos":
+        golden = [g for g in golden if g.get("split") == args.split]
     items = [g for g in golden if g.get("analisis_esperado")
              and g["tipo"] not in ("conceptual", "fuera_de_dominio")
              and g.get("comportamiento_esperado") != "aclarar"]
@@ -961,7 +1092,45 @@ def main() -> int:
         items = items[: args.limite]
 
     registros, estado, abortado = [], {}, None
-    if not args.sin_pipeline:
+    origen_crudo = None
+    if args.reusar_crudo:
+        crudo_path = Path(args.reusar_crudo).resolve()
+        crudo = json.loads(crudo_path.read_text(encoding="utf-8"))
+        ids = {it["id"] for it in items}
+        registros = [r for r in crudo["resultados"]["registros"] if r["id"] in ids]
+        # El resumen de la misma corrida comparte el diccionario de procedencia (fecha_utc).
+        prev, res_prev = {}, None
+        fecha = (crudo.get("procedencia") or {}).get("fecha_utc")
+        pref = crudo_path.name.split("_crudo_")[0]
+        for cand in sorted(crudo_path.parent.glob(f"{pref}_resumen_*.json")):
+            dj = json.loads(cand.read_text(encoding="utf-8"))
+            if fecha and (dj.get("procedencia") or {}).get("fecha_utc") == fecha \
+                    and not (dj.get("procedencia") or {}).get("reuso_crudo"):
+                prev, res_prev = dj["resultados"], cand
+                break
+        estado = prev.get("estado_backend") or {}
+        abortado = prev.get("abortado")
+        _sdk_usage.update({k: v for k, v in (prev.get("costo_sdk_todas_las_llamadas")
+                                             or {}).items() if k == "llamadas"})
+        _sdk_usage["usd"] = float((prev.get("costo_sdk_todas_las_llamadas") or {})
+                                  .get("gasto_estimado_usd", 0.0))
+        _sdk_usage["por_modelo"] = (prev.get("costo_sdk_todas_las_llamadas") or {}
+                                    ).get("por_modelo", {})
+        if prev.get("costo"):
+            for m, v in prev["costo"].get("por_modelo", {}).items():
+                tracker.por_modelo[m] = dict(v)
+            tracker.total_usd = float(prev["costo"].get("gasto_estimado_usd", 0.0))
+            tracker.llamadas = int(prev["costo"].get("llamadas", 0))
+        origen_crudo = {
+            "crudo": str(crudo_path.relative_to(common.REPO_DIR)).replace("\\", "/"),
+            "crudo_sha256": common.file_sha256(crudo_path),
+            "resumen_origen": (str(res_prev.relative_to(common.REPO_DIR)).replace("\\", "/")
+                               if res_prev else None),
+            "procedencia_corrida_origen": crudo.get("procedencia"),
+            "nota": "Las consultas NO se volvieron a ejecutar: registros, latencias y gasto "
+                    "provienen de la corrida de origen; aquí solo se recalculan reglas, "
+                    "transformaciones y figuras."}
+    elif not args.sin_pipeline:
         registros, estado, abortado = asyncio.run(
             run_pipeline(items, tracker, budget_stop=args.presupuesto * 0.9))
 
@@ -971,7 +1140,15 @@ def main() -> int:
     real_rules, real_trans = check_real_rules(registros, cat)
     synth = run_synthetic()
     tol = float(cfg["tolerancias"]["transformaciones_abs"])
-    trans_rows, trans_sum = run_transforms(cat, golden, cfg["semilla"], tol)
+    codigos_respuestas = []
+    for r in registros:
+        for c in (r.get("series_codes") or []):
+            if c not in codigos_respuestas:
+                codigos_respuestas.append(c)
+    trans_rows, trans_sum = run_transforms(cat, items, cfg["semilla"], tol,
+                                           extra_codes=codigos_respuestas,
+                                           por_estrato=args.series_por_estrato,
+                                           completar_azar=False)
 
     real_trans_sum = {}
     for modo in sorted({r["modo"] for r in real_trans}):
@@ -998,12 +1175,24 @@ def main() -> int:
         "transformaciones_graficos_reales": real_trans_sum,
         "manual_as_is": manual_status(),
         "costo": tracker.summary(),
+        "costo_sdk_todas_las_llamadas": {
+            "gasto_estimado_usd": round(_sdk_usage["usd"], 6),
+            "llamadas": _sdk_usage["llamadas"],
+            "por_modelo": {k: {**v, "usd": round(v["usd"], 6)}
+                           for k, v in _sdk_usage["por_modelo"].items()},
+            "modelos_sin_precio": sorted(set(_sdk_usage["sin_precio"])),
+            "nota": "Conteo de todas las llamadas create() del SDK de OpenAI en el proceso "
+                    "(incluye clasificador de dominio, resolutor de comparación, embeddings "
+                    "y economista) × precios de config.yaml."},
         "abortado": abortado,
         "estado_backend": estado,
         "fallos": [{"id": r["id"], "tipo": r["tipo"], "split": r["split"],
                     "perfil": r["perfil"], "estado": r.get("estado"),
                     "http_status": r.get("http_status"), "n_vistas": r.get("n_vistas"),
                     "error": r.get("error"),
+                    "causa": causa_fallo(r),
+                    "texto": r.get("texto"),
+                    "analisis_esperado": r.get("analisis_esperado"),
                     "descargas": [{"series": [(c, getattr(cat.get(c), "frequency", None))
                                               for c in f["codes"]],
                                    "rango": f"{f['date_from']}..{f['date_to']}",
@@ -1029,31 +1218,47 @@ def main() -> int:
             "que su gasto LLM (si lo hubo) no entra en el estimado."),
         "presupuesto_usd_corrida": args.presupuesto,
         "instancias": len(items),
+        "reuso_crudo": origen_crudo,
+        "golden_set_ruta": f"evaluation/{golden_rel}",
+        "golden_set_sha256": common.file_sha256(golden_path),
+        "golden_set_split": args.split,
+        "golden_set_nota": ("golden_set_sha256 corresponde al archivo efectivamente leído "
+                            "(golden_set_activo); reemplaza al hash de golden_set.ruta (v1) "
+                            "que common.provenance() calcula por defecto."),
+        "filtro_instancias": ("analisis_esperado no nulo; tipo ∉ {conceptual, "
+                              "fuera_de_dominio}; comportamiento_esperado ≠ 'aclarar' "
+                              "(las ambiguas a aclarar se miden en OE4)"),
+        "transformaciones_muestra": ("series_relevantes de las instancias medidas + series "
+                                     "usadas en sus respuestas; estratos frecuencia × "
+                                     f"(nivel|%), hasta {args.series_por_estrato} por estrato, "
+                                     "orden aleatorio con la semilla"),
     })
     rows = []
     for r in registros:
         rows.append({k: r.get(k) for k in (
             "id", "tipo", "split", "perfil", "analisis_esperado", "analysis_type", "estado",
             "http_status", "n_vistas", "latencia_s", "overview", "frequency", "date_from",
-            "date_to", "tokens_entrada", "tokens_salida", "error")} |
+            "date_to", "tokens_entrada", "tokens_salida", "gasto_sdk_usd", "error")} |
             {"tipos": "|".join(r.get("tipos", [])),
              "series_codes": "|".join(r.get("series_codes") or [])})
-    p_res = common.save_results("oe2_resumen", resumen, prov=prov, rows=rows)
-    p_raw = common.save_results("oe2_crudo", {"registros": registros}, prov=prov)
-    p_rules = common.save_results("oe2_reglas", {"reales": real_rules, "sinteticas": synth},
+    pf = args.prefijo
+    p_res = common.save_results(f"{pf}_resumen", resumen, prov=prov, rows=rows)
+    p_raw = ({"json": Path(args.reusar_crudo).resolve()} if args.reusar_crudo else
+             common.save_results(f"{pf}_crudo", {"registros": registros}, prov=prov))
+    p_rules = common.save_results(f"{pf}_reglas", {"reales": real_rules, "sinteticas": synth},
                                   prov=prov, rows=real_rules + [
                                       {**s, "id": "sintetico", "tipo": "sintetico"}
                                       for s in synth])
-    p_tr = common.save_results("oe2_transformaciones",
+    p_tr = common.save_results(f"{pf}_transformaciones",
                                {"series": trans_rows, "graficos_reales": real_trans},
                                prov=prov, rows=trans_rows)
-    figs = make_figures(registros, p_res["json"].stem.replace("oe2_resumen_", "")) \
-        if registros else []
-
-    import json
+    figs = make_figures(registros, p_res["json"].stem.replace(f"{pf}_resumen_", ""),
+                        prefijo=pf, etiqueta=f"golden v2, split {args.split}, "
+                                             f"n={len(registros)}") if registros else []
     print(json.dumps({"archivos": {k: {kk: str(vv) for kk, vv in v.items()} for k, v in {
         "resumen": p_res, "crudo": p_raw, "reglas": p_rules, "transformaciones": p_tr}.items()},
-        "figuras": figs, "costo": tracker.summary(), "abortado": abortado},
+        "figuras": figs, "costo": tracker.summary(),
+        "costo_sdk_usd": round(_sdk_usage["usd"], 6), "abortado": abortado},
         ensure_ascii=False, indent=2))
     return 0
 

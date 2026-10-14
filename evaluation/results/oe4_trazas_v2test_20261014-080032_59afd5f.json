@@ -1,0 +1,2799 @@
+{
+  "procedencia": {
+    "fecha_utc": "2026-10-14T08:00:23+00:00",
+    "git": {
+      "commit": "59afd5fd0ae5ae880b6fdd521f2b8b63e20e0b37",
+      "commit_corto": "59afd5f",
+      "rama": "evaluacion-tesis",
+      "codigo_produccion_modificado": false
+    },
+    "modelos": {
+      "generador": "gpt-4o-mini",
+      "juez": "gpt-4o",
+      "embeddings": "text-embedding-3-small",
+      "dimension_embeddings": 1024
+    },
+    "corpus": {
+      "fuente": "bd:rag_documents",
+      "n_documentos": 16951,
+      "por_tipo": {
+        "series": 16922,
+        "glossary": 22,
+        "methodology": 7
+      },
+      "hash": "e50a1614f683fec8f806e1b0d40da1fa970240059cc40a96d6cc7e1f5fb87470"
+    },
+    "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+    "config_sha256": "7cdbb2cbde5bf6cd6ebc94ea8a0ac28459668825e13a6f54c11c855f32385756",
+    "golden_set_sha256": "f880e1e0dd406665ab95563376659d23bb6a4687ffee2209d7dc8e1203ffcb4f",
+    "semilla": 42,
+    "python": "3.11.0",
+    "plataforma": "Windows-10-10.0.26300-SP0",
+    "fase": "oe4_analisis",
+    "respuestas_crudas": [
+      "oe4_respuestas_crudas_20261014-075652_59afd5f.json"
+    ],
+    "golden_set_ruta": "evaluation/data/golden_set_v2.jsonl",
+    "modo_ejecucion": [
+      "en proceso: main.nl_query(NLQueryRequest, username='eval_oe4') con WEB_CONTEXT_PROVIDER=ddg en el entorno del proceso (backend/.env intacto)"
+    ],
+    "presupuesto_tarea_usd": 0.6,
+    "libro_gasto": "gasto_oe4_v2test.json",
+    "correccion_instrumento": [
+      "1_verdad_por_frecuencia: serie_api pide el rango en el formato de la frecuencia de la serie (anual AAAA, trimestral AAAA-t, diaria AAAA-M-D, mensual AAAA-M); antes pedía AAAA-M a toda serie no anual y la API devolvía ventanas truncadas (trimestrales) o 'n.d.' (diarias).",
+      "2_plantilla_se_mantuvo: cifras.PATRONES_DESCRIPCION reconoce «se mantuvo en X (Δ …). Máximo …, mínimo …, promedio …»; antes contaba como 'no_reconocida' (incorrecta).",
+      "3_rango_graficado_en_dato_puntual: en consultas analysis_type='point' el histograma y la descripción de la cascada se recalculan sobre el rango graficado de la serie (fechas de sus gráficos), no sobre el rango de un mes de la consulta.",
+      "4_cifra_puntual_desde_kpi: linea_base() toma la cifra de la plataforma de la vista KPI (y, si no la hay, de vistas de nivel), nunca de la cascada, el histograma o el heatmap."
+    ]
+  },
+  "resultados": {
+    "t2_can_01": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3359
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        23390
+      ],
+      "uq_tokens_total": [
+        3830
+      ],
+      "uq_costo_usd": [
+        0.0006852000000000001
+      ]
+    },
+    "t2_can_02": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3500
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        21155
+      ],
+      "uq_tokens_total": [
+        4692
+      ],
+      "uq_costo_usd": [
+        0.0009396
+      ]
+    },
+    "t2_can_03": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3452
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        18984
+      ],
+      "uq_tokens_total": [
+        4866
+      ],
+      "uq_costo_usd": [
+        0.0009189
+      ]
+    },
+    "t2_can_04": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3609
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        20358
+      ],
+      "uq_tokens_total": [
+        4458
+      ],
+      "uq_costo_usd": [
+        0.00080235
+      ]
+    },
+    "t2_can_05": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3469
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        20968
+      ],
+      "uq_tokens_total": [
+        4111
+      ],
+      "uq_costo_usd": [
+        0.0008240999999999999
+      ]
+    },
+    "t2_can_06": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3312
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        21000
+      ],
+      "uq_tokens_total": [
+        4384
+      ],
+      "uq_costo_usd": [
+        0.0007773
+      ]
+    },
+    "t2_can_07": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3469
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        23515
+      ],
+      "uq_tokens_total": [
+        4624
+      ],
+      "uq_costo_usd": [
+        0.0009370499999999999
+      ]
+    },
+    "t2_can_08": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3311
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        18390
+      ],
+      "uq_tokens_total": [
+        4312
+      ],
+      "uq_costo_usd": [
+        0.0008124
+      ]
+    },
+    "t2_can_09": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4125
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        22342
+      ],
+      "uq_tokens_total": [
+        4488
+      ],
+      "uq_costo_usd": [
+        0.00089775
+      ]
+    },
+    "t2_can_10": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4218
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        21687
+      ],
+      "uq_tokens_total": [
+        4144
+      ],
+      "uq_costo_usd": [
+        0.0007413
+      ]
+    },
+    "t2_can_11": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3578
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        24094
+      ],
+      "uq_tokens_total": [
+        4678
+      ],
+      "uq_costo_usd": [
+        0.00093255
+      ]
+    },
+    "t2_can_12": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        6046
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        24108
+      ],
+      "uq_tokens_total": [
+        4506
+      ],
+      "uq_costo_usd": [
+        0.0009
+      ]
+    },
+    "t2_can_13": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4219
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        24015
+      ],
+      "uq_tokens_total": [
+        4356
+      ],
+      "uq_costo_usd": [
+        0.0008113500000000001
+      ]
+    },
+    "t2_can_14": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4343
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        22390
+      ],
+      "uq_tokens_total": [
+        4674
+      ],
+      "uq_costo_usd": [
+        0.000873
+      ]
+    },
+    "t2_can_15": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3967
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        17905
+      ],
+      "uq_tokens_total": [
+        1408
+      ],
+      "uq_costo_usd": [
+        0.00031604999999999996
+      ]
+    },
+    "t2_can_16": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3594
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        23641
+      ],
+      "uq_tokens_total": [
+        4087
+      ],
+      "uq_costo_usd": [
+        0.00074715
+      ]
+    },
+    "t2_can_17": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4577
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        21952
+      ],
+      "uq_tokens_total": [
+        3727
+      ],
+      "uq_costo_usd": [
+        0.00069
+      ]
+    },
+    "t2_can_18": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3797
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        31094
+      ],
+      "uq_tokens_total": [
+        4908
+      ],
+      "uq_costo_usd": [
+        0.0009063
+      ]
+    },
+    "t2_can_19": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4967
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        23155
+      ],
+      "uq_tokens_total": [
+        3926
+      ],
+      "uq_costo_usd": [
+        0.0007099499999999999
+      ]
+    },
+    "t2_can_20": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3452
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        25045
+      ],
+      "uq_tokens_total": [
+        4249
+      ],
+      "uq_costo_usd": [
+        0.0007494
+      ]
+    },
+    "t2_can_21": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3515
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        20797
+      ],
+      "uq_tokens_total": [
+        4204
+      ],
+      "uq_costo_usd": [
+        0.0007611
+      ]
+    },
+    "t2_can_22": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4453
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        32186
+      ],
+      "uq_tokens_total": [
+        1631
+      ],
+      "uq_costo_usd": [
+        0.00041969999999999996
+      ]
+    },
+    "t2_can_23": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3469
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        19125
+      ],
+      "uq_tokens_total": [
+        4098
+      ],
+      "uq_costo_usd": [
+        0.0007879499999999999
+      ]
+    },
+    "t2_can_24": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4500
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        20140
+      ],
+      "uq_tokens_total": [
+        4250
+      ],
+      "uq_costo_usd": [
+        0.0008170499999999999
+      ]
+    },
+    "t2_can_25": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        5797
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        24750
+      ],
+      "uq_tokens_total": [
+        4891
+      ],
+      "uq_costo_usd": [
+        0.0009402
+      ]
+    },
+    "t2_amb_07": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3719
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        23000
+      ],
+      "uq_tokens_total": [
+        4709
+      ],
+      "uq_costo_usd": [
+        0.00084135
+      ]
+    },
+    "t2_amb_08": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_clarification"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16217
+      ],
+      "uq_tokens_total": [
+        3950
+      ],
+      "uq_costo_usd": [
+        0.0008080499999999999
+      ]
+    },
+    "t2_amb_09": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3625
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14140
+      ],
+      "uq_tokens_total": [
+        3549
+      ],
+      "uq_costo_usd": [
+        0.0006641999999999999
+      ]
+    },
+    "t2_amb_10": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3750
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        20437
+      ],
+      "uq_tokens_total": [
+        3973
+      ],
+      "uq_costo_usd": [
+        0.0007340999999999999
+      ]
+    },
+    "t2_amb_11": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_clarification"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        17234
+      ],
+      "uq_tokens_total": [
+        3234
+      ],
+      "uq_costo_usd": [
+        0.000675
+      ]
+    },
+    "t2_amb_12": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_clarification"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15906
+      ],
+      "uq_tokens_total": [
+        3352
+      ],
+      "uq_costo_usd": [
+        0.00070665
+      ]
+    },
+    "t2_amb_13": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3782
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        27218
+      ],
+      "uq_tokens_total": [
+        1521
+      ],
+      "uq_costo_usd": [
+        0.00039195
+      ]
+    },
+    "t2_amb_14": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_clarification"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        18593
+      ],
+      "uq_tokens_total": [
+        3620
+      ],
+      "uq_costo_usd": [
+        0.0007419
+      ]
+    },
+    "t2_amb_15": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3687
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15750
+      ],
+      "uq_tokens_total": [
+        3525
+      ],
+      "uq_costo_usd": [
+        0.00069615
+      ]
+    },
+    "t2_cmp_01": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        250
+      ],
+      "rag_search_ms": [
+        11218
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        39125
+      ],
+      "uq_tokens_total": [
+        1973
+      ],
+      "uq_costo_usd": [
+        0.00045929999999999994
+      ]
+    },
+    "t2_cmp_02": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4030
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        29203
+      ],
+      "uq_tokens_total": [
+        1317
+      ],
+      "uq_costo_usd": [
+        0.00030914999999999995
+      ]
+    },
+    "t2_cmp_03": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        343
+      ],
+      "rag_search_ms": [
+        4359
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        25155
+      ],
+      "uq_tokens_total": [
+        1795
+      ],
+      "uq_costo_usd": [
+        0.00041684999999999997
+      ]
+    },
+    "t2_cmp_04": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4515
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        23219
+      ],
+      "uq_tokens_total": [
+        4766
+      ],
+      "uq_costo_usd": [
+        0.00088635
+      ]
+    },
+    "t2_cmp_05": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        5656
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        26859
+      ],
+      "uq_tokens_total": [
+        4049
+      ],
+      "uq_costo_usd": [
+        0.0007369499999999999
+      ]
+    },
+    "t2_cmp_06": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3500
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        20875
+      ],
+      "uq_tokens_total": [
+        4718
+      ],
+      "uq_costo_usd": [
+        0.00093
+      ]
+    },
+    "t2_cmp_07": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        250
+      ],
+      "rag_search_ms": [
+        3937
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        23968
+      ],
+      "uq_tokens_total": [
+        1914
+      ],
+      "uq_costo_usd": [
+        0.0004518
+      ]
+    },
+    "t2_cmp_08": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        265
+      ],
+      "rag_search_ms": [
+        6109
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        23108
+      ],
+      "uq_tokens_total": [
+        1459
+      ],
+      "uq_costo_usd": [
+        0.00032145
+      ]
+    },
+    "t2_cmp_09": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4593
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        28156
+      ],
+      "uq_tokens_total": [
+        4370
+      ],
+      "uq_costo_usd": [
+        0.00077655
+      ]
+    },
+    "t2_cmp_10": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        515
+      ],
+      "rag_search_ms": [
+        5922
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        32687
+      ],
+      "uq_tokens_total": [
+        1402
+      ],
+      "uq_costo_usd": [
+        0.00031560000000000003
+      ]
+    },
+    "t2_cmp_11": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        437
+      ],
+      "rag_search_ms": [
+        3750
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        22687
+      ],
+      "uq_tokens_total": [
+        1060
+      ],
+      "uq_costo_usd": [
+        0.00022019999999999999
+      ]
+    },
+    "t2_cmp_12": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        1532
+      ],
+      "rag_search_ms": [
+        3609
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16500
+      ],
+      "uq_tokens_total": [
+        1764
+      ],
+      "uq_costo_usd": [
+        0.000423
+      ]
+    },
+    "t2_cmp_13": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4000
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        18795
+      ],
+      "uq_tokens_total": [
+        3782
+      ],
+      "uq_costo_usd": [
+        0.0006933
+      ]
+    },
+    "t2_cmp_14": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4108
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        25280
+      ],
+      "uq_tokens_total": [
+        1327
+      ],
+      "uq_costo_usd": [
+        0.00030975
+      ]
+    },
+    "t2_cmp_15": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        5234
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        20422
+      ],
+      "uq_tokens_total": [
+        1724
+      ],
+      "uq_costo_usd": [
+        0.00042375
+      ]
+    },
+    "t2_cmp_16": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        6109
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        24641
+      ],
+      "uq_tokens_total": [
+        4328
+      ],
+      "uq_costo_usd": [
+        0.0008431499999999999
+      ]
+    },
+    "t2_cmp_17": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        280
+      ],
+      "rag_search_ms": [
+        3719
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        18733
+      ],
+      "uq_tokens_total": [
+        1170
+      ],
+      "uq_costo_usd": [
+        0.00023894999999999998
+      ]
+    },
+    "t2_cmp_18": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        5375
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        29812
+      ],
+      "uq_tokens_total": [
+        1325
+      ],
+      "uq_costo_usd": [
+        0.00031485
+      ]
+    },
+    "t2_cmp_19": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        265
+      ],
+      "rag_search_ms": [
+        4077
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        21077
+      ],
+      "uq_tokens_total": [
+        1124
+      ],
+      "uq_costo_usd": [
+        0.000228
+      ]
+    },
+    "t2_cmp_20": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3547
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        23282
+      ],
+      "uq_tokens_total": [
+        3980
+      ],
+      "uq_costo_usd": [
+        0.00072075
+      ]
+    },
+    "t2_reg_01": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        421
+      ],
+      "rag_search_ms": [
+        4984
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16781
+      ],
+      "uq_tokens_total": [
+        1058
+      ],
+      "uq_costo_usd": [
+        0.00021314999999999998
+      ]
+    },
+    "t2_reg_02": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        297
+      ],
+      "rag_search_ms": [
+        6000
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15952
+      ],
+      "uq_tokens_total": [
+        1455
+      ],
+      "uq_costo_usd": [
+        0.00032984999999999997
+      ]
+    },
+    "t2_reg_03": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        390
+      ],
+      "rag_search_ms": [
+        4437
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16907
+      ],
+      "uq_tokens_total": [
+        1081
+      ],
+      "uq_costo_usd": [
+        0.0002247
+      ]
+    },
+    "t2_reg_04": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        452
+      ],
+      "rag_search_ms": [
+        4327
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14812
+      ],
+      "uq_tokens_total": [
+        1431
+      ],
+      "uq_costo_usd": [
+        0.00031229999999999995
+      ]
+    },
+    "t2_reg_05": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        452
+      ],
+      "rag_search_ms": [
+        4094
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14563
+      ],
+      "uq_tokens_total": [
+        1814
+      ],
+      "uq_costo_usd": [
+        0.000435
+      ]
+    },
+    "t2_reg_06": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        2094
+      ],
+      "rag_search_ms": [
+        3625
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16469
+      ],
+      "uq_tokens_total": [
+        1072
+      ],
+      "uq_costo_usd": [
+        0.0002193
+      ]
+    },
+    "t2_reg_07": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        311
+      ],
+      "rag_search_ms": [
+        4109
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15875
+      ],
+      "uq_tokens_total": [
+        1509
+      ],
+      "uq_costo_usd": [
+        0.0003366
+      ]
+    },
+    "t2_reg_08": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        250
+      ],
+      "rag_search_ms": [
+        3780
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15655
+      ],
+      "uq_tokens_total": [
+        1766
+      ],
+      "uq_costo_usd": [
+        0.00042960000000000003
+      ]
+    },
+    "t2_reg_09": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        359
+      ],
+      "rag_search_ms": [
+        3562
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15483
+      ],
+      "uq_tokens_total": [
+        1804
+      ],
+      "uq_costo_usd": [
+        0.0004272
+      ]
+    },
+    "t2_reg_10": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        344
+      ],
+      "rag_search_ms": [
+        3765
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14875
+      ],
+      "uq_tokens_total": [
+        1125
+      ],
+      "uq_costo_usd": [
+        0.0002268
+      ]
+    },
+    "t2_reg_11": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        375
+      ],
+      "rag_search_ms": [
+        4172
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14719
+      ],
+      "uq_tokens_total": [
+        1527
+      ],
+      "uq_costo_usd": [
+        0.0003339
+      ]
+    },
+    "t2_reg_12": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        312
+      ],
+      "rag_search_ms": [
+        3859
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14670
+      ],
+      "uq_tokens_total": [
+        1577
+      ],
+      "uq_costo_usd": [
+        0.0003882
+      ]
+    },
+    "t2_reg_13": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        297
+      ],
+      "rag_search_ms": [
+        3592
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11577
+      ],
+      "uq_tokens_total": [
+        1056
+      ],
+      "uq_costo_usd": [
+        0.00021690000000000001
+      ]
+    },
+    "t2_reg_14": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13859
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "t2_reg_15": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        280
+      ],
+      "rag_search_ms": [
+        3984
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15250
+      ],
+      "uq_tokens_total": [
+        1746
+      ],
+      "uq_costo_usd": [
+        0.0004176
+      ]
+    },
+    "t2_reg_16": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        328
+      ],
+      "rag_search_ms": [
+        3811
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14000
+      ],
+      "uq_tokens_total": [
+        1090
+      ],
+      "uq_costo_usd": [
+        0.00022244999999999999
+      ]
+    },
+    "t2_reg_17": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        390
+      ],
+      "rag_search_ms": [
+        4406
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        18452
+      ],
+      "uq_tokens_total": [
+        1770
+      ],
+      "uq_costo_usd": [
+        0.00041894999999999996
+      ]
+    },
+    "t2_reg_18": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        359
+      ],
+      "rag_search_ms": [
+        4609
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15157
+      ],
+      "uq_tokens_total": [
+        1408
+      ],
+      "uq_costo_usd": [
+        0.00031560000000000003
+      ]
+    },
+    "t2_reg_19": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        359
+      ],
+      "rag_search_ms": [
+        3672
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13454
+      ],
+      "uq_tokens_total": [
+        1055
+      ],
+      "uq_costo_usd": [
+        0.0002145
+      ]
+    },
+    "t2_reg_20": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        265
+      ],
+      "rag_search_ms": [
+        4545
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16640
+      ],
+      "uq_tokens_total": [
+        1404
+      ],
+      "uq_costo_usd": [
+        0.00031814999999999995
+      ]
+    },
+    "t2_reg_21": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        5421
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        24968
+      ],
+      "uq_tokens_total": [
+        4381
+      ],
+      "uq_costo_usd": [
+        0.00088215
+      ]
+    },
+    "t2_reg_22": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        312
+      ],
+      "rag_search_ms": [
+        3890
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14593
+      ],
+      "uq_tokens_total": [
+        1420
+      ],
+      "uq_costo_usd": [
+        0.00030389999999999996
+      ]
+    },
+    "t2_reg_23": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        313
+      ],
+      "rag_search_ms": [
+        3843
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12375
+      ],
+      "uq_tokens_total": [
+        1124
+      ],
+      "uq_costo_usd": [
+        0.000228
+      ]
+    },
+    "t2_reg_24": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        420
+      ],
+      "rag_search_ms": [
+        5516
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15515
+      ],
+      "uq_tokens_total": [
+        1302
+      ],
+      "uq_costo_usd": [
+        0.0002925
+      ]
+    },
+    "t2_reg_25": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        297
+      ],
+      "rag_search_ms": [
+        4109
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14359
+      ],
+      "uq_tokens_total": [
+        1767
+      ],
+      "uq_costo_usd": [
+        0.0004356
+      ]
+    },
+    "t2_typ_01": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        359
+      ],
+      "rag_search_ms": [
+        3452
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        20015
+      ],
+      "uq_tokens_total": [
+        4050
+      ],
+      "uq_costo_usd": [
+        0.0007442999999999999
+      ]
+    },
+    "t2_typ_02": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3609
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        25655
+      ],
+      "uq_tokens_total": [
+        4998
+      ],
+      "uq_costo_usd": [
+        0.0009071999999999999
+      ]
+    },
+    "t2_typ_03": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        297
+      ],
+      "rag_search_ms": [
+        3702
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        19297
+      ],
+      "uq_tokens_total": [
+        3916
+      ],
+      "uq_costo_usd": [
+        0.00074805
+      ]
+    },
+    "t2_typ_04": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4562
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        24734
+      ],
+      "uq_tokens_total": [
+        4805
+      ],
+      "uq_costo_usd": [
+        0.0009421499999999999
+      ]
+    },
+    "t2_typ_05": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        5141
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        29547
+      ],
+      "uq_tokens_total": [
+        1658
+      ],
+      "uq_costo_usd": [
+        0.00040754999999999996
+      ]
+    },
+    "t2_typ_06": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        391
+      ],
+      "rag_search_ms": [
+        4233
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12640
+      ],
+      "uq_tokens_total": [
+        988
+      ],
+      "uq_costo_usd": [
+        0.00020264999999999997
+      ]
+    },
+    "t2_typ_07": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        422
+      ],
+      "rag_search_ms": [
+        3765
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        24092
+      ],
+      "uq_tokens_total": [
+        3278
+      ],
+      "uq_costo_usd": [
+        0.00060465
+      ]
+    },
+    "t2_typ_08": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        2702
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        31531
+      ],
+      "uq_tokens_total": [
+        1400
+      ],
+      "uq_costo_usd": [
+        0.00037784999999999994
+      ]
+    },
+    "t2_typ_09": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        5563
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16687
+      ],
+      "uq_tokens_total": [
+        4000
+      ],
+      "uq_costo_usd": [
+        0.00075975
+      ]
+    },
+    "t2_typ_10": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3797
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        22984
+      ],
+      "uq_tokens_total": [
+        3914
+      ],
+      "uq_costo_usd": [
+        0.00072435
+      ]
+    },
+    "t2_typ_11": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4109
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15920
+      ],
+      "uq_tokens_total": [
+        4056
+      ],
+      "uq_costo_usd": [
+        0.0007879499999999999
+      ]
+    },
+    "t2_typ_12": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4608
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        22952
+      ],
+      "uq_tokens_total": [
+        5053
+      ],
+      "uq_costo_usd": [
+        0.0009716999999999999
+      ]
+    },
+    "t2_typ_13": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        327
+      ],
+      "rag_search_ms": [
+        3859
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        19297
+      ],
+      "uq_tokens_total": [
+        4276
+      ],
+      "uq_costo_usd": [
+        0.0008096999999999999
+      ]
+    },
+    "t2_typ_14": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        484
+      ],
+      "rag_search_ms": [
+        4921
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16702
+      ],
+      "uq_tokens_total": [
+        1671
+      ],
+      "uq_costo_usd": [
+        0.00040994999999999996
+      ]
+    },
+    "t2_typ_15": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        280
+      ],
+      "rag_search_ms": [
+        6672
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        18468
+      ],
+      "uq_tokens_total": [
+        3594
+      ],
+      "uq_costo_usd": [
+        0.0006538499999999999
+      ]
+    },
+    "t2_amb_01": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_clarification"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        140
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "t2_amb_02": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_clarification"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        17952
+      ],
+      "uq_tokens_total": [
+        3386
+      ],
+      "uq_costo_usd": [
+        0.0006951
+      ]
+    },
+    "t2_amb_03": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_clarification"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13297
+      ],
+      "uq_tokens_total": [
+        3389
+      ],
+      "uq_costo_usd": [
+        0.0007220999999999999
+      ]
+    },
+    "t2_amb_04": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        405
+      ],
+      "rag_search_ms": [
+        6859
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14655
+      ],
+      "uq_tokens_total": [
+        849
+      ],
+      "uq_costo_usd": [
+        0.00018495
+      ]
+    },
+    "t2_amb_05": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_clarification"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13562
+      ],
+      "uq_tokens_total": [
+        3603
+      ],
+      "uq_costo_usd": [
+        0.0007186499999999999
+      ]
+    },
+    "t2_amb_06": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_clarification"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13343
+      ],
+      "uq_tokens_total": [
+        3775
+      ],
+      "uq_costo_usd": [
+        0.0007593
+      ]
+    },
+    "t2_fdd_01": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13187
+      ],
+      "uq_tokens_total": [
+        1678
+      ],
+      "uq_costo_usd": [
+        0.00029895
+      ]
+    },
+    "t2_fdd_02": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        5656
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        36780
+      ],
+      "uq_tokens_total": [
+        1476
+      ],
+      "uq_costo_usd": [
+        0.00032985
+      ]
+    },
+    "t2_fdd_03": {
+      "rag_por_session_id": 0,
+      "rag_por_texto_y_ventana": 0,
+      "rag_fuentes": [],
+      "rag_embed_ms": [],
+      "rag_search_ms": [],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        46265
+      ],
+      "uq_tokens_total": [
+        834
+      ],
+      "uq_costo_usd": [
+        0.00018495
+      ]
+    },
+    "t2_fdd_04": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15484
+      ],
+      "uq_tokens_total": [
+        2303
+      ],
+      "uq_costo_usd": [
+        0.00039539999999999996
+      ]
+    },
+    "t2_fdd_05": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14031
+      ],
+      "uq_tokens_total": [
+        2930
+      ],
+      "uq_costo_usd": [
+        0.000489
+      ]
+    },
+    "t2_fdd_06": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3297
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        37609
+      ],
+      "uq_tokens_total": [
+        1646
+      ],
+      "uq_costo_usd": [
+        0.00041160000000000003
+      ]
+    },
+    "t2_fdd_07": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        1702
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "t2_fdd_08": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        2030
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "t2_fdd_09": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3827
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        43562
+      ],
+      "uq_tokens_total": [
+        1412
+      ],
+      "uq_costo_usd": [
+        0.00039404999999999996
+      ]
+    },
+    "t2_fdd_10": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14000
+      ],
+      "uq_tokens_total": [
+        2070
+      ],
+      "uq_costo_usd": [
+        0.0003591
+      ]
+    },
+    "t2_fdd_11": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        1750
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "t2_fdd_12": {
+      "rag_por_session_id": 0,
+      "rag_por_texto_y_ventana": 0,
+      "rag_fuentes": [],
+      "rag_embed_ms": [],
+      "rag_search_ms": [],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        36547
+      ],
+      "uq_tokens_total": [
+        961
+      ],
+      "uq_costo_usd": [
+        0.00020580000000000002
+      ]
+    },
+    "t2_fdd_13": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14922
+      ],
+      "uq_tokens_total": [
+        2983
+      ],
+      "uq_costo_usd": [
+        0.00049875
+      ]
+    },
+    "t2_fdd_14": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        2140
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "t2_fdd_15": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        6062
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        33265
+      ],
+      "uq_tokens_total": [
+        4659
+      ],
+      "uq_costo_usd": [
+        0.0009139500000000001
+      ]
+    },
+    "t2_fdd_16": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        5297
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        31875
+      ],
+      "uq_tokens_total": [
+        4299
+      ],
+      "uq_costo_usd": [
+        0.00080325
+      ]
+    },
+    "t2_fdd_17": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        484
+      ],
+      "rag_search_ms": [
+        5077
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13795
+      ],
+      "uq_tokens_total": [
+        1100
+      ],
+      "uq_costo_usd": [
+        0.0002208
+      ]
+    },
+    "t2_fdd_18": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3609
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        39984
+      ],
+      "uq_tokens_total": [
+        1443
+      ],
+      "uq_costo_usd": [
+        0.0003645
+      ]
+    },
+    "t2_fdd_19": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        4734
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        31765
+      ],
+      "uq_tokens_total": [
+        4713
+      ],
+      "uq_costo_usd": [
+        0.0008518499999999999
+      ]
+    },
+    "t2_fdd_20": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        3125
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        36704
+      ],
+      "uq_tokens_total": [
+        1738
+      ],
+      "uq_costo_usd": [
+        0.0004317
+      ]
+    }
+  }
+}

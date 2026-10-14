@@ -61,6 +61,18 @@ USUARIO_EVAL = "eval_oe4"
 PRESUPUESTO_USD = 1.00
 LIBRO_GASTO = common.eval_path(".cache", "gasto_oe4_sistema.json")
 
+# Golden set y modo de ejecución (CLI: --golden, --modo, --presupuesto, --libro). Con
+# --golden solo se combinan las corridas crudas cuyo golden set tiene el mismo sha256.
+GOLDEN_RUTA: Optional[Path] = None
+MODO = "http"   # "http" (POST /query al backend) | "proceso" (main.nl_query en este proceso)
+SUFIJO = ""     # sufijo de los nombres de resultados del análisis (p. ej. "_v2test")
+
+
+def golden_info() -> dict:
+    ruta = GOLDEN_RUTA or common.eval_path(common.load_config()["golden_set"]["ruta"])
+    return {"golden_set_ruta": str(Path(ruta).resolve().relative_to(common.REPO_DIR)).replace("\\", "/"),
+            "golden_set_sha256": common.file_sha256(Path(ruta))}
+
 # La plataforma llama a la herramienta web_search de OpenAI (Responses API) para la coyuntura;
 # ese costo NO aparece en metadata.openai_usage. Estimación conservadora por consulta
 # enriquecida: hasta 2 llamadas × (10 USD/1000 llamadas + bloque fijo de 8 000 tokens de
@@ -151,7 +163,7 @@ def token_eval() -> str:
 
 
 def instancias(split: str) -> list[dict]:
-    return [i for i in common.load_golden_set(split=split) if i["tipo"] != "conceptual"]
+    return [i for i in common.load_golden_set(split=split, path=GOLDEN_RUTA) if i["tipo"] != "conceptual"]
 
 
 def _prioridad(i: dict) -> tuple:
@@ -159,38 +171,72 @@ def _prioridad(i: dict) -> tuple:
     return (orden_comp.get(i["comportamiento_esperado"], 3), i["tipo"] != "canonica", i["id"])
 
 
-def ejecutar(split: str, solo: Optional[list[str]] = None) -> Path:
+def _contabilizar(rec: dict, item: dict, tracker: common.CostTracker, should_enrich_with_web) -> None:
+    """Gasto: tokens reportados por la plataforma + web_search estimado (solo si el proveedor
+    web es OpenAI) + embeddings."""
+    usd = 0.0
+    resp = rec.get("respuesta") or {}
+    meta = resp.get("metadata") or {}
+    web_openai = MODO == "http"   # en modo proceso el proveedor web es DuckDuckGo (gratuito)
+    if rec.get("http_status") == 200 and meta:
+        uso = meta.get("openai_usage") or {}
+        pt = sum(int((uso.get(k) or {}).get("prompt_tokens", 0) or 0)
+                 for k in ("orchestrator", "economist"))
+        ct = sum(int((uso.get(k) or {}).get("completion_tokens", 0) or 0)
+                 for k in ("orchestrator", "economist"))
+        if not pt and not meta.get("overview"):
+            pt, ct = 6000, 300   # planificador sin tokens reportados (estimación)
+        usd += tracker.register("gpt-4o-mini", pt, ct, etiqueta=f"plataforma:{item['id']}")
+        web = should_enrich_with_web(item["texto"], analysis_type=meta.get("analysis_type"))
+        rec["web_enriquecida"] = bool(web)
+        rec["web_search_estimado"] = bool(web) and web_openai
+        rec["web_fuentes"] = len(meta.get("web_sources") or [])
+        if rec["web_search_estimado"]:
+            usd += tracker.register(PSEUDO_WEB, 1, 0, etiqueta=f"web:{item['id']}")
+    else:
+        # Negativas, aclaraciones y errores: sin metadata de tokens -> estimación conservadora.
+        usd += tracker.register("gpt-4o-mini", 6000, 300, etiqueta=f"plataforma_sin_resultado:{item['id']}")
+        rec["web_enriquecida"] = False
+        rec["web_search_estimado"] = False
+    usd += tracker.register("text-embedding-3-small", 3 * 40, 0, etiqueta="embeddings")
+    rec["gasto_estimado_usd"] = round(usd, 6)
+    guardar_libro(tracker, f"oe4:{item['id']}", usd)
+
+
+def _registro_base(item: dict, sid: str) -> dict[str, Any]:
+    return {"id": item["id"], "tipo": item["tipo"], "texto": item["texto"],
+            "perfil": item["perfil"], "comportamiento_esperado": item["comportamiento_esperado"],
+            "analisis_esperado": item.get("analisis_esperado"),
+            "session_id": sid, "usuario": USUARIO_EVAL}
+
+
+def _sin_presupuesto(rec: dict, tracker: common.CostTracker) -> bool:
+    try:
+        if MODO == "http":
+            tracker.ensure_can_spend(PSEUDO_WEB, 1, 0)
+        tracker.ensure_can_spend("gpt-4o-mini", 8000, 900)
+    except common.PresupuestoExcedido as exc:
+        rec.update(estado="no_ejecutada_presupuesto", error=str(exc))
+        return True
+    return False
+
+
+def _log_registro(rec: dict, tracker) -> None:
+    resp = rec.get("respuesta") or {}
+    print(f"[OE4] {rec['id']:9s} HTTP {rec.get('http_status')} kind={resp.get('kind')} "
+          f"{rec['latencia_s']:6.1f}s gráficos={len(resp.get('charts') or [])} "
+          f"gasto acumulado {tracker.total_usd:.4f} USD", flush=True)
+
+
+def _ejecutar_http(items: list[dict], run_id: str, tracker, should_enrich_with_web) -> list[dict]:
     import httpx
 
-    common.add_backend_to_path()
-    from app.analysis.web_context import should_enrich_with_web
-
-    tracker = nuevo_tracker()
-    run_id = ahora().strftime("%m%d%H%M")
     headers = {"Authorization": f"Bearer {token_eval()}"}
-    items = sorted(instancias(split), key=_prioridad)
-    if solo:
-        items = [i for i in items if i["id"] in solo]
-    previos, _ = registros_combinados(split)
-    ya = {r["id"] for r in previos if r.get("estado") == "ejecutada" and r.get("http_status") is not None}
-    if ya:
-        print(f"[OE4] se reutilizan {len(ya)} consultas ya ejecutadas: {sorted(ya)}")
-        items = [i for i in items if i["id"] not in ya]
     registros: list[dict] = []
-    print(f"[OE4] {len(items)} consultas (split={split}); gasto previo {tracker.total_usd:.4f} USD")
     with httpx.Client(timeout=300.0) as client:
         for item in items:
-            sid = f"eval-oe4-{run_id}-{item['id']}"
-            rec: dict[str, Any] = {
-                "id": item["id"], "tipo": item["tipo"], "texto": item["texto"],
-                "perfil": item["perfil"], "comportamiento_esperado": item["comportamiento_esperado"],
-                "session_id": sid, "usuario": USUARIO_EVAL,
-            }
-            try:
-                tracker.ensure_can_spend(PSEUDO_WEB, 1, 0)
-                tracker.ensure_can_spend("gpt-4o-mini", 8000, 900)
-            except common.PresupuestoExcedido as exc:
-                rec.update(estado="no_ejecutada_presupuesto", error=str(exc))
+            rec = _registro_base(item, f"eval-oe4-{run_id}-{item['id']}")
+            if _sin_presupuesto(rec, tracker):
                 registros.append(rec)
                 continue
             t0 = ahora()
@@ -198,7 +244,7 @@ def ejecutar(split: str, solo: Optional[list[str]] = None) -> Path:
             try:
                 r = client.post(
                     f"{PLATAFORMA_URL}/query",
-                    json={"query_text": item["texto"], "session_id": sid,
+                    json={"query_text": item["texto"], "session_id": rec["session_id"],
                           "audience_level": item["perfil"]},
                     headers=headers,
                 )
@@ -214,37 +260,119 @@ def ejecutar(split: str, solo: Optional[list[str]] = None) -> Path:
             rec["fin_utc"] = ahora().isoformat()
             rec["latencia_s"] = round(time.monotonic() - m0, 3)
             rec["estado"] = "ejecutada"
-            # Gasto: tokens reportados por la plataforma + web_search estimado + embeddings.
-            usd = 0.0
-            resp = rec.get("respuesta") or {}
-            meta = resp.get("metadata") or {}
-            if rec.get("http_status") == 200 and meta:
-                uso = meta.get("openai_usage") or {}
-                pt = sum(int((uso.get(k) or {}).get("prompt_tokens", 0) or 0)
-                         for k in ("orchestrator", "economist"))
-                ct = sum(int((uso.get(k) or {}).get("completion_tokens", 0) or 0)
-                         for k in ("orchestrator", "economist"))
-                if not pt and not meta.get("overview"):
-                    pt, ct = 6000, 300   # planificador sin tokens reportados (estimación)
-                usd += tracker.register("gpt-4o-mini", pt, ct, etiqueta=f"plataforma:{item['id']}")
-                web = should_enrich_with_web(item["texto"], analysis_type=meta.get("analysis_type"))
-                rec["web_search_estimado"] = bool(web)
-                if web:
-                    usd += tracker.register(PSEUDO_WEB, 1, 0, etiqueta=f"web:{item['id']}")
-            else:
-                usd += tracker.register("gpt-4o-mini", 6000, 300, etiqueta=f"plataforma_err:{item['id']}")
-                rec["web_search_estimado"] = False
-            usd += tracker.register("text-embedding-3-small", 3 * 40, 0, etiqueta="embeddings")
-            rec["gasto_estimado_usd"] = round(usd, 6)
-            guardar_libro(tracker, f"oe4:{item['id']}", usd)
-            print(f"[OE4] {item['id']:7s} HTTP {rec.get('http_status')} "
-                  f"{rec['latencia_s']:6.1f}s gráficos={len(resp.get('charts') or [])} "
-                  f"gasto acumulado {tracker.total_usd:.4f} USD")
+            _contabilizar(rec, item, tracker, should_enrich_with_web)
+            _log_registro(rec, tracker)
             registros.append(rec)
+    return registros
 
-    data = {"run_id": run_id, "split": split, "backend": PLATAFORMA_URL,
-            "registros": registros, "gasto": tracker.summary()}
-    prov = common.provenance(extra={"fase": "oe4_ejecucion"})
+
+def _ejecutar_en_proceso(items: list[dict], run_id: str, tracker, should_enrich_with_web) -> tuple[list[dict], dict]:
+    """Misma función del endpoint (``main.nl_query``) llamada en este proceso, con el arranque
+    del lifespan de FastAPI replicado sin escrituras (ping a la BD, catálogo, BM25). Las trazas
+    (``register_query``/``save_rag_log``, tareas en segundo plano del backend) SÍ se escriben en
+    la BD: tras cada consulta se espera a que terminen (fuera del tiempo medido)."""
+    import asyncio
+
+    os.chdir(common.BACKEND_DIR)
+    estado: dict[str, Any] = {}
+
+    async def correr() -> list[dict]:
+        import app.core.db as dbmod
+        from fastapi import HTTPException
+        from sqlalchemy import text
+
+        import main as main_mod
+        from app.catalog.catalog_store import bootstrap_metadata_catalog
+
+        async with dbmod.engine.connect() as c:
+            await c.execute(text("SELECT 1"))
+        dbmod._db_available = True  # noqa: SLF001 — mismo efecto que init_db() sin escrituras
+        estado["bd"] = True
+        cat = await bootstrap_metadata_catalog()
+        estado["catalogo_series"] = cat.size
+        estado["catalogo_fuente"] = getattr(cat, "source_label", None)
+        try:
+            from app.analysis import rag
+            await rag.warm_series_bm25_index()
+            estado["bm25_precalentado"] = True
+        except Exception as exc:  # noqa: BLE001
+            estado["bm25_precalentado"] = f"{type(exc).__name__}"
+        registros: list[dict] = []
+        for item in items:
+            rec = _registro_base(item, f"eval-oe4-{run_id}-{item['id']}")
+            if _sin_presupuesto(rec, tracker):
+                registros.append(rec)
+                continue
+            req = main_mod.NLQueryRequest(query_text=item["texto"], session_id=rec["session_id"],
+                                          audience_level=item["perfil"])
+            t0 = ahora()
+            m0 = time.monotonic()
+            try:
+                payload = await main_mod.nl_query(req, username=USUARIO_EVAL)
+                rec["http_status"] = 200
+                rec["respuesta"] = json.loads(json.dumps(payload, ensure_ascii=False, default=str))
+            except HTTPException as exc:
+                rec["http_status"] = exc.status_code
+                rec["respuesta"] = {"detail": exc.detail}
+            except Exception as exc:  # noqa: BLE001 — el servidor respondería HTTP 500
+                rec["http_status"] = 500
+                rec["respuesta"] = {"detail": "Internal Server Error"}
+                rec["error"] = f"{type(exc).__name__}: {exc}"[:500]
+            rec["latencia_s"] = round(time.monotonic() - m0, 3)
+            rec["inicio_utc"] = t0.isoformat()
+            rec["fin_utc"] = ahora().isoformat()
+            rec["estado"] = "ejecutada"
+            # Trazas en segundo plano (asyncio.create_task del backend): se espera a que terminen.
+            pend = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+            if pend:
+                _, no_term = await asyncio.wait(pend, timeout=60)
+                rec["tareas_traza_pendientes"] = len(no_term)
+            _contabilizar(rec, item, tracker, should_enrich_with_web)
+            _log_registro(rec, tracker)
+            registros.append(rec)
+        return registros
+
+    return asyncio.run(correr()), estado
+
+
+def ejecutar(split: str, solo: Optional[list[str]] = None) -> Path:
+    common.load_backend_env()
+    proveedor_web_entorno = os.getenv("WEB_CONTEXT_PROVIDER") or "openai (por defecto del backend)"
+    if MODO == "proceso":
+        # Presupuesto: contexto web con DuckDuckGo (gratuito) en lugar de la herramienta
+        # web_search de OpenAI. Solo en el entorno de este proceso; backend/.env no se toca.
+        os.environ["WEB_CONTEXT_PROVIDER"] = "ddg"
+    common.add_backend_to_path()
+    from app.analysis.web_context import should_enrich_with_web
+
+    tracker = nuevo_tracker()
+    run_id = ahora().strftime("%m%d%H%M")
+    items = sorted(instancias(split), key=_prioridad)
+    if solo:
+        items = [i for i in items if i["id"] in solo]
+    previos, _ = registros_combinados(split)
+    ya = {r["id"] for r in previos if r.get("estado") == "ejecutada" and r.get("http_status") is not None}
+    if ya:
+        print(f"[OE4] se reutilizan {len(ya)} consultas ya ejecutadas: {sorted(ya)}")
+        items = [i for i in items if i["id"] not in ya]
+    print(f"[OE4] {len(items)} consultas (split={split}, modo={MODO}); gasto previo {tracker.total_usd:.4f} USD")
+    estado: dict = {}
+    if MODO == "proceso":
+        registros, estado = _ejecutar_en_proceso(items, run_id, tracker, should_enrich_with_web)
+    else:
+        registros = _ejecutar_http(items, run_id, tracker, should_enrich_with_web)
+
+    modo_txt = (f"POST {PLATAFORMA_URL}/query" if MODO == "http" else
+                "en proceso: main.nl_query(NLQueryRequest, username='eval_oe4') con "
+                "WEB_CONTEXT_PROVIDER=ddg en el entorno del proceso (backend/.env intacto)")
+    proveedor = "ddg" if MODO == "proceso" else proveedor_web_entorno
+    data = {"run_id": run_id, "split": split, "backend": PLATAFORMA_URL if MODO == "http" else None,
+            "modo_ejecucion": modo_txt, "estado_arranque": estado, "proveedor_web": proveedor,
+            **golden_info(), "registros": registros, "gasto": tracker.summary()}
+    prov = common.provenance(extra={"fase": "oe4_ejecucion", **golden_info(), "modo_ejecucion": modo_txt,
+                                    "proveedor_web": proveedor,
+                                    "presupuesto_tarea_usd": PRESUPUESTO_USD,
+                                    "libro_gasto": LIBRO_GASTO.name})
     rutas = common.save_results("oe4_respuestas_crudas", data, prov=prov)
     print(f"[OE4] respuestas crudas → {rutas['json']}")
     return rutas["json"]
@@ -800,7 +928,9 @@ def objetivos_linea_base(items: list[dict], cat) -> list[dict]:
     """Cifra objetivo por instancia canónica: serie de grado 2, período 'hasta'."""
     out = []
     for it in items:
-        if it["tipo"] != "canonica" or not it.get("periodo_esperado"):
+        # Canónicas y cualquier instancia de dato puntual (golden set v2: también typo/regional).
+        if (it["tipo"] != "canonica" and it.get("analisis_esperado") != "dato_puntual") \
+                or not it.get("periodo_esperado") or it.get("comportamiento_esperado") != "responder":
             continue
         code = next((s["codigo"] for s in it["series_relevantes"] if s["grado"] == 2), None)
         meta = cat.get(code) if code else None
@@ -818,7 +948,7 @@ def objetivos_linea_base(items: list[dict], cat) -> list[dict]:
             clave = f"{hasta[:4]}-{((mm - 1) // 3 + 1) * 3:02d}"
         else:
             clave = hasta
-        out.append({"id": it["id"], "texto": it["texto"], "analisis": it["analisis_esperado"],
+        out.append({"id": it["id"], "tipo": it["tipo"], "texto": it["texto"], "analisis": it["analisis_esperado"],
                     "codigo": code, "nombre": meta.name, "unidad": meta.unit,
                     "frecuencia": meta.frequency, "periodo": clave,
                     "periodo_legible": _fecha_legible(clave, meta.frequency)})
@@ -983,9 +1113,14 @@ def registros_combinados(split: str) -> tuple[list[dict], list[str]]:
     completar una corrida sin repetir consultas ya pagadas)."""
     por_id: dict[str, dict] = {}
     usados: list[str] = []
+    sha = golden_info()["golden_set_sha256"] if GOLDEN_RUTA else None
     for f in sorted(common.results_dir().glob("oe4_respuestas_crudas_*.json")):
         d = json.loads(f.read_text(encoding="utf-8"))["resultados"]
         if d.get("split") != split:
+            continue
+        # Con --golden solo se combinan corridas del MISMO golden set (sha256): las corridas
+        # de v1 también tienen split='test' pero son otro conjunto.
+        if sha and d.get("golden_set_sha256") != sha:
             continue
         usados.append(f.name)
         for r in d["registros"]:
@@ -1167,6 +1302,19 @@ def analizar(ruta_crudas: Optional[Path] = None) -> dict:
         "detalle": [{k: f[k] for k in ("id", "http_status", "kind", "n_graficos", "detalle_error",
                                          "series", "planner_explanation")} for f in ood],
     }
+    resp_items = [f for f in filas_resp if f["comportamiento_esperado"] == "responder" and f["estado"] == "ejecutada"]
+    falsas = {
+        "n_deben_responderse": len(resp_items),
+        "falsa_aclaracion": [f["id"] for f in resp_items if f["kind"] == "clarification"],
+        "falsa_negativa_fuera_de_dominio": [f["id"] for f in resp_items if f["kind"] == "out_of_domain"],
+        "error_http": [f["id"] for f in resp_items if f["http_status"] != 200],
+        "por_tipo": {t: {"n": len(rs), "falsa_aclaracion": sum(1 for f in rs if f["kind"] == "clarification"),
+                         "falsa_negativa": sum(1 for f in rs if f["kind"] == "out_of_domain")}
+                     for t in sorted({f["tipo"] for f in resp_items})
+                     for rs in [[f for f in resp_items if f["tipo"] == t]]},
+    }
+    falsas["falsa_aclaracion_pct"] = _pct(len(falsas["falsa_aclaracion"]), len(resp_items))
+    falsas["falsa_negativa_pct"] = _pct(len(falsas["falsa_negativa_fuera_de_dominio"]), len(resp_items))
     aclaraciones = {
         "n": len(acl),
         "aclaracion_estructural_pct": _pct(sum(f["aclaracion_estructural"] for f in acl), len(acl)),
@@ -1192,6 +1340,13 @@ def analizar(ruta_crudas: Optional[Path] = None) -> dict:
         for c in ("responder", "aclarar", "negarse")
         for rs in [[r for r in ejecutadas if r["comportamiento_esperado"] == c]]}
     tr_res["sin_traza_rag"] = [r["id"] for r in ejecutadas if not trazas.get(r["id"], {}).get("rag_por_session_id")]
+    tr_res["sin_user_queries"] = [r["id"] for r in ejecutadas if not trazas.get(r["id"], {}).get("user_queries")]
+    kind_de = {f["id"]: (f["kind"] or f"http_{f['http_status']}") for f in filas_resp}
+    tr_res["por_kind_respuesta"] = {
+        k: {"n": len(rs), "con_traza_rag": sum(1 for r in rs if trazas.get(r["id"], {}).get("rag_por_session_id")),
+            "con_user_queries": sum(1 for r in rs if trazas.get(r["id"], {}).get("user_queries"))}
+        for k in sorted(set(kind_de.values()))
+        for rs in [[r for r in ejecutadas if kind_de.get(r["id"]) == k]]}
 
     resumen = {
         "split": crudo["resultados"]["split"],
@@ -1237,26 +1392,32 @@ def analizar(ruta_crudas: Optional[Path] = None) -> dict:
         "5_trazas": tr_res,
         "6_negativas_fuera_de_dominio": negativas,
         "6_aclaraciones_ambiguas": aclaraciones,
+        "6b_falsas_aclaraciones_y_negativas_en_items_a_responder": falsas,
         "gasto": tracker.summary(),
         "gasto_libro_total_usd": leer_libro().get("total_usd"),
         "correccion_instrumento": CORRECCION_INSTRUMENTO,
     }
+    modos = sorted({json.loads((common.results_dir() / a).read_text(encoding="utf-8"))["resultados"].get(
+        "modo_ejecucion") or f"POST {PLATAFORMA_URL}/query" for a in archivos_crudos})
+    resumen["modo_ejecucion"] = modos
+    resumen.update(golden_info())
     prov = common.provenance(extra={"fase": "oe4_analisis", "respuestas_crudas": archivos_crudos,
-                                    "presupuesto_tarea_usd": PRESUPUESTO_USD,
+                                    **golden_info(), "modo_ejecucion": modos,
+                                    "presupuesto_tarea_usd": PRESUPUESTO_USD, "libro_gasto": LIBRO_GASTO.name,
                                     "correccion_instrumento": CORRECCION_INSTRUMENTO})
-    rutas = common.save_results("oe4_resumen", resumen, prov=prov, rows=filas_resp)
-    common.save_results("oe4_cifras_graficos", {"filas": len(filas_graf) + len(filas_desc)}, prov=prov,
+    rutas = common.save_results(f"oe4_resumen{SUFIJO}", resumen, prov=prov, rows=filas_resp)
+    common.save_results(f"oe4_cifras_graficos{SUFIJO}", {"filas": len(filas_graf) + len(filas_desc)}, prov=prov,
                         rows=filas_graf + [{**f, "origen": "descripcion"} for f in filas_desc])
-    common.save_results("oe4_cifras_llm", {"filas": len(filas_llm)}, prov=prov, rows=filas_llm + filas_notas)
-    common.save_results("oe4_linea_base", {"filas": len(filas_base)}, prov=prov, rows=filas_base)
-    common.save_results("oe4_trazas", trazas, prov=prov)
-    figura(resumen, base_res)
+    common.save_results(f"oe4_cifras_llm{SUFIJO}", {"filas": len(filas_llm)}, prov=prov, rows=filas_llm + filas_notas)
+    common.save_results(f"oe4_linea_base{SUFIJO}", {"filas": len(filas_base)}, prov=prov, rows=filas_base)
+    common.save_results(f"oe4_trazas{SUFIJO}", trazas, prov=prov)
+    print(f"[OE4] figura → {figura(resumen, base_res, rutas['json'].stem)}")
     print(json.dumps({k: resumen[k] for k in ("consultas",)}, ensure_ascii=False, indent=1, default=str))
     print(f"[OE4] resumen → {rutas['json']}")
     return resumen
 
 
-def figura(resumen: dict, base_res: dict) -> Path:
+def figura(resumen: dict, base_res: dict, stem: str = "") -> Path:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -1281,14 +1442,16 @@ def figura(resumen: dict, base_res: dict) -> Path:
     ax.spines[["top", "right"]].set_visible(False)
     ax.grid(axis="x", color="#e6e6e6", linewidth=0.6)
     ax.set_axisbelow(True)
-    ax.set_title(f"OE4 — Exactitud de cifras: plataforma vs. línea base (split {resumen['split']})",
+    ax.set_title(f"OE4 — Exactitud de cifras: plataforma vs. línea base (split {resumen['split']}"
+                 f"{', ' + Path(resumen['golden_set_ruta']).name if resumen.get('golden_set_ruta') else ''})",
                  fontsize=9, loc="left")
     fig.text(0.01, 0.01, "Referencia orientativa (no medida aquí): Radhakrishnan et al. 2024, 5–17 % "
              "sin fundamentación; 98,6–98,9 % con RAG.", fontsize=6.5, color="#555")
     fig.tight_layout(rect=(0, 0.04, 1, 1))
     d = common.eval_path(common.load_config()["rutas"]["figuras"])
     d.mkdir(parents=True, exist_ok=True)
-    p = d / "oe4_exactitud_cifras_plataforma_vs_linea_base.png"
+    p = d / (f"oe4_exactitud_cifras_plataforma_vs_linea_base{SUFIJO}_{stem.rsplit('_', 2)[-2]}_{stem.rsplit('_', 1)[-1]}.png"
+             if stem else "oe4_exactitud_cifras_plataforma_vs_linea_base.png")
     fig.savefig(p)
     plt.close(fig)
     return p
@@ -1300,7 +1463,22 @@ def main() -> None:
     ap.add_argument("--split", default="test")
     ap.add_argument("--crudas", type=Path, default=None)
     ap.add_argument("--solo", default=None, help="ids separados por coma (prueba de humo)")
+    ap.add_argument("--golden", type=Path, default=None, help="ruta del golden set (p. ej. data/golden_set_v2.jsonl)")
+    ap.add_argument("--modo", choices=["http", "proceso"], default="http")
+    ap.add_argument("--presupuesto", type=float, default=None, help="tope USD de esta tarea")
+    ap.add_argument("--libro", default=None, help="nombre del libro de gasto en .cache/")
+    ap.add_argument("--sufijo", default="", help="sufijo para los nombres de resultados y figura")
     a = ap.parse_args()
+    global GOLDEN_RUTA, MODO, PRESUPUESTO_USD, LIBRO_GASTO, SUFIJO
+    if a.golden:
+        g = a.golden if a.golden.is_absolute() else common.eval_path(str(a.golden))
+        GOLDEN_RUTA = g if g.is_file() else a.golden.resolve()
+    MODO = a.modo
+    if a.presupuesto is not None:
+        PRESUPUESTO_USD = a.presupuesto
+    if a.libro:
+        LIBRO_GASTO = common.eval_path(".cache", a.libro)
+    SUFIJO = a.sufijo
     ruta = None
     if a.fase in ("ejecutar", "todo"):
         ruta = ejecutar(a.split, a.solo.split(",") if a.solo else None)

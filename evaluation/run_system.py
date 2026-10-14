@@ -43,6 +43,25 @@ import common  # noqa: E402
 import metrics  # noqa: E402
 
 CONSULTAS_CAIDA = ["can_01", "can_02", "cmp_01", "reg_02", "amb_01", "typ_04", "fdd_01"]
+# Con --golden (v2) la muestra de caída se elige del split test con semilla de config.yaml:
+# una instancia por tipo (canónica, regional, comparación, ambigua a responder, typo, fuera de
+# dominio) = 6 consultas; los ids (no los textos) se registran en el resultado.
+TIPOS_CAIDA = ["canonica", "regional", "comparacion", "ambigua", "typo", "fuera_de_dominio"]
+
+
+def consultas_caida(golden_ruta: Optional[Path]) -> list[str]:
+    if not golden_ruta:
+        return CONSULTAS_CAIDA
+    import random
+
+    rng = random.Random(common.load_config()["semilla"])
+    test = common.load_golden_set(split="test", path=golden_ruta)
+    out = []
+    for t in TIPOS_CAIDA:
+        cand = sorted(i["id"] for i in test if i["tipo"] == t and (
+            t != "ambigua" or i["comportamiento_esperado"] == "responder"))
+        out.append(rng.choice(cand))
+    return out
 PREGUNTA_ASISTENTE = "¿Qué es la inflación subyacente?"
 ESCENARIOS = {
     "sin_clave": {"OPENAI_API_KEY": ""},
@@ -63,7 +82,7 @@ def _stats(vals: list[float]) -> dict:
 # Subproceso: simulación de caída
 # ---------------------------------------------------------------------------
 
-def hijo_caida(escenario: str, salida: Path) -> None:
+def hijo_caida(escenario: str, salida: Path, golden_ruta: Optional[Path] = None) -> None:
     for k, v in ESCENARIOS[escenario].items():
         os.environ[k] = v           # antes de cargar .env: dotenv no sobrescribe
     estado = common.init_backend(db=True)
@@ -83,9 +102,12 @@ def hijo_caida(escenario: str, salida: Path) -> None:
     rag_log.save_rag_log = _noop
     wsl.log_web_search = _noop
 
-    golden = {i["id"]: i for i in common.load_golden_set()}
+    golden = {i["id"]: i for i in common.load_golden_set(path=golden_ruta)}
+    ids_caida = consultas_caida(golden_ruta)
     out: dict[str, Any] = {
         "escenario": escenario,
+        "consultas_ids": ids_caida,
+        "proveedor_web": os.getenv("WEB_CONTEXT_PROVIDER") or "openai (por defecto del backend)",
         "is_openai_available": is_openai_available(),
         "is_rag_available": is_rag_available(),
         "bd": estado.get("bd"),
@@ -93,7 +115,7 @@ def hijo_caida(escenario: str, salida: Path) -> None:
     }
 
     async def correr():
-        for cid in CONSULTAS_CAIDA:
+        for cid in ids_caida:
             it = golden[cid]
             req = backend_main.NLQueryRequest(query_text=it["texto"], session_id=f"eval-caida-{escenario}",
                                               audience_level=it["perfil"])
@@ -139,7 +161,7 @@ def hijo_caida(escenario: str, salida: Path) -> None:
     salida.write_text(json.dumps(out, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
 
 
-def simular_caidas() -> dict:
+def simular_caidas(golden_ruta: Optional[Path] = None) -> dict:
     res = {}
     tmp = common.eval_path(".cache")
     for esc in ESCENARIOS:
@@ -151,7 +173,7 @@ def simular_caidas() -> dict:
         t0 = time.monotonic()
         p = subprocess.run(
             [sys.executable, str(Path(__file__).resolve()), "_hijo", "--escenario", esc,
-             "--salida", str(salida)],
+             "--salida", str(salida)] + (["--golden", str(golden_ruta)] if golden_ruta else []),
             cwd=str(common.BACKEND_DIR), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=1800,
         )
@@ -228,14 +250,30 @@ def main() -> None:
     ap.add_argument("modo", nargs="?", default="todo", choices=["todo", "_hijo"])
     ap.add_argument("--escenario")
     ap.add_argument("--salida", type=Path)
+    ap.add_argument("--golden", type=Path, default=None, help="ruta del golden set (p. ej. data/golden_set_v2.jsonl)")
+    ap.add_argument("--libro", default=None, help="libro de gasto en .cache/ (el mismo de run_oe4)")
+    ap.add_argument("--sufijo", default="", help="sufijo para los nombres de resultados")
     a = ap.parse_args()
+    golden_ruta = None
+    if a.golden:
+        g = a.golden if a.golden.is_absolute() else common.eval_path(str(a.golden))
+        golden_ruta = g if g.is_file() else a.golden.resolve()
     if a.modo == "_hijo":
-        hijo_caida(a.escenario, a.salida)
+        hijo_caida(a.escenario, a.salida, golden_ruta)
         return
 
+    import run_oe4
     from run_oe4 import WEB_SEARCH_USD, leer_libro, registros_combinados
 
+    run_oe4.GOLDEN_RUTA = golden_ruta
+    if a.libro:
+        run_oe4.LIBRO_GASTO = common.eval_path(".cache", a.libro)
     registros, archivos = registros_combinados("test")
+    modos = sorted({json.loads((common.results_dir() / f).read_text(encoding="utf-8"))["resultados"].get(
+        "modo_ejecucion") or "POST /query (HTTP)" for f in archivos})
+    proveedores = sorted({json.loads((common.results_dir() / f).read_text(encoding="utf-8"))["resultados"].get(
+        "proveedor_web") or "openai (por defecto del backend)" for f in archivos})
+    web_openai = any(p.startswith("openai") for p in proveedores)
     ejec = [r for r in registros if r.get("estado") == "ejecutada"]
     sid_a_reg = {r["session_id"]: r for r in ejec}
     bd = leer_bd(list(sid_a_reg))
@@ -256,9 +294,11 @@ def main() -> None:
         pt = int(orch.get("prompt_tokens", 0) or 0) + int(eco.get("prompt_tokens", 0) or 0)
         ct = int(orch.get("completion_tokens", 0) or 0) + int(eco.get("completion_tokens", 0) or 0)
         llm_usd = (pt * 0.15 + ct * 0.60) / 1e6
+        web = bool(r.get("web_enriquecida", r.get("web_search_estimado")))
         filas.append({
             "id": r["id"], "tipo": r["tipo"], "perfil": r["perfil"],
             "comportamiento_esperado": r["comportamiento_esperado"],
+            "kind": resp.get("kind"),
             "http_status": r.get("http_status"), "analysis_type": meta.get("analysis_type"),
             "latencia_cliente_s": r.get("latencia_s"),
             "execution_ms_servidor": uqr.get("execution_ms"),
@@ -270,17 +310,27 @@ def main() -> None:
             "costo_registrado_plataforma_usd": uqr.get("estimated_cost_usd"),
             "costo_llm_recalculado_usd": round(llm_usd, 6) if r.get("http_status") == 200 else None,
             "web_search_estimado": r.get("web_search_estimado"),
+            "web_enriquecida": web,
+            "web_fuentes": r.get("web_fuentes"),
             "costo_estimado_con_web_usd": round(llm_usd + (WEB_SEARCH_USD if r.get("web_search_estimado") else 0), 6)
+            if r.get("http_status") == 200 else None,
+            # Proyección a producción (proveedor web OpenAI por defecto): + web_search estimado.
+            "costo_proyectado_web_openai_usd": round(llm_usd + (WEB_SEARCH_USD if web else 0), 6)
             if r.get("http_status") == 200 else None,
         })
 
     tipos = sorted({f["tipo"] for f in filas})
     ok = [f for f in filas if f["http_status"] == 200]
+    con_resultado = [f for f in ok if f["kind"] in (None, "result")]
+    sin_resultado = [f for f in ok if f["kind"] in ("out_of_domain", "clarification")]
     latencia = {
         "cliente_todas_s": {t: _stats([f["latencia_cliente_s"] for f in filas if f["tipo"] == t]) for t in tipos},
         "cliente_exitosas_s": {t: _stats([f["latencia_cliente_s"] for f in ok if f["tipo"] == t]) for t in tipos},
         "cliente_global_exitosas_s": _stats([f["latencia_cliente_s"] for f in ok]),
         "cliente_global_todas_s": _stats([f["latencia_cliente_s"] for f in filas]),
+        "cliente_con_resultado_por_tipo_s": {t: _stats([f["latencia_cliente_s"] for f in con_resultado if f["tipo"] == t]) for t in tipos},
+        "cliente_por_kind_s": {k: _stats([f["latencia_cliente_s"] for f in ok if f["kind"] == k])
+                               for k in sorted({str(f["kind"]) for f in ok})},
         "servidor_execution_ms": {t: _stats([f["execution_ms_servidor"] for f in ok if f["tipo"] == t]) for t in tipos},
         "servidor_global_execution_ms": _stats([f["execution_ms_servidor"] for f in ok]),
         "rag_embed_ms_estas_consultas": _stats([v for f in filas for v in f["embed_ms"]]),
@@ -293,13 +343,23 @@ def main() -> None:
                 "llm_ms": _stats([x["llm_ms"] for x in bd["hist"] if x["source"] == s and x["llm_ms"]]),
                 "registros_con_embed_ms_0": sum(1 for x in bd["hist"] if x["source"] == s and not x["embed_ms"])}
             for s in sorted({x["source"] for x in bd["hist"]})},
-        "nota": ("Latencia de cliente medida con otro proceso (OE2) usando el mismo backend; "
+        "nota": ("Latencia de cliente = tiempo de pared de cada consulta según el modo de ejecución "
+                 f"({'; '.join(modos)}); proveedor web: {', '.join(proveedores)}. Con DuckDuckGo la "
+                 "latencia NO incluye la herramienta web_search de OpenAI del despliegue por defecto. "
                  "embed_ms=0 en query_pipeline cuando reutiliza los documentos del planificador "
                  "(rag_enrichment no vuelve a medir)."),
     }
     costos = {
         "tokens_por_consulta": {t: _stats([f["tokens_totales_respuesta"] for f in ok if f["tipo"] == t]) for t in tipos},
         "tokens_por_consulta_global": _stats([f["tokens_totales_respuesta"] for f in ok]),
+        "tokens_user_queries_por_kind": {k: _stats([f["tokens_user_queries"] for f in ok if f["kind"] == k])
+                                         for k in sorted({str(f["kind"]) for f in ok})},
+        "tokens_user_queries_global": _stats([f["tokens_user_queries"] for f in ok]),
+        "costo_registrado_plataforma_por_kind_usd": {
+            k: _stats([f["costo_registrado_plataforma_usd"] for f in ok if f["kind"] == k])
+            for k in sorted({str(f["kind"]) for f in ok})},
+        "costo_proyectado_con_web_search_openai_usd": _stats([f["costo_proyectado_web_openai_usd"] for f in ok]),
+        "consultas_enriquecidas_con_web": sum(1 for f in ok if f["web_enriquecida"]),
         "costo_registrado_plataforma_usd": _stats([f["costo_registrado_plataforma_usd"] for f in ok]),
         "costo_llm_recalculado_usd": _stats([f["costo_llm_recalculado_usd"] for f in ok]),
         "costo_estimado_con_busqueda_web_usd": _stats([f["costo_estimado_con_web_usd"] for f in ok]),
@@ -307,6 +367,8 @@ def main() -> None:
         "consultas_panorama_sin_tokens_de_planificador": [f["id"] for f in ok if f["analysis_type"] == "overview"],
         "precios": "gpt-4o-mini 0,15/0,60 USD por 1M tokens (config.yaml); web_search ≈ "
                    f"{WEB_SEARCH_USD} USD por consulta enriquecida (estimación del arnés).",
+        "proveedor_web_en_la_corrida": proveedores,
+        "web_search_openai_pagado_en_la_corrida": web_openai,
         "nota": ("La plataforma registra en user_queries solo tokens de chat (planificador + "
                  "economista); no incluye embeddings ni la herramienta web_search de OpenAI. "
                  "En panoramas (overview) el planificador no reporta tokens."),
@@ -314,14 +376,18 @@ def main() -> None:
 
     oe4_por_id = {r["id"]: {"series": ((r.get("respuesta") or {}).get("metadata") or {}).get("series_codes")}
                   for r in ejec}
-    caidas = simular_caidas()
+    caidas = simular_caidas(golden_ruta)
     caida_res = resumen_caida(caidas, oe4_por_id)
 
+    ginfo = run_oe4.golden_info()
     resumen = {"latencia": latencia, "tokens_y_costo": costos, "caida_proveedor_ia": caida_res,
-               "respuestas_crudas_oe4": archivos, "gasto_libro_total_usd": leer_libro().get("total_usd")}
-    prov = common.provenance(extra={"fase": "sistema"})
-    rutas = common.save_results("sistema_resumen", resumen, prov=prov, rows=filas)
-    common.save_results("sistema_caida_detalle", caidas, prov=prov)
+               "consultas_caida_ids": consultas_caida(golden_ruta),
+               "respuestas_crudas_oe4": archivos, "modo_ejecucion_oe4": modos, **ginfo,
+               "gasto_libro_total_usd": leer_libro().get("total_usd")}
+    prov = common.provenance(extra={"fase": "sistema", **ginfo, "modo_ejecucion_oe4": modos,
+                                    "proveedor_web_oe4": proveedores, "libro_gasto": run_oe4.LIBRO_GASTO.name})
+    rutas = common.save_results(f"sistema_resumen{a.sufijo}", resumen, prov=prov, rows=filas)
+    common.save_results(f"sistema_caida_detalle{a.sufijo}", caidas, prov=prov)
     print(json.dumps(caida_res, ensure_ascii=False, indent=1, default=str)[:4000])
     print(f"[SISTEMA] resumen → {rutas['json']}")
 

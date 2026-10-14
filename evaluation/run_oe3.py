@@ -32,10 +32,21 @@ Diseño (ver README y rubric.md):
   ``log_event`` → no-op) para no contaminar ``rag_query_logs`` con la evaluación.
 
 Uso (desde la raíz del repo):  env\\Scripts\\python.exe evaluation/run_oe3.py
+
+Golden set v2 (medición final, test reservado):
+    env\\Scripts\\python.exe evaluation/run_oe3.py --golden data/golden_set_v2.jsonl --solo-test \\
+        --sin-diagnostico --muestra-informes 10 --presupuesto 0.88 \\
+        --revision-humana data/revision_humana_v2.csv --nombre oe3_explicacion_v2_test
+  - ``--golden``: ruta del golden set (relativa a evaluation/); su sha256 queda en la procedencia.
+  - Las claves de caché incluyen el sha256 de la instancia del golden set y la huella del código
+    (assistant.py, rag.py y el árbol de backend/ en HEAD), así que no se reutiliza nada obsoleto.
+  - Si el presupuesto no alcanza, B2 es lo primero que se omite (se juzga al final y solo si
+    la proyección de gasto cabe en el tope).
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import contextvars
 import csv
@@ -195,6 +206,34 @@ def _sha_src(rel: str) -> str:
     return file_sha256(common.BACKEND_DIR / rel) or ""
 
 
+# Golden set en uso (por defecto el de config.yaml :: golden_set.ruta; ``--golden`` lo cambia).
+_GOLDEN: dict[str, Any] = {"ruta": None}
+
+
+def cargar_golden(split: Optional[str] = None, tipos: Optional[list[str]] = None) -> list[dict]:
+    path = _GOLDEN["ruta"]
+    if path is None:
+        return load_golden_set(split=split, tipos=tipos)
+    items = [json.loads(l) for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
+    if split:
+        items = [i for i in items if i["split"] == split]
+    if tipos:
+        items = [i for i in items if i["tipo"] in tipos]
+    return items
+
+
+def _sha_item(item: dict) -> str:
+    """sha256 de la instancia completa del golden set (texto, perfil, referencia, relevantes…)."""
+    return hashlib.sha256(json.dumps(item, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def _huella_codigo() -> dict:
+    """Huella del código de producción para las claves de caché."""
+    return {"assistant.py": _sha_src("app/analysis/assistant.py"),
+            "rag.py": _sha_src("app/analysis/rag.py"),
+            "arbol_backend_HEAD": common._git("rev-parse", "HEAD:backend") or ""}
+
+
 _CTX_RE = re.compile(r"CONTEXTO:\n(.*)\n\nPREGUNTA: ", re.S)
 _DOC_RE = re.compile(r"^\[([a-z_]+)\|([^|\]]+)\|sim=([0-9.]+|None)\]", re.M)
 
@@ -211,7 +250,8 @@ async def generar_A(item: dict, cache: DiskCache) -> dict:
     # La clave incluye rag.py: si cambia la recuperación (p. ej. commit 65dab55) cambia el
     # contexto de A y la respuesta cacheada ya no es válida.
     key = DiskCache.make_key("oe3_A", item["id"], item["texto"], item["perfil"],
-                             _sha_src("app/analysis/assistant.py"), _sha_src("app/analysis/rag.py"))
+                             _sha_src("app/analysis/assistant.py"), _sha_src("app/analysis/rag.py"),
+                             _sha_item(item), _huella_codigo())
     hit = cache.get(key)
     if hit is not None:
         hit["desde_cache"] = True
@@ -287,7 +327,7 @@ async def generar_B(item: dict, rec_a: dict, cond: str, cache: DiskCache) -> dic
         user = f"Perfil del usuario: {level} — {guide}\n\nPREGUNTA: {item['texto']}"
     kwargs = {**base, "messages": [{"role": "system", "content": system},
                                    {"role": "user", "content": user}]}
-    key = DiskCache.make_key("oe3_B", cond, item["id"], kwargs)
+    key = DiskCache.make_key("oe3_B", cond, item["id"], kwargs, _sha_item(item), _huella_codigo())
     hit = cache.get(key)
     if hit is not None:
         # La solicitud al generador es idéntica (sin contexto): se reutiliza la respuesta,
@@ -358,7 +398,7 @@ async def generar_D(item: dict, rec_a: dict, cache: DiskCache) -> dict:
                   "messages": [{"role": "system", "content": assistant._ASSISTANT_SYSTEM},
                                {"role": "user", "content": _user_msg(
                                    level, assistant._LEVEL_GUIDE[level], contexto, item["texto"])}]}
-        key = DiskCache.make_key("oe3_D", item["id"], kwargs)
+        key = DiskCache.make_key("oe3_D", item["id"], kwargs, _sha_item(item), _huella_codigo())
         hit = cache.get(key)
         if hit is not None:
             hit["desde_cache"] = True
@@ -382,7 +422,8 @@ async def generar_informe(item: dict, cache: DiskCache) -> dict:
     from app.analysis.economist_analyst import get_audience_spec
 
     key = DiskCache.make_key("oe3_INF", item["id"], item["texto"], item["perfil"],
-                             _sha_src("main.py"), _sha_src("app/analysis/economist_analyst.py"))
+                             _sha_src("main.py"), _sha_src("app/analysis/economist_analyst.py"),
+                             _sha_item(item), _huella_codigo())
     hit = cache.get(key)
     if hit is not None:
         hit["desde_cache"] = True
@@ -497,7 +538,7 @@ async def juzgar(item: dict, rec: dict, system: str, cache: DiskCache) -> dict:
         "messages": [{"role": "system", "content": system},
                      {"role": "user", "content": mensaje_juez(item, rec)}],
     }
-    key = DiskCache.make_key("oe3_juez", kwargs)
+    key = DiskCache.make_key("oe3_juez", kwargs, _sha_item(item), _huella_codigo())
     hit = cache.get(key)
     if hit is not None:
         hit["desde_cache"] = True
@@ -543,31 +584,33 @@ def _bootstrap_ci(vals, reps: int, seed: int, fn=None):
     return [float(np.percentile(stats, 2.5)), float(np.percentile(stats, 97.5))]
 
 
-def comparar_pareado(scores: dict, ids: list[str], cond_a: str, cond_b: str, reps: int, seed: int) -> dict:
+def _comparar_un_criterio(scores: dict, ids: list[str], cond_a: str, cond_b: str, c: str,
+                          reps: int, seed: int) -> dict:
     from scipy.stats import wilcoxon
 
-    out: dict[str, Any] = {}
-    for c in CRITERIOS:
-        pares = [(scores[(i, cond_a)][c], scores[(i, cond_b)][c]) for i in ids
-                 if (i, cond_a) in scores and (i, cond_b) in scores]
-        diffs = [a - b for a, b in pares]
-        n_nz = sum(1 for d in diffs if d != 0)
-        if n_nz > 0:
-            w = wilcoxon(diffs, zero_method="wilcox", alternative="two-sided")
-            wil = {"estadistico": float(w.statistic), "p_valor": float(w.pvalue)}
-        else:
-            wil = {"estadistico": None, "p_valor": None, "nota": "todas las diferencias son 0"}
-        out[c] = {
-            "n_pares": len(pares), "n_diferencias_no_cero": n_nz,
-            "media_A": mean_ignoring_none(a for a, _ in pares),
-            "media_B": mean_ignoring_none(b for _, b in pares),
-            "diferencia_media": mean_ignoring_none(diffs),
-            "ic95_bootstrap_diferencia": _bootstrap_ci(diffs, reps, seed),
-            "gana_A": sum(d > 0 for d in diffs), "empate": sum(d == 0 for d in diffs),
-            "gana_B": sum(d < 0 for d in diffs),
-            "wilcoxon": wil,
-        }
-    return out
+    pares = [(scores[(i, cond_a)][c], scores[(i, cond_b)][c]) for i in ids
+             if (i, cond_a) in scores and (i, cond_b) in scores]
+    diffs = [a - b for a, b in pares]
+    n_nz = sum(1 for d in diffs if d != 0)
+    if n_nz > 0:
+        w = wilcoxon(diffs, zero_method="wilcox", alternative="two-sided")
+        wil = {"estadistico": float(w.statistic), "p_valor": float(w.pvalue)}
+    else:
+        wil = {"estadistico": None, "p_valor": None, "nota": "todas las diferencias son 0"}
+    return {
+        "n_pares": len(pares), "n_diferencias_no_cero": n_nz,
+        "media_A": mean_ignoring_none(a for a, _ in pares),
+        "media_B": mean_ignoring_none(b for _, b in pares),
+        "diferencia_media": mean_ignoring_none(diffs),
+        "ic95_bootstrap_diferencia": _bootstrap_ci(diffs, reps, seed),
+        "gana_A": sum(d > 0 for d in diffs), "empate": sum(d == 0 for d in diffs),
+        "gana_B": sum(d < 0 for d in diffs),
+        "wilcoxon": wil,
+    }
+
+
+def comparar_pareado(scores: dict, ids: list[str], cond_a: str, cond_b: str, reps: int, seed: int) -> dict:
+    return {c: _comparar_un_criterio(scores, ids, cond_a, cond_b, c, reps, seed) for c in CRITERIOS}
 
 
 def descriptivo(scores: dict, ids: list[str], cond: str, reps: int, seed: int) -> dict:
@@ -599,8 +642,9 @@ def _contexto_resumido(rec: dict) -> str:
     return " | ".join(f"{a}:{b}" for a, b, _ in _DOC_RE.findall(ctx)) or "(sin contexto)"
 
 
-def revision_humana(gens: dict, items: dict, judged_scores: dict, seed: int, n: int) -> dict:
-    path = eval_path("data", "revision_humana.csv")
+def revision_humana(gens: dict, items: dict, judged_scores: dict, seed: int, n: int,
+                    ruta: Optional[str] = None) -> dict:
+    path = eval_path(*(ruta or "data/revision_humana.csv").split("/"))
     if not path.exists():
         pool = sorted(k for k in judged_scores if k[1] != COND_D)  # D es solo diagnóstico
         muestra = random.Random(seed).sample(pool, min(n, len(pool)))
@@ -646,7 +690,8 @@ def revision_humana(gens: dict, items: dict, judged_scores: dict, seed: int, n: 
 # Figura
 # ---------------------------------------------------------------------------
 
-def figura(desc_test: dict, n_test: int) -> Path:
+def figura(desc_test: dict, n_test: int, nombre_base: str = "oe3_puntajes_por_criterio",
+           titulo_extra: str = "") -> Path:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -655,16 +700,17 @@ def figura(desc_test: dict, n_test: int) -> Path:
     conds = [(COND_A, "A: con RAG", "#2a78d6"), (COND_B, "B: sin RAG (mismo prompt)", "#eb6834"),
              (COND_B2, "B2: sin RAG (prompt adaptado)", "#1baf7a"),
              (COND_D, "D: diagnóstico, RAG con búsqueda exacta", "#eda100")]
+    conds = [c for c in conds if c[0] in desc_test]
     etiquetas = ["Fidelidad", "Relevancia", "Adecuación\nal perfil", "Prudencia"]
     x = np.arange(len(CRITERIOS))
-    wdt = 0.2
+    wdt = 0.8 / max(len(conds), 1)
     fig, ax = plt.subplots(figsize=(8.5, 4.6), dpi=150)
     for k, (cond, lab, col) in enumerate(conds):
         d = desc_test[cond]
         means = [d[c]["media"] or 0 for c in CRITERIOS]
         lo = [m - (d[c]["ic95_bootstrap_media"] or [m, m])[0] for m, c in zip(means, CRITERIOS)]
         hi = [(d[c]["ic95_bootstrap_media"] or [m, m])[1] - m for m, c in zip(means, CRITERIOS)]
-        pos = x + (k - 1.5) * wdt
+        pos = x + (k - (len(conds) - 1) / 2) * wdt
         ax.bar(pos, means, wdt - 0.03, color=col, label=lab, edgecolor="white", linewidth=1)
         ax.errorbar(pos, means, yerr=[lo, hi], fmt="none", ecolor="#52514e", elinewidth=1, capsize=3)
         for p, m in zip(pos, means):
@@ -673,7 +719,7 @@ def figura(desc_test: dict, n_test: int) -> Path:
     ax.set_xticks(x, etiquetas)
     ax.set_ylim(0, 5.4)
     ax.set_ylabel("Puntaje medio del juez (1–5)")
-    ax.set_title(f"OE3 — Puntaje medio por criterio, preguntas conceptuales (test, n={n_test})\n"
+    ax.set_title(f"OE3 — Puntaje medio por criterio, preguntas conceptuales (test, n={n_test}){titulo_extra}\n"
                  "barras de error: IC 95 % bootstrap de la media", fontsize=10)
     ax.spines[["top", "right"]].set_visible(False)
     ax.grid(axis="y", color="#e5e4e0", linewidth=0.6)
@@ -681,7 +727,7 @@ def figura(desc_test: dict, n_test: int) -> Path:
     ax.legend(frameon=False, fontsize=8, loc="upper center", ncol=2, bbox_to_anchor=(0.5, -0.12))
     fig.tight_layout()
     # Nombre con fecha y commit: no sobrescribe la figura de corridas anteriores.
-    nombre = common.result_stem("oe3_puntajes_por_criterio") + ".png"
+    nombre = common.result_stem(nombre_base) + ".png"
     out = eval_path(load_config()["rutas"]["figuras"], nombre)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out)
@@ -709,7 +755,85 @@ def _relevancia_contexto(rec_a: dict, item: dict) -> dict:
     }
 
 
-async def principal(tracker: CostTracker) -> dict:
+# ---------------------------------------------------------------------------
+# Techo de la escala y banderas en el razonamiento del juez (sin cambiar la rúbrica)
+# ---------------------------------------------------------------------------
+
+# Marcadores (heurísticos, texto normalizado sin tildes) de que el razonamiento del juez
+# menciona alguna salvedad o defecto. Sirven para ver si un 5 "esconde" reparos (techo de la
+# escala); NO alteran el puntaje. Su precisión se audita a mano en el informe.
+_BANDERAS = {
+    "salvedad": r"\b(aunque|sin embargo|no obstante|pero)\b",
+    "omision_o_incompleta": r"\b(omit\w*|omision\w*|incomplet\w*|parcial\w*|no aborda\w*|le falta\w*|carece\w*)",
+    "no_respaldado": r"\bno (esta|estan|aparece|aparecen|se encuentra|se encuentran)\b[^.]{0,40}\b(contexto|material|referencia)",
+    "podria_mejorar": r"\bpodria (mejorar|haber|incluir|ser mas|beneficiar\w*|profundizar|ampliar|mencionar|explicar)",
+    "accesorio_o_menor": r"\b(accesori\w*|menor(es)?|ligeramente|algo de)\b",
+    "registro_perfil": r"\b(jerga|demasiado|excesiv\w*|no se ajusta|simplist\w*|condescendiente)\b",
+    "imprecision": r"\b(impreci\w*|inexact\w*|ambigu\w*|confus\w*)",
+}
+_BANDERAS_RE = {k: re.compile(v, re.I) for k, v in _BANDERAS.items()}
+
+
+def _normalizar(txt: str) -> str:
+    import unicodedata
+
+    return "".join(ch for ch in unicodedata.normalize("NFD", txt or "")
+                   if unicodedata.category(ch) != "Mn").lower()
+
+
+def banderas_razonamiento(txt: str) -> list[str]:
+    t = _normalizar(txt)
+    return [k for k, rx in _BANDERAS_RE.items() if rx.search(t)]
+
+
+def techo_y_banderas(juicios: dict, ids: list[str], conds: list[str]) -> dict:
+    out: dict[str, Any] = {}
+    for cond in conds:
+        js = [juicios[(i, cond)] for i in ids if (i, cond) in juicios and juicios[(i, cond)]["evaluado"]]
+        por_crit = {}
+        for c in CRITERIOS:
+            pts = [j["juicio"][c]["puntaje"] for j in js]
+            flags = [banderas_razonamiento(j["juicio"][c]["razonamiento"]) for j in js]
+            n5 = sum(p == 5 for p in pts)
+            n5_flag = sum(1 for p, f in zip(pts, flags) if p == 5 and f)
+            por_crit[c] = {
+                "n": len(pts),
+                "distribucion": {str(k): sum(p == k for p in pts) for k in range(1, 6)},
+                "proporcion_5": (n5 / len(pts)) if pts else None,
+                "n_razonamientos_con_bandera": sum(1 for f in flags if f),
+                "n_5_con_bandera": n5_flag,
+                "proporcion_5_con_bandera": (n5_flag / n5) if n5 else None,
+                "banderas_por_tipo": {k: sum(k in f for f in flags) for k in _BANDERAS},
+            }
+        cifras = [j["juicio"].get("cifras_no_respaldadas") or [] for j in js]
+        out[cond] = {
+            "n": len(js), "por_criterio": por_crit,
+            "proporcion_todo_5": (sum(all(j["juicio"][c]["puntaje"] == 5 for c in CRITERIOS) for j in js)
+                                  / len(js)) if js else None,
+            "n_con_cifras_no_respaldadas": sum(1 for x in cifras if x),
+        }
+    return out
+
+
+def _clave_juez(item: dict, rec: dict, system: str) -> str:
+    cfg = load_config()
+    kwargs = {
+        "model": cfg["modelos"]["juez"], "temperature": cfg["modelos"]["temperatura_juez"],
+        "seed": cfg["semilla"], "max_tokens": cfg["oe3"]["juez_max_tokens"],
+        "response_format": {"type": "json_object"},
+        "messages": [{"role": "system", "content": system},
+                     {"role": "user", "content": mensaje_juez(item, rec)}],
+    }
+    return DiskCache.make_key("oe3_juez", kwargs, _sha_item(item), _huella_codigo())
+
+
+# Respuestas que declaran que el contexto no cubre la pregunta (literal del prompt de A).
+_NO_CUBRE_RE = re.compile(r"contexto\b[^.]{0,60}\bno (cubre|incluye|contiene|aborda|menciona|proporciona|ofrece)"
+                          r"|no (cubre|incluye|contiene|aborda)\b[^.]{0,40}\bcontexto", re.I)
+
+
+async def principal(tracker: CostTracker, opc: Optional[dict] = None) -> dict:
+    opc = {**OPCIONES_DEFECTO, **(opc or {})}
     cfg = load_config()
     seed = cfg["semilla"]
     reps = int(cfg["oe3"]["bootstrap_reps"])
@@ -726,38 +850,68 @@ async def principal(tracker: CostTracker) -> dict:
     cache_gen = DiskCache("oe3_generaciones")
     cache_juez = DiskCache("oe3_juez")
 
-    conceptuales = load_golden_set(tipos=cfg["golden_set"]["tipos_conceptuales"])
+    lineas_base = [COND_B] + ([COND_B2] if opc["incluir_b2"] else [])
+    conceptuales = cargar_golden(split="test" if opc["solo_test"] else None,
+                                 tipos=cfg["golden_set"]["tipos_conceptuales"])
     pool_inf = sorted(
-        (i for i in load_golden_set(split="test", tipos=cfg["oe3"]["tipos_informe"])),
+        (i for i in cargar_golden(split="test", tipos=cfg["oe3"]["tipos_informe"])),
         key=lambda i: i["id"])
-    informes = random.Random(seed).sample(pool_inf, int(cfg["oe3"]["muestra_informes"]))
+    n_inf = int(opc["muestra_informes"] or cfg["oe3"]["muestra_informes"])
+    informes = random.Random(seed).sample(pool_inf, n_inf)
     items = {i["id"]: i for i in conceptuales + informes}
 
     gens: dict[tuple, dict] = {}
     for it in conceptuales:
         ra = await generar_A(it, cache_gen)
         gens[(it["id"], COND_A)] = ra
-        for cond in LINEAS_BASE:
+        for cond in lineas_base:
             gens[(it["id"], cond)] = await generar_B(it, ra, cond, cache_gen)
-        gens[(it["id"], COND_D)] = await generar_D(it, ra, cache_gen)
+        if opc["incluir_d"]:
+            gens[(it["id"], COND_D)] = await generar_D(it, ra, cache_gen)
         _check_stop()
         print(f"  generado {it['id']}  gasto={tracker.total_usd:.4f} USD", flush=True)
     for it in informes:
         gens[(it["id"], COND_INF)] = await generar_informe(it, cache_gen)
         print(f"  informe {it['id']}  gasto={tracker.total_usd:.4f} USD", flush=True)
 
-    # Juez: orden aleatorio con semilla, una respuesta por llamada.
+    # Juez: orden aleatorio con semilla, una respuesta por llamada. B2 (sensibilidad) va al
+    # final y solo si la proyección de gasto cabe en el presupuesto: es lo primero que se omite.
     system = construir_prompt_juez()
     tareas = [k for k, r in gens.items() if (r.get("respuesta") or "").strip()]
     sin_respuesta = [k for k, r in gens.items() if not (r.get("respuesta") or "").strip()]
     orden = sorted(tareas)
     random.Random(seed).shuffle(orden)
+    orden = [k for k in orden if k[1] != COND_B2] + [k for k in orden if k[1] == COND_B2]
     juicios: dict[tuple, dict] = {}
+    estado_b2 = {"incluida": opc["incluir_b2"], "juzgada": None, "motivo": None}
     for pos, k in enumerate(orden, start=1):
-        j = await juzgar(items[k[0]], gens[k], system, cache_juez)
+        if k[1] == COND_B2 and estado_b2["juzgada"] is None:
+            pend = [x for x in orden if x[1] == COND_B2
+                    and _clave_juez(items[x[0]], gens[x], system) not in cache_juez]
+            pm = tracker.por_modelo.get(cfg["modelos"]["juez"], {})
+            costo_llamada = (pm["usd"] / pm["llamadas"]) if pm.get("llamadas") else 0.01
+            proyeccion = len(pend) * costo_llamada * 1.25
+            estado_b2.update({"pendientes_sin_cache": len(pend), "costo_medio_llamada_juez": costo_llamada,
+                              "proyeccion_usd": proyeccion, "gasto_antes_usd": tracker.total_usd})
+            if tracker.total_usd + proyeccion > tracker.budget_usd:
+                estado_b2.update({"juzgada": False,
+                                  "motivo": "proyección de gasto del juez para B2 supera el presupuesto"})
+                print(f"  B2 omitida: proyección {proyeccion:.4f} USD", flush=True)
+                break
+            estado_b2["juzgada"] = True
+        try:
+            j = await juzgar(items[k[0]], gens[k], system, cache_juez)
+        except PresupuestoExcedido as exc:
+            if k[1] != COND_B2:
+                raise
+            estado_b2.update({"juzgada": "parcial", "motivo": f"PresupuestoExcedido: {exc}"})
+            break
         j["orden_evaluacion"] = pos
         juicios[k] = j
         print(f"  juez {pos}/{len(orden)} {k}  gasto={tracker.total_usd:.4f} USD", flush=True)
+    conds_juzgadas = [c for c in (COND_A, *lineas_base, COND_D)
+                      if any(k[1] == c for k in juicios)]
+    lineas_base_juzgadas = [c for c in lineas_base if c in conds_juzgadas]
 
     scores = {k: {c: j["juicio"][c]["puntaje"] for c in CRITERIOS}
               for k, j in juicios.items() if j["evaluado"]}
@@ -766,21 +920,40 @@ async def principal(tracker: CostTracker) -> dict:
     ids_todos = sorted(i["id"] for i in conceptuales)
     ids_inf = sorted(i["id"] for i in informes)
 
+    grupos = [("test", ids_test)] + ([] if opc["solo_test"] else [("todos_dev_y_test", ids_todos)])
     comparaciones = {}
     descriptivos = {}
-    for nombre, ids in (("test", ids_test), ("todos_dev_y_test", ids_todos)):
+    techo = {}
+    for nombre, ids in grupos:
         comparaciones[nombre] = {f"{COND_A}_vs_{b}": comparar_pareado(scores, ids, COND_A, b, reps, seed)
-                                 for b in LINEAS_BASE}
-        comparaciones[nombre]["diagnostico"] = {
-            f"{COND_D}_vs_{b}": comparar_pareado(scores, ids, COND_D, b, reps, seed)
-            for b in (COND_A, *LINEAS_BASE)}
-        descriptivos[nombre] = {c: descriptivo(scores, ids, c, reps, seed)
-                                for c in (COND_A, *LINEAS_BASE, COND_D)}
+                                 for b in lineas_base_juzgadas}
+        # Puntaje medio de los 4 criterios por respuesta (más resolución que cada criterio).
+        sc_prom = {k: {"promedio_4": sum(v.values()) / 4} for k, v in scores.items()}
+        for b in lineas_base_juzgadas:
+            comparaciones[nombre][f"{COND_A}_vs_{b}"]["promedio_4_criterios"] = _comparar_un_criterio(
+                sc_prom, ids, COND_A, b, "promedio_4", reps, seed)
+        if COND_D in conds_juzgadas:
+            comparaciones[nombre]["diagnostico"] = {
+                f"{COND_D}_vs_{b}": comparar_pareado(scores, ids, COND_D, b, reps, seed)
+                for b in (COND_A, *lineas_base_juzgadas)}
+        descriptivos[nombre] = {c: descriptivo(scores, ids, c, reps, seed) for c in conds_juzgadas}
+        techo[nombre] = techo_y_banderas(juicios, ids, conds_juzgadas)
     descriptivos["informes_test"] = {COND_INF: descriptivo(scores, ids_inf, COND_INF, reps, seed)}
+    techo["informes_test"] = techo_y_banderas(juicios, ids_inf, [COND_INF])
+
+    banderas_detalle = []
+    for (iid, cond), j in sorted(juicios.items()):
+        if not j["evaluado"]:
+            continue
+        for c in CRITERIOS:
+            f = banderas_razonamiento(j["juicio"][c]["razonamiento"])
+            banderas_detalle.append({"id": iid, "condicion": cond, "criterio": c,
+                                     "puntaje": j["juicio"][c]["puntaje"], "banderas": f,
+                                     "razonamiento": j["juicio"][c]["razonamiento"]})
 
     # Longitud media por condición (detección de sesgo de verbosidad)
     longitudes = {}
-    for cond in (COND_A, *LINEAS_BASE, COND_D, COND_INF):
+    for cond in (*conds_juzgadas, COND_INF):
         recs = [r for (i, c), r in gens.items() if c == cond]
         longitudes[cond] = {
             "palabras_media": mean_ignoring_none(len(r["respuesta"].split()) for r in recs),
@@ -790,18 +963,23 @@ async def principal(tracker: CostTracker) -> dict:
     med = [sum(scores[k].values()) / 4 for k in scores]
     corr_verbosidad = spearman(lon, med)
 
-    # Negativas en las líneas base (respuestas tipo "no tengo contexto")
+    # Negativas (respuestas tipo "no tengo contexto") y "el contexto no cubre" (literal)
     neg_re = re.compile(r"no (encontr|tengo|dispongo|cuento|puedo responder)|contexto (no|proporcionado no)|"
                         r"no (cubre|incluye|contiene)|sin (el )?contexto", re.I)
     negativas = {cond: sum(1 for (i, c), r in gens.items() if c == cond and neg_re.search(r["respuesta"]))
-                 for cond in (COND_A, *LINEAS_BASE, COND_D)}
+                 for cond in (COND_A, *lineas_base, COND_D) if any(k[1] == cond for k in gens)}
+    no_cubre = {cond: sorted(i for (i, c), r in gens.items()
+                             if c == cond and _NO_CUBRE_RE.search(_normalizar(r["respuesta"])))
+                for cond in (COND_A, *lineas_base, COND_D) if any(k[1] == cond for k in gens)}
 
     rel_ctx = [_relevancia_contexto(gens[(i, COND_A)], items[i]) for i in ids_todos]
-    rel_ctx_d = [_relevancia_contexto(gens[(i, COND_D)], items[i]) for i in ids_todos]
+    rel_ctx_d = ([_relevancia_contexto(gens[(i, COND_D)], items[i]) for i in ids_todos]
+                 if opc["incluir_d"] else [])
     rel_ctx_res = {}
-    for nombre, ids, fuente in (("test", ids_test, rel_ctx), ("todos_dev_y_test", ids_todos, rel_ctx),
-                                ("diagnostico_busqueda_exacta_test", ids_test, rel_ctx_d),
-                                ("diagnostico_busqueda_exacta_todos", ids_todos, rel_ctx_d)):
+    fuentes = [(n, ids, rel_ctx) for n, ids in grupos]
+    if opc["incluir_d"]:
+        fuentes += [(f"diagnostico_busqueda_exacta_{n}", ids, rel_ctx_d) for n, ids in grupos]
+    for nombre, ids, fuente in fuentes:
         rr = [r for r in fuente if r["id"] in ids]
         rel_ctx_res[nombre] = {
             "n": len(rr),
@@ -809,16 +987,22 @@ async def principal(tracker: CostTracker) -> dict:
             "precision_contexto_sin_series_media": mean_ignoring_none(
                 r["precision_contexto_sin_series"] for r in rr),
             "recall_contexto_medio": mean_ignoring_none(r["recall_contexto"] for r in rr),
+            "acierto_al_menos_uno": (sum(r["aciertos"] > 0 for r in rr) / len(rr)) if rr else None,
             "documentos_recuperados_medio": mean_ignoring_none(r["n_recuperados"] for r in rr),
+            "sin_documentos_recuperados": sum(r["n_recuperados"] == 0 for r in rr),
         }
 
-    rev = revision_humana(gens, items, scores, seed, int(cfg["oe3"]["muestra_revision_humana"]))
-    fig = figura(descriptivos["test"], len(ids_test))
+    rev = revision_humana(gens, items, scores, seed, int(cfg["oe3"]["muestra_revision_humana"]),
+                          ruta=opc["revision_humana"])
+    fig = figura(descriptivos["test"], len(ids_test), nombre_base=opc["figura"],
+                 titulo_extra=opc["titulo_figura"])
 
     return {
+        "opciones": opc,
         "instancias": {"conceptuales_test": ids_test,
                        "conceptuales_dev": sorted(set(ids_todos) - set(ids_test)),
                        "informes_test_muestra": ids_inf},
+        "estado_B2": estado_b2,
         "generaciones": [{"clave": list(k), **v} for k, v in gens.items()],
         "juicios": [{"clave": list(k), **v} for k, v in juicios.items()],
         "sin_respuesta_no_juzgadas": [list(k) for k in sin_respuesta],
@@ -827,11 +1011,15 @@ async def principal(tracker: CostTracker) -> dict:
         "puntajes": [{"id": k[0], "condicion": k[1], **v} for k, v in sorted(scores.items())],
         "descriptivos": descriptivos,
         "comparaciones_pareadas": comparaciones,
+        "techo_y_banderas_razonamiento": techo,
+        "banderas_definicion": _BANDERAS,
+        "banderas_por_razonamiento": banderas_detalle,
         "relevancia_contexto": {"resumen": rel_ctx_res, "por_instancia": rel_ctx,
                                 "por_instancia_diagnostico_exacta": rel_ctx_d},
         "longitudes": longitudes,
         "spearman_longitud_vs_puntaje_medio": corr_verbosidad,
         "respuestas_con_negativa_por_falta_de_contexto": negativas,
+        "respuestas_el_contexto_no_cubre": {c: {"n": len(v), "ids": v} for c, v in no_cubre.items()},
         "plantilla_A_verificada": all(gens[(i, COND_A)].get("plantilla_verificada") for i in ids_todos),
         "revision_humana": rev,
         "figura": str(fig),
@@ -840,27 +1028,64 @@ async def principal(tracker: CostTracker) -> dict:
     }
 
 
+OPCIONES_DEFECTO = {
+    "golden": None, "solo_test": False, "incluir_b2": True, "incluir_d": True,
+    "muestra_informes": None, "revision_humana": None, "nombre": "oe3_explicacion",
+    "figura": "oe3_puntajes_por_criterio", "titulo_figura": "", "presupuesto": None,
+}
+
+
+def _args() -> dict:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--golden", help="ruta del golden set relativa a evaluation/ (por defecto config.yaml)")
+    ap.add_argument("--solo-test", action="store_true", help="solo instancias conceptuales split=test")
+    ap.add_argument("--sin-b2", action="store_true", help="omitir la línea base B2")
+    ap.add_argument("--sin-diagnostico", action="store_true", help="omitir el diagnóstico D")
+    ap.add_argument("--muestra-informes", type=int)
+    ap.add_argument("--revision-humana", help="CSV de revisión humana (relativo a evaluation/)")
+    ap.add_argument("--nombre", default="oe3_explicacion", help="nombre base de results/")
+    ap.add_argument("--figura", default="oe3_puntajes_por_criterio", help="nombre base de la figura")
+    ap.add_argument("--presupuesto", type=float)
+    a = ap.parse_args()
+    return {"golden": a.golden, "solo_test": a.solo_test, "incluir_b2": not a.sin_b2,
+            "incluir_d": not a.sin_diagnostico, "muestra_informes": a.muestra_informes,
+            "revision_humana": a.revision_humana, "nombre": a.nombre, "figura": a.figura,
+            "titulo_figura": " — golden set v2" if a.golden and "v2" in a.golden else "",
+            "presupuesto": a.presupuesto}
+
+
 def main_cli() -> int:
+    opc = {**OPCIONES_DEFECTO, **_args()}
     cfg = load_config()
+    golden_rel = opc["golden"] or cfg["golden_set"]["ruta"]
+    golden_path = eval_path(*golden_rel.split("/"))
+    if not golden_path.exists():
+        print(f"No existe el golden set {golden_path}")
+        return 2
+    _GOLDEN["ruta"] = golden_path if opc["golden"] else None
     estado = common.init_backend(db=True)
     if not estado.get("bd") or not estado.get("openai"):
         print(f"Falta BD u OpenAI (bd={estado.get('bd')}, openai={estado.get('openai')}); no se ejecuta.")
         return 2
     corpus = common.corpus_fingerprint()
-    # OE3_PRESUPUESTO_USD permite fijar un tope menor para una corrida concreta.
-    presupuesto = float(os.getenv("OE3_PRESUPUESTO_USD") or cfg["oe3"]["presupuesto_usd"])
+    # --presupuesto u OE3_PRESUPUESTO_USD permiten fijar un tope menor para una corrida concreta.
+    presupuesto = float(opc["presupuesto"] or os.getenv("OE3_PRESUPUESTO_USD") or cfg["oe3"]["presupuesto_usd"])
     tracker = CostTracker(budget_usd=presupuesto,
                           prices=cfg["precios_usd_por_millon"])
     instalar_interceptores(tracker)
     t0 = time.time()
     error = None
     try:
-        res = asyncio.run(principal(tracker))
+        res = asyncio.run(principal(tracker, opc))
     except PresupuestoExcedido as exc:
         res, error = {}, f"PresupuestoExcedido: {exc}"
     gen_model = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
     prov = common.provenance(corpus=corpus, extra={
         "script": "run_oe3.py",
+        "golden_set_ruta": str(golden_path.relative_to(common.EVAL_DIR)).replace("\\", "/"),
+        "golden_set_sha256": file_sha256(golden_path),
+        "splits_reportados": ["test"] if opc["solo_test"] else ["dev", "test"],
+        "huella_codigo_claves_cache": _huella_codigo(),
         "modelo_generador_plataforma_env": gen_model,
         "versiones_modelo_devueltas_por_api": {k: sorted(x for x in v if x) for k, v in _VERSIONES_MODELO.items()},
         "presupuesto_oe3_usd": tracker.budget_usd,
@@ -869,6 +1094,7 @@ def main_cli() -> int:
                                                      "app/analysis/economist_analyst.py",
                                                      "app/analysis/rag.py", "main.py")},
         "rubric_sha256": file_sha256(eval_path("rubric.md")),
+        "run_oe3_sha256": file_sha256(Path(__file__).resolve()),
         "decisiones": {
             "juez": "gpt-4o, temperatura 0, seed=semilla, response_format=json_object; 1 reintento",
             "autopreferencia": "juez y generador son de OpenAI (gpt-4o vs gpt-4o-mini): riesgo residual de autopreferencia, decidido por el autor; se contrasta con la revisión humana",
@@ -876,12 +1102,14 @@ def main_cli() -> int:
             "contexto_web_informes": "WEB_CONTEXT_ENABLED=false en el proceso (Responses API bloqueada)",
             "escrituras_bd": "save_rag_log y log_event anulados en el proceso; la evaluación no escribe en rag_query_logs",
             "informe_rag": "generate_economist_analysis no usa _rag_context; ablación con/sin RAG del informe no aplicable a consultas de una serie/comparación",
+            "cache": "claves con sha256 de la instancia del golden set + sha256 de assistant.py y rag.py + árbol backend/ en HEAD",
+            "techo": "rúbrica sin cambios; se añaden proporción de 5 por criterio, distribución, promedio de 4 criterios y banderas heurísticas en el razonamiento del juez",
         },
         "duracion_s": round(time.time() - t0, 1),
         "error": error,
     })
     rows = res.get("puntajes", [])
-    paths = common.save_results("oe3_explicacion", res, prov=prov, rows=rows or None)
+    paths = common.save_results(opc["nombre"], res, prov=prov, rows=rows or None)
     print(json.dumps({"costo": tracker.summary(), "archivos": {k: str(v) for k, v in paths.items()},
                       "error": error}, ensure_ascii=False, indent=2))
     return 1 if error else 0

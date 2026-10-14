@@ -1,0 +1,236 @@
+{
+  "procedencia": {
+    "fecha_utc": "2026-10-14T08:08:24+00:00",
+    "git": {
+      "commit": "59afd5fd0ae5ae880b6fdd521f2b8b63e20e0b37",
+      "commit_corto": "59afd5f",
+      "rama": "evaluacion-tesis",
+      "codigo_produccion_modificado": false
+    },
+    "modelos": {
+      "generador": "gpt-4o-mini",
+      "juez": "gpt-4o",
+      "embeddings": "text-embedding-3-small",
+      "dimension_embeddings": 1024
+    },
+    "corpus": {
+      "fuente": "csv+rag_corpus",
+      "n_documentos": 16951,
+      "por_tipo": {
+        "glossary": 22,
+        "methodology": 7,
+        "series": 16922
+      },
+      "hash": "e50a1614f683fec8f806e1b0d40da1fa970240059cc40a96d6cc7e1f5fb87470"
+    },
+    "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+    "config_sha256": "7cdbb2cbde5bf6cd6ebc94ea8a0ac28459668825e13a6f54c11c855f32385756",
+    "golden_set_sha256": "f880e1e0dd406665ab95563376659d23bb6a4687ffee2209d7dc8e1203ffcb4f",
+    "semilla": 42,
+    "python": "3.11.0",
+    "plataforma": "Windows-10-10.0.26300-SP0",
+    "fase": "oe4_verificacion_manual_residuales",
+    "golden_set_ruta": "evaluation/data/golden_set_v2.jsonl",
+    "metodo": "descarga directa de la API pública de BCRPData (httpx) y comparación manual"
+  },
+  "resultados": {
+    "resumen_oe4": "oe4_resumen_v2test_20261014-080030_59afd5f.json",
+    "cifras_graficos": "oe4_cifras_graficos_v2test_20261014-080032_59afd5f.csv",
+    "respuestas_crudas": "oe4_respuestas_crudas_20261014-075652_59afd5f.json",
+    "marcadas_incorrectas_por_el_instrumento": 250,
+    "n_cifras": 14881,
+    "clasificacion_manual": [
+      {
+        "id": "t2_can_25",
+        "chart_type": "histogram",
+        "origen": "histograma_variacion",
+        "n": 239,
+        "verificacion": "Los 239 valores son exactamente los niveles diarios de PD04709XD (EMBIG Perú, pbs) en las fechas graficadas (iguales, en orden, a la línea verificada contra la API).",
+        "causa_marca": "limitación del instrumento: serie diaria; el filtro ini<=f<=fin compara claves AAAA-MM-DD con AAAA-MM y excluye el último mes, el valor esperado queda vacío (api=None) y se cuenta incorrecta.",
+        "defecto_real": "semántico/unidad: el catálogo infiere value_kind='monthly_pct' para una serie de NIVEL en pbs (el nombre contiene 'variación en pbs'); el histograma se titula «Distribución de cambios» y rotula en % lo que son niveles."
+      },
+      {
+        "id": "t2_can_25",
+        "chart_type": "histogram",
+        "origen": "descripcion",
+        "n": 4,
+        "verificacion": "«239 de 239 positivos; máx +187.00 %, mín +117.00 %» = conteo, máximo y mínimo de los niveles graficados (rango API 2025: 117–187).",
+        "causa_marca": "misma limitación del instrumento (serie diaria).",
+        "defecto_real": "mismo defecto semántico (niveles en pbs presentados como variaciones en %)."
+      },
+      {
+        "id": "t2_can_25",
+        "chart_type": "waterfall",
+        "origen": "descripcion",
+        "n": 5,
+        "verificacion": "Descripción «16–31 dic 2025: de 124.00 a 135.00 (Δ +11.00), máx 137, mín 121, promedio 130.75» igual a las 12 últimas observaciones diarias de la API (124→135, máx 137, mín 121, prom 130.75).",
+        "causa_marca": "limitación del instrumento (serie diaria: ventana desplazada al excluir diciembre).",
+        "defecto_real": "ninguno numérico (la unidad se rotula '%' en lugar de pbs)."
+      },
+      {
+        "id": "t2_can_22",
+        "chart_type": "heatmap",
+        "origen": "descripcion",
+        "n": 2,
+        "verificacion": "«30 de 71 períodos positivos»: el heatmap muestra 71 celdas no nulas (ene-2020 vacía porque su variación requiere dic-2019) y 30 positivas; máx/mín coinciden.",
+        "causa_marca": "diferencia de definición: el instrumento descarga una ventana más amplia y cuenta 72 (incluye ene-2020).",
+        "defecto_real": "ninguno."
+      }
+    ],
+    "complemento_series_diarias_septiembre": {
+      "archivo": "oe4_verificacion_diarias_septiembre_v2test_20261014-080412_59afd5f.json",
+      "hallazgo": "backend/app/bcrp/bcrp_client.py::_MONTH_MAP no tiene 'set'; la API etiqueta septiembre de las series diarias como 'DD.Set.AA' y esas observaciones se descartan. Consultas afectadas: t2_can_01 (PD04650MD, sep-2022/23/24), t2_can_25 (PD04709XD, sep-2025), t2_cmp_04 (PD04693MD, sep-2023).",
+      "ranuras_descripcion_incorrectas_frente_al_rango_completo": 2,
+      "detalle": "t2_can_25 línea y área: promedio 146.95 mostrado vs 145.02 con las 261 observaciones de 2025."
+    },
+    "tasas": {
+      "instrumento_tal_cual": {
+        "incorrectas": 250,
+        "pct": 1.68
+      },
+      "numerica_tras_verificacion_manual": {
+        "incorrectas": 0,
+        "pct": 0.0,
+        "criterio": "cada cifra igual al valor de la API en su fecha (o al estadístico de lo graficado)"
+      },
+      "estricta_significado_y_completitud": {
+        "incorrectas": 488,
+        "pct": 3.28,
+        "criterio": "además cuenta como incorrectas las cifras con significado/unidad erróneos (t2_can_25: vistas de variación bar_signed 239+4 e histograma 239+4 que muestran niveles como variaciones) y los estadísticos calculados sobre datos incompletos (2 promedios sin septiembre)",
+        "consultas_afectadas": [
+          "t2_can_25"
+        ],
+        "de_consultas_verificadas": 89
+      }
+    },
+    "verificacion_cruda": {
+      "t2_can_25": {
+        "analysis_type": "evolution",
+        "date_from": "2025-01",
+        "date_to": "2025-12",
+        "series": [
+          "PD04709XD"
+        ],
+        "catalogo": {
+          "name": "Tasas de interés: EMBIG (variación en pbs) — Spread - EMBIG Perú (pbs)",
+          "unit": "—",
+          "frequency": "diaria",
+          "value_kind": "monthly_pct"
+        },
+        "tipos_grafico": [
+          "kpi",
+          "bar_signed",
+          "line",
+          "waterfall",
+          "area",
+          "histogram"
+        ],
+        "rango_fechas_graficadas": [
+          "2025-01-01",
+          "2025-12-31"
+        ],
+        "url_api": "https://estadisticas.bcrp.gob.pe/estadisticas/series/api/PD04709XD/json/2025-1-1/2025-12-31/esp",
+        "n_obs_api_en_rango": 261,
+        "histograma_n": 239,
+        "histograma_igual_a_niveles_api_ultimos_n": false,
+        "histograma_igual_a_niveles_api_multiconjunto": false,
+        "histograma_descripcion": "Tasas de interés: EMBIG (variación en pbs) - Spread - EMBIG Perú (pbs) expresa variación en % según BCRP. 239 de 239 períodos positivos; máxima +187.00%, mínima +117.00%.",
+        "histograma_titulo": "Distribución de cambios: Spread - EMBIG Perú (pbs) (Δ1 – Δ239)",
+        "cascada_fechas": [
+          "2025-12-16",
+          "2025-12-31"
+        ],
+        "api_ultimas_12_obs": [
+          [
+            "2025-12-16",
+            124.0
+          ],
+          [
+            "2025-12-17",
+            121.0
+          ],
+          [
+            "2025-12-18",
+            127.0
+          ],
+          [
+            "2025-12-19",
+            129.0
+          ],
+          [
+            "2025-12-22",
+            128.0
+          ],
+          [
+            "2025-12-23",
+            132.0
+          ],
+          [
+            "2025-12-24",
+            134.0
+          ],
+          [
+            "2025-12-25",
+            134.0
+          ],
+          [
+            "2025-12-26",
+            132.0
+          ],
+          [
+            "2025-12-29",
+            136.0
+          ],
+          [
+            "2025-12-30",
+            137.0
+          ],
+          [
+            "2025-12-31",
+            135.0
+          ]
+        ],
+        "api_ultimas_12_stats": {
+          "first": 124.0,
+          "last": 135.0,
+          "change": 11.0,
+          "max": 137.0,
+          "min": 121.0,
+          "avg": 130.75
+        },
+        "cascada_descripcion": "Entre 2025-12-16 y 2025-12-31, Tasas de interés: EMBIG (variación en pbs) - Spread - EMBIG Perú (pbs) incrementó de 124.00 a 135.00 % (Δ +11.00). Máximo 137.00, mínimo 121.00, promedio 130.75.",
+        "api_16_a_31_dic_stats": {
+          "n": 12,
+          "first": 124.0,
+          "last": 135.0,
+          "max": 137.0,
+          "min": 121.0,
+          "avg": 130.75
+        }
+      },
+      "t2_can_22": {
+        "y": [
+          "2020",
+          "2021",
+          "2022",
+          "2023",
+          "2024",
+          "2025"
+        ],
+        "celdas_no_nulas": 71,
+        "celdas_positivas": 30,
+        "celdas_nulas_por_anio": {
+          "2020": 1,
+          "2021": 0,
+          "2022": 0,
+          "2023": 0,
+          "2024": 0,
+          "2025": 0
+        },
+        "max_celda": 20105.7689,
+        "min_celda": -7115.1069,
+        "descripcion": "Variación calculada desde niveles de Operaciones del sector público no financiero (millones S/) - Resultado Económico. 30 de 71 períodos positivos; máxima +20105.77%, mínima -7115.11%."
+      }
+    }
+  }
+}

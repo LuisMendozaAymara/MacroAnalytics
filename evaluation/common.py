@@ -518,9 +518,11 @@ class CostTracker:
 # Golden set
 # ---------------------------------------------------------------------------
 
-def load_golden_set(split: Optional[str] = None, tipos: Optional[list[str]] = None) -> list[dict]:
-    """Lee ``data/golden_set.jsonl`` filtrando opcionalmente por ``split`` y ``tipo``."""
-    path = eval_path(load_config()["golden_set"]["ruta"])
+def load_golden_set(split: Optional[str] = None, tipos: Optional[list[str]] = None,
+                    path: Optional[Path] = None) -> list[dict]:
+    """Lee ``data/golden_set.jsonl`` (o ``path``, p. ej. el golden set v2) filtrando
+    opcionalmente por ``split`` y ``tipo``."""
+    path = Path(path) if path is not None else eval_path(load_config()["golden_set"]["ruta"])
     items = [
         json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()
     ]
