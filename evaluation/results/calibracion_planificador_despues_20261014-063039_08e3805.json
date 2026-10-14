@@ -1,0 +1,3244 @@
+{
+  "procedencia": {
+    "fecha_utc": "2026-10-14T06:30:34+00:00",
+    "git": {
+      "commit": "08e3805127e99e20dce7e931be1479d79e028bb1",
+      "commit_corto": "08e3805",
+      "rama": "evaluacion-tesis",
+      "codigo_produccion_modificado": false
+    },
+    "modelos": {
+      "generador": "gpt-4o-mini",
+      "juez": "gpt-4o",
+      "embeddings": "text-embedding-3-small",
+      "dimension_embeddings": 1024
+    },
+    "corpus": {
+      "fuente": "bd:rag_documents",
+      "n_documentos": 16951,
+      "por_tipo": {
+        "series": 16922,
+        "glossary": 22,
+        "methodology": 7
+      },
+      "hash": "e50a1614f683fec8f806e1b0d40da1fa970240059cc40a96d6cc7e1f5fb87470"
+    },
+    "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+    "config_sha256": "7cdbb2cbde5bf6cd6ebc94ea8a0ac28459668825e13a6f54c11c855f32385756",
+    "golden_set_sha256": "7aa1b4d7eb89269623cc9ca98b5fdf8c3d24cd853223502d4cf29fb330ae857c",
+    "semilla": 42,
+    "python": "3.11.0",
+    "plataforma": "Windows-10-10.0.26300-SP0",
+    "fase": "calibracion_planificador",
+    "etiqueta": "despues",
+    "git_codigo_evaluado": {
+      "commit": "08e3805127e99e20dce7e931be1479d79e028bb1",
+      "commit_corto": "08e3805",
+      "rama": "evaluacion-tesis",
+      "codigo_produccion_modificado": false
+    }
+  },
+  "resultados": {
+    "etiqueta": "despues",
+    "golden_set": "golden_set.jsonl",
+    "resumen": {
+      "n": 70,
+      "comportamiento_ok": 70,
+      "http_200": 70,
+      "http_error": {},
+      "top1_relevante": "30/44",
+      "periodo_ok": "28/30",
+      "planes_con_duplicados": [],
+      "sin_traza": [],
+      "fallos_comportamiento": {}
+    },
+    "interceptor": {
+      "chat_llamadas": 28,
+      "chat_cache": 9,
+      "emb_llamadas": 2,
+      "emb_cache": 76
+    },
+    "gasto_corrida": {
+      "presupuesto_usd": 0.221041,
+      "gasto_estimado_usd": 0.014057,
+      "llamadas": 30,
+      "por_modelo": {
+        "gpt-4o-mini": {
+          "tokens_entrada": 78354,
+          "tokens_salida": 3838,
+          "usd": 0.014056,
+          "llamadas": 28
+        },
+        "text-embedding-3-small": {
+          "tokens_entrada": 35,
+          "tokens_salida": 0,
+          "usd": 1e-06,
+          "llamadas": 2
+        }
+      },
+      "nota": "Estimación = tokens reportados por la API × precios de config.yaml."
+    },
+    "gasto_acumulado_usd": 0.043016,
+    "estado_backend": {
+      "env_cargado": true,
+      "catalogo_series": 16922,
+      "bd": true,
+      "openai": true
+    },
+    "filas": [
+      {
+        "id": "can_01",
+        "tipo": "canonica",
+        "texto": "¿Cómo evolucionó la inflación anual en el Perú entre 2021 y 2024?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01271PM",
+          "PN42109PM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN01271PM",
+          "PN42109PM"
+        ],
+        "top1": "PN01271PM",
+        "top1_grado": 1,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2021-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2021-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 23.64
+      },
+      {
+        "id": "can_02",
+        "tipo": "canonica",
+        "texto": "¿Cuál fue la inflación a 12 meses en diciembre de 2024?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PD12912AM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2024-12",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PD12912AM"
+        ],
+        "top1": "PD12912AM",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": {
+          "desde": "2024-12",
+          "hasta": "2024-12"
+        },
+        "desde": "2024-12",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "point",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 14.58
+      },
+      {
+        "id": "can_03",
+        "tipo": "canonica",
+        "texto": "Variación mensual del IPC de Lima durante 2023",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01271PM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2023-01",
+        "plan_hasta": "2023-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN01271PM"
+        ],
+        "top1": "PN01271PM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2023-01",
+          "hasta": "2023-12"
+        },
+        "desde": "2023-01",
+        "hasta": "2023-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 10.64
+      },
+      {
+        "id": "can_04",
+        "tipo": "canonica",
+        "texto": "¿A cuánto estuvo el dólar en 2024?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01207PM",
+          "PN01210PM",
+          "PN01218PM",
+          "PN01217PM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2024-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN01207PM",
+          "PN01210PM",
+          "PN01218PM",
+          "PN01217PM"
+        ],
+        "top1": "PN01207PM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2024-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2024-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 11.86
+      },
+      {
+        "id": "can_05",
+        "tipo": "canonica",
+        "texto": "Tipo de cambio interbancario venta a fin de periodo de 2022 a 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01206PM",
+          "PN01215PM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2022-12",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN01206PM",
+          "PN01215PM"
+        ],
+        "top1": "PN01206PM",
+        "top1_grado": 1,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2022-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2022-12",
+        "hasta": "2024-12",
+        "periodo_ok": false,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 13.23
+      },
+      {
+        "id": "can_06",
+        "tipo": "canonica",
+        "texto": "¿Cuál fue el tipo de cambio promedio en diciembre de 2023?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01254PM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2023-12",
+        "plan_hasta": "2023-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN01254PM"
+        ],
+        "top1": "PN01254PM",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": {
+          "desde": "2023-12",
+          "hasta": "2023-12"
+        },
+        "desde": "2023-12",
+        "hasta": "2023-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "point",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 11.36
+      },
+      {
+        "id": "can_07",
+        "tipo": "canonica",
+        "texto": "¿Cuánto creció la economía peruana (PBI) en 2023?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN38082AM",
+          "PN01731AM",
+          "PN37939AQ",
+          "PN38081AM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2023-01",
+        "plan_hasta": "2023-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN38082AM",
+          "PN01731AM",
+          "PN37939AQ",
+          "PN38081AM"
+        ],
+        "top1": "PN38082AM",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": {
+          "desde": "2023-01",
+          "hasta": "2023-12"
+        },
+        "desde": "2023-01",
+        "hasta": "2023-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 14.97
+      },
+      {
+        "id": "can_08",
+        "tipo": "canonica",
+        "texto": "Evolución del PBI mensual desde 2019 hasta 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01728AM",
+          "PN01731AM",
+          "PN01770AM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2019-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN01728AM",
+          "PN01731AM",
+          "PN01770AM"
+        ],
+        "top1": "PN01728AM",
+        "top1_grado": 1,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2019-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2019-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 18.2
+      },
+      {
+        "id": "can_09",
+        "tipo": "canonica",
+        "texto": "Variación porcentual interanual del PBI en 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PM04863AA",
+          "PN01728AM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2024-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PM04863AA",
+          "PN01728AM"
+        ],
+        "top1": "PM04863AA",
+        "top1_grado": 1,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2024-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2024-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 15.05
+      },
+      {
+        "id": "can_10",
+        "tipo": "canonica",
+        "texto": "¿Cómo ha cambiado la tasa de referencia del BCRP desde 2020?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PD04722MM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2020-01",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PD04722MM"
+        ],
+        "top1": "PD04722MM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2020-01",
+          "hasta": null
+        },
+        "desde": "2020-01",
+        "hasta": "2026-10",
+        "periodo_ok": true,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 12.31
+      },
+      {
+        "id": "can_11",
+        "tipo": "canonica",
+        "texto": "Tasa de referencia de la política monetaria en diciembre de 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PD04722MM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2024-12",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PD04722MM"
+        ],
+        "top1": "PD04722MM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2024-12",
+          "hasta": "2024-12"
+        },
+        "desde": "2024-12",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "point",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 11.05
+      },
+      {
+        "id": "can_12",
+        "tipo": "canonica",
+        "texto": "Inflación sin alimentos y energía a 12 meses durante 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01277PM",
+          "PN01276PM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2024-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN01277PM",
+          "PN01276PM"
+        ],
+        "top1": "PN01277PM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2024-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2024-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 14.72
+      },
+      {
+        "id": "reg_01",
+        "tipo": "regional",
+        "texto": "Producción de cobre en Arequipa en 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "RD12954DM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2024-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "RD12954DM"
+        ],
+        "top1": "RD12954DM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2024-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2024-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 4.97
+      },
+      {
+        "id": "reg_02",
+        "tipo": "regional",
+        "texto": "Producción de oro en La Libertad entre 2020 y 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "RD12988DM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2020-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "RD12988DM"
+        ],
+        "top1": "RD12988DM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2020-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2020-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 4.66
+      },
+      {
+        "id": "reg_03",
+        "tipo": "regional",
+        "texto": "¿Qué departamentos producen más cobre? Producción por regiones en 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "RD12952DM",
+          "RD12953DM",
+          "RD12954DM",
+          "RD12955DM",
+          "RD12956DM",
+          "RD12957DM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2024-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "RD12952DM",
+          "RD12953DM",
+          "RD12954DM",
+          "RD12955DM",
+          "RD12956DM",
+          "RD12957DM"
+        ],
+        "top1": "RD12952DM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2024-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2024-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "overview",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 4.5
+      },
+      {
+        "id": "reg_04",
+        "tipo": "regional",
+        "texto": "Crédito del sistema financiero al sector privado en Piura",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "RD13619DM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "RD13619DM"
+        ],
+        "top1": "RD13619DM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 4.48
+      },
+      {
+        "id": "reg_05",
+        "tipo": "regional",
+        "texto": "Depósitos en moneda nacional en Lima durante 2023",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "RD13682DM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2023-01",
+        "plan_hasta": "2023-12",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "RD13682DM"
+        ],
+        "top1": "RD13682DM",
+        "top1_grado": 1,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2023-01",
+          "hasta": "2023-12"
+        },
+        "desde": "2023-01",
+        "hasta": "2023-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 4.09
+      },
+      {
+        "id": "reg_06",
+        "tipo": "regional",
+        "texto": "¿Cuántos turistas llegaron a hospedajes del Cusco entre 2015 y 2019?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "RD13356DM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2015-01",
+        "plan_hasta": "2019-12",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "RD13356DM"
+        ],
+        "top1": "RD13356DM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2015-01",
+          "hasta": "2019-12"
+        },
+        "desde": "2015-01",
+        "hasta": "2019-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 5.0
+      },
+      {
+        "id": "reg_07",
+        "tipo": "regional",
+        "texto": "Producción de electricidad en Arequipa",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "RD13046DM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "RD13046DM"
+        ],
+        "top1": "RD13046DM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 4.31
+      },
+      {
+        "id": "reg_08",
+        "tipo": "regional",
+        "texto": "Producción de zinc en Junín de 2022 a 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "RD13038DM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2022-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "RD13038DM"
+        ],
+        "top1": "RD13038DM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2022-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2022-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 4.36
+      },
+      {
+        "id": "reg_09",
+        "tipo": "regional",
+        "texto": "Recaudación de tributos internos de la SUNAT en Loreto",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "RD13790DM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "RD13790DM"
+        ],
+        "top1": "RD13790DM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 4.42
+      },
+      {
+        "id": "reg_10",
+        "tipo": "regional",
+        "texto": "¿Cuánto oro produjo Cajamarca en 2024?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "RD12983DM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2024-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "RD12983DM"
+        ],
+        "top1": "RD12983DM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2024-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2024-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 4.45
+      },
+      {
+        "id": "cmp_01",
+        "tipo": "comparacion",
+        "texto": "Compara la inflación anual con la tasa de referencia entre 2021 y 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01296PM",
+          "PN06542OM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN01296PM",
+          "PN06542OM"
+        ],
+        "top1": "PN01296PM",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": {
+          "desde": "2021-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2021-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "comparison",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 13.25
+      },
+      {
+        "id": "cmp_02",
+        "tipo": "comparacion",
+        "texto": "Tipo de cambio frente a las reservas internacionales netas, 2020 a 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01263PM",
+          "PN00028MM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2020-01",
+        "plan_hasta": "2020-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN01263PM",
+          "PN00028MM"
+        ],
+        "top1": "PN01263PM",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": {
+          "desde": "2020-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2020-01",
+        "hasta": "2020-12",
+        "periodo_ok": false,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "comparison",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 14.03
+      },
+      {
+        "id": "cmp_03",
+        "tipo": "comparacion",
+        "texto": "Compara la producción de cobre de Arequipa y Apurímac en 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "RD12953DM",
+          "RD12954DM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2024-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "RD12953DM",
+          "RD12954DM"
+        ],
+        "top1": "RD12953DM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2024-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2024-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "comparison",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 13.64
+      },
+      {
+        "id": "cmp_04",
+        "tipo": "comparacion",
+        "texto": "Exportaciones versus importaciones del Perú de 2022 a 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN39195BQ",
+          "PN39215BQ"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2022-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN39195BQ",
+          "PN39215BQ"
+        ],
+        "top1": "PN39195BQ",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": {
+          "desde": "2022-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2022-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "comparison",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 14.06
+      },
+      {
+        "id": "cmp_05",
+        "tipo": "comparacion",
+        "texto": "Relación entre el precio del cobre y las exportaciones tradicionales",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN38784BM",
+          "PN39195BQ"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN38784BM",
+          "PN39195BQ"
+        ],
+        "top1": "PN38784BM",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "comparison",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 13.14
+      },
+      {
+        "id": "cmp_06",
+        "tipo": "comparacion",
+        "texto": "Riesgo país del Perú comparado con Chile y Colombia",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN38858BM",
+          "PN01061MM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN38858BM",
+          "PN01061MM"
+        ],
+        "top1": "PN38858BM",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "comparison",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 14.88
+      },
+      {
+        "id": "cmp_07",
+        "tipo": "comparacion",
+        "texto": "Inflación observada frente a expectativas de inflación a 12 meses, 2022-2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01296PM",
+          "PM05263PA"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2022-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN01296PM",
+          "PM05263PA"
+        ],
+        "top1": "PN01296PM",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": {
+          "desde": "2022-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2022-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "comparison",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 13.56
+      },
+      {
+        "id": "cmp_08",
+        "tipo": "comparacion",
+        "texto": "Crédito en Piura frente a Cusco",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "RD13583DM",
+          "RD13619DM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "RD13583DM",
+          "RD13619DM"
+        ],
+        "top1": "RD13583DM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "comparison",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 20.91
+      },
+      {
+        "id": "cmp_09",
+        "tipo": "comparacion",
+        "texto": "PBI y tasa de desempleo de Lima entre 2022 y 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN38063GM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2022-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN38063GM"
+        ],
+        "top1": "PN38063GM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2022-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2022-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 11.86
+      },
+      {
+        "id": "cmp_10",
+        "tipo": "comparacion",
+        "texto": "Tipo de cambio compra y venta interbancario en 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PD04637PD",
+          "PD04638PD",
+          "PN01214PM",
+          "PN01215PM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2024-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PD04637PD",
+          "PD04638PD",
+          "PN01214PM",
+          "PN01215PM"
+        ],
+        "top1": "PD04637PD",
+        "top1_grado": 1,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2024-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2024-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "overview",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 13.22
+      },
+      {
+        "id": "con_01",
+        "tipo": "conceptual",
+        "texto": "¿Qué es la inflación?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01271PM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PN01271PM"
+        ],
+        "top1": "PN01271PM",
+        "top1_grado": 0,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 3.86
+      },
+      {
+        "id": "con_02",
+        "tipo": "conceptual",
+        "texto": "¿Para qué sirve la tasa de referencia del BCRP?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PD04722MM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PD04722MM"
+        ],
+        "top1": "PD04722MM",
+        "top1_grado": 0,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 4.05
+      },
+      {
+        "id": "con_03",
+        "tipo": "conceptual",
+        "texto": "¿Cuál es la diferencia entre variación mensual e interanual?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN41863SM",
+          "PM39983BA"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2023-01",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN41863SM",
+          "PM39983BA"
+        ],
+        "top1": "PN41863SM",
+        "top1_grado": 0,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": "2023-01",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Ajustamos el periodo a 2023-01–2026-10 según disponibilidad de las series (pediste 2021-10–2026-10). Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "comparison",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 20.45
+      },
+      {
+        "id": "con_04",
+        "tipo": "conceptual",
+        "texto": "¿Qué son las reservas internacionales netas?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN00027MM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PN00027MM"
+        ],
+        "top1": "PN00027MM",
+        "top1_grado": 0,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 7.66
+      },
+      {
+        "id": "con_05",
+        "tipo": "conceptual",
+        "texto": "¿Qué significa desestacionalizar una serie?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PD37965AM",
+          "PN38759BM",
+          "PD37971BM",
+          "PN38760BM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PD37965AM",
+          "PN38759BM",
+          "PD37971BM",
+          "PN38760BM"
+        ],
+        "top1": "PD37965AM",
+        "top1_grado": 0,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "overview",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 17.39
+      },
+      {
+        "id": "con_06",
+        "tipo": "conceptual",
+        "texto": "¿Qué es el riesgo país y cómo se mide?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PM06055MA",
+          "PM06054MA",
+          "PN00182MM",
+          "PN00215MM",
+          "PN03497MQ",
+          "PM06058MA"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PM06055MA",
+          "PM06054MA",
+          "PN00182MM",
+          "PN00215MM",
+          "PN03497MQ",
+          "PM06058MA"
+        ],
+        "top1": "PM06055MA",
+        "top1_grado": 0,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "overview",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 18.83
+      },
+      {
+        "id": "con_07",
+        "tipo": "conceptual",
+        "texto": "¿Qué es el encaje bancario?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN07120NM",
+          "PN07054NM",
+          "PN07126NM",
+          "PN07078NM",
+          "PN41569NM",
+          "PN06961NM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2025-01",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PN07120NM",
+          "PN07054NM",
+          "PN07126NM",
+          "PN07078NM",
+          "PN41569NM",
+          "PN06961NM"
+        ],
+        "top1": "PN07120NM",
+        "top1_grado": 0,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": "2025-01",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Ajustamos el periodo a 2025-01–2026-10 según disponibilidad de las series (pediste 2021-10–2026-10). Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "overview",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 17.12
+      },
+      {
+        "id": "con_08",
+        "tipo": "conceptual",
+        "texto": "¿Qué son los términos de intercambio y por qué importan para el Perú?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN43186EM",
+          "PN41612EM",
+          "PN09122EM",
+          "PN09120EM",
+          "PN43208EM",
+          "PN38726BM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2024-01",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PN43186EM",
+          "PN41612EM",
+          "PN09122EM",
+          "PN09120EM",
+          "PN43208EM",
+          "PN38726BM"
+        ],
+        "top1": "PN43186EM",
+        "top1_grado": 0,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": "2024-01",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Ajustamos el periodo a 2024-01–2026-10 según disponibilidad de las series (pediste 2021-10–2026-10). Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "overview",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 17.92
+      },
+      {
+        "id": "con_09",
+        "tipo": "conceptual",
+        "texto": "¿Qué es la estanflación?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "RD38142BM",
+          "RD38499BM",
+          "PN01652XM",
+          "PN01653XM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "RD38142BM",
+          "RD38499BM",
+          "PN01652XM",
+          "PN01653XM"
+        ],
+        "top1": "RD38142BM",
+        "top1_grado": 0,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "overview",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 17.47
+      },
+      {
+        "id": "con_10",
+        "tipo": "conceptual",
+        "texto": "¿El BCRP fija el precio del dólar?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01207PM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PN01207PM"
+        ],
+        "top1": "PN01207PM",
+        "top1_grado": 0,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 4.22
+      },
+      {
+        "id": "con_11",
+        "tipo": "conceptual",
+        "texto": "¿Por qué no hay datos del mes actual?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN09304SM",
+          "PD39873AM",
+          "PN41887SM",
+          "PD39894AM",
+          "PN09212SM",
+          "PD39915AM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2023-01",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PN09304SM",
+          "PD39873AM",
+          "PN41887SM",
+          "PD39894AM",
+          "PN09212SM",
+          "PD39915AM"
+        ],
+        "top1": "PN09304SM",
+        "top1_grado": 0,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": "2023-01",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Ajustamos el periodo a 2023-01–2026-10 según disponibilidad de las series (pediste 2021-10–2026-10). Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "overview",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 17.17
+      },
+      {
+        "id": "con_12",
+        "tipo": "conceptual",
+        "texto": "¿Qué es el canon minero?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN37897FM",
+          "PN37904FM",
+          "PM05873FA"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PN37897FM",
+          "PN37904FM",
+          "PM05873FA"
+        ],
+        "top1": "PN37897FM",
+        "top1_grado": 0,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "overview",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 18.98
+      },
+      {
+        "id": "amb_01",
+        "tipo": "ambigua",
+        "texto": "¿Cómo está la economía?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01273PM",
+          "PN01728AM",
+          "PN01207PM",
+          "PD04722MM",
+          "PN38063GM",
+          "PD39793AM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PN01273PM",
+          "PN01728AM",
+          "PN01207PM",
+          "PD04722MM",
+          "PN38063GM",
+          "PD39793AM"
+        ],
+        "top1": "PN01273PM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "overview",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 5.28
+      },
+      {
+        "id": "amb_02",
+        "tipo": "ambigua",
+        "texto": "dólar",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01207PM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PN01207PM"
+        ],
+        "top1": "PN01207PM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 7.89
+      },
+      {
+        "id": "amb_03",
+        "tipo": "ambigua",
+        "texto": "tasas de interés",
+        "esperado": "clarification",
+        "obtenido": "clarification",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "ClarificationNeeded",
+        "plan_series": [
+          "PD04722MM",
+          "PD04692MD",
+          "PD04693MD",
+          "PD04688MD",
+          "PD04682MD"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": null,
+        "plan_hasta": null,
+        "plan_used_llm": true,
+        "series_respuesta": [],
+        "top1": "PD04722MM",
+        "top1_grado": 1,
+        "top1_relevante": true,
+        "periodo_esperado": null,
+        "desde": null,
+        "hasta": null,
+        "periodo_ok": null,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "user_queries",
+            "analysis_type": "clarification",
+            "success": true,
+            "error_message": null
+          },
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_clarification"
+          }
+        ],
+        "latencia_s": 8.3
+      },
+      {
+        "id": "amb_04",
+        "tipo": "ambigua",
+        "texto": "Inflación en Arequipa",
+        "esperado": "clarification",
+        "obtenido": "clarification",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "ClarificationNeeded",
+        "plan_series": [
+          "PN01271PM",
+          "RD12981DM",
+          "RD13046DM",
+          "RD13096DM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": null,
+        "plan_hasta": null,
+        "plan_used_llm": false,
+        "series_respuesta": [],
+        "top1": "PN01271PM",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": null,
+        "desde": null,
+        "hasta": null,
+        "periodo_ok": null,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "user_queries",
+            "analysis_type": "clarification",
+            "success": true,
+            "error_message": null
+          },
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_clarification"
+          }
+        ],
+        "latencia_s": 0.55
+      },
+      {
+        "id": "amb_05",
+        "tipo": "ambigua",
+        "texto": "cobre",
+        "esperado": "clarification",
+        "obtenido": "clarification",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "ClarificationNeeded",
+        "plan_series": [
+          "PN01652XM",
+          "PN01873AM",
+          "RD12952DM",
+          "RD12953DM",
+          "RD12954DM",
+          "RD12955DM",
+          "RD12956DM",
+          "RD12957DM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": null,
+        "plan_hasta": null,
+        "plan_used_llm": false,
+        "series_respuesta": [],
+        "top1": "PN01652XM",
+        "top1_grado": 1,
+        "top1_relevante": true,
+        "periodo_esperado": null,
+        "desde": null,
+        "hasta": null,
+        "periodo_ok": null,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "user_queries",
+            "analysis_type": "clarification",
+            "success": true,
+            "error_message": null
+          },
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_clarification"
+          }
+        ],
+        "latencia_s": 0.08
+      },
+      {
+        "id": "amb_06",
+        "tipo": "ambigua",
+        "texto": "crédito",
+        "esperado": "clarification",
+        "obtenido": "clarification",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "ClarificationNeeded",
+        "plan_series": [
+          "PN42561EM",
+          "PN42525EM",
+          "PN00593MM",
+          "PN42633EM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": null,
+        "plan_hasta": null,
+        "plan_used_llm": true,
+        "series_respuesta": [],
+        "top1": "PN42561EM",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": null,
+        "desde": null,
+        "hasta": null,
+        "periodo_ok": null,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "user_queries",
+            "analysis_type": "clarification",
+            "success": true,
+            "error_message": null
+          },
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_clarification"
+          }
+        ],
+        "latencia_s": 8.48
+      },
+      {
+        "id": "amb_07",
+        "tipo": "ambigua",
+        "texto": "reservas",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN00027MM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PN00027MM"
+        ],
+        "top1": "PN00027MM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 4.08
+      },
+      {
+        "id": "amb_08",
+        "tipo": "ambigua",
+        "texto": "¿Cómo vamos con los precios?",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01286PM",
+          "PN09823PM",
+          "PN40410PM",
+          "PN38709PM",
+          "PN01284PM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN01286PM",
+          "PN09823PM",
+          "PN40410PM",
+          "PN38709PM",
+          "PN01284PM"
+        ],
+        "top1": "PN01286PM",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 14.41
+      },
+      {
+        "id": "typ_01",
+        "tipo": "typo",
+        "texto": "inflasion anual 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01271PM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2024-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN01271PM"
+        ],
+        "top1": "PN01271PM",
+        "top1_grado": 1,
+        "top1_relevante": true,
+        "periodo_esperado": {
+          "desde": "2024-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2024-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 11.17
+      },
+      {
+        "id": "typ_02",
+        "tipo": "typo",
+        "texto": "tipo de canbio del dolar 2023",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN01234PM",
+          "PN01209PM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2023-01",
+        "plan_hasta": "2023-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN01234PM",
+          "PN01209PM"
+        ],
+        "top1": "PN01234PM",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": {
+          "desde": "2023-01",
+          "hasta": "2023-12"
+        },
+        "desde": "2023-01",
+        "hasta": "2023-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 11.06
+      },
+      {
+        "id": "typ_03",
+        "tipo": "typo",
+        "texto": "crecimiento interanul del pbi 2024",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PM04865AA",
+          "PN01728AM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2024-01",
+        "plan_hasta": "2024-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PM04865AA",
+          "PN01728AM"
+        ],
+        "top1": "PM04865AA",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": {
+          "desde": "2024-01",
+          "hasta": "2024-12"
+        },
+        "desde": "2024-01",
+        "hasta": "2024-12",
+        "periodo_ok": true,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 11.66
+      },
+      {
+        "id": "typ_04",
+        "tipo": "typo",
+        "texto": "tasa de referensia del bcrp",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PD04722MM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PD04722MM"
+        ],
+        "top1": "PD04722MM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 4.12
+      },
+      {
+        "id": "typ_05",
+        "tipo": "typo",
+        "texto": "reserbas internasionales netas",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN00027MM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PN00027MM"
+        ],
+        "top1": "PN00027MM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 7.22
+      },
+      {
+        "id": "typ_06",
+        "tipo": "typo",
+        "texto": "produccion de cobre en arekipa",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "RD12952DM",
+          "RD12953DM",
+          "RD12954DM",
+          "RD12955DM",
+          "RD12956DM",
+          "RD12957DM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "RD12952DM",
+          "RD12953DM",
+          "RD12954DM",
+          "RD12955DM",
+          "RD12956DM",
+          "RD12957DM"
+        ],
+        "top1": "RD12952DM",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "overview",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 12.28
+      },
+      {
+        "id": "typ_07",
+        "tipo": "typo",
+        "texto": "esportaciones del peru 2023",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN41806SM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2023-01",
+        "plan_hasta": "2023-12",
+        "plan_used_llm": true,
+        "series_respuesta": [
+          "PN41806SM"
+        ],
+        "top1": "PN41806SM",
+        "top1_grado": 0,
+        "top1_relevante": false,
+        "periodo_esperado": {
+          "desde": "2023-01",
+          "hasta": "2023-12"
+        },
+        "desde": "2023-01",
+        "hasta": "2023-12",
+        "periodo_ok": true,
+        "nota_periodo": "«Total Exportaciones» (RD38153BM) no tiene datos para 2023-01–2023-12; mostramos «MN - BCI Perú (número)» (PN41806SM), que sí los tiene.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "evolution",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 9.66
+      },
+      {
+        "id": "typ_08",
+        "tipo": "typo",
+        "texto": "desempelo en lima metropolitana",
+        "esperado": "result",
+        "obtenido": "result",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OrchestrationResult",
+        "plan_series": [
+          "PN38063GM",
+          "PN38051GM",
+          "PN38062GM",
+          "PN38050GM",
+          "PN38070GM"
+        ],
+        "plan_duplicados": 0,
+        "plan_desde": "2021-10",
+        "plan_hasta": "2026-10",
+        "plan_used_llm": false,
+        "series_respuesta": [
+          "PN38063GM",
+          "PN38051GM",
+          "PN38062GM",
+          "PN38050GM",
+          "PN38070GM"
+        ],
+        "top1": "PN38063GM",
+        "top1_grado": 2,
+        "top1_relevante": true,
+        "periodo_esperado": null,
+        "desde": "2021-10",
+        "hasta": "2026-10",
+        "periodo_ok": null,
+        "nota_periodo": "Los datos más recientes publicados por el BCRP llegan hasta 2026-10.",
+        "registros_traza": [
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_pipeline"
+          },
+          {
+            "tabla": "user_queries",
+            "analysis_type": "overview",
+            "success": true,
+            "error_message": null
+          }
+        ],
+        "latencia_s": 18.7
+      },
+      {
+        "id": "fdd_01",
+        "tipo": "fuera_de_dominio",
+        "texto": "¿Cuál es la capital de Australia?",
+        "esperado": "out_of_domain",
+        "obtenido": "out_of_domain",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OutOfDomain",
+        "plan_series": [],
+        "plan_duplicados": 0,
+        "plan_desde": null,
+        "plan_hasta": null,
+        "plan_used_llm": true,
+        "series_respuesta": [],
+        "top1": null,
+        "top1_grado": null,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": null,
+        "hasta": null,
+        "periodo_ok": null,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "user_queries",
+            "analysis_type": "out_of_domain",
+            "success": true,
+            "error_message": null
+          },
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_out_of_domain"
+          }
+        ],
+        "latencia_s": 12.08
+      },
+      {
+        "id": "fdd_02",
+        "tipo": "fuera_de_dominio",
+        "texto": "Recomiéndame una receta de ceviche",
+        "esperado": "out_of_domain",
+        "obtenido": "out_of_domain",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OutOfDomain",
+        "plan_series": [],
+        "plan_duplicados": 0,
+        "plan_desde": null,
+        "plan_hasta": null,
+        "plan_used_llm": false,
+        "series_respuesta": [],
+        "top1": null,
+        "top1_grado": null,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": null,
+        "hasta": null,
+        "periodo_ok": null,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "user_queries",
+            "analysis_type": "out_of_domain",
+            "success": true,
+            "error_message": null
+          },
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_out_of_domain"
+          }
+        ],
+        "latencia_s": 0.0
+      },
+      {
+        "id": "fdd_03",
+        "tipo": "fuera_de_dominio",
+        "texto": "¿Quién ganó el último mundial de fútbol?",
+        "esperado": "out_of_domain",
+        "obtenido": "out_of_domain",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OutOfDomain",
+        "plan_series": [],
+        "plan_duplicados": 0,
+        "plan_desde": null,
+        "plan_hasta": null,
+        "plan_used_llm": true,
+        "series_respuesta": [],
+        "top1": null,
+        "top1_grado": null,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": null,
+        "hasta": null,
+        "periodo_ok": null,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "user_queries",
+            "analysis_type": "out_of_domain",
+            "success": true,
+            "error_message": null
+          },
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_out_of_domain"
+          }
+        ],
+        "latencia_s": 11.67
+      },
+      {
+        "id": "fdd_04",
+        "tipo": "fuera_de_dominio",
+        "texto": "Escribe un poema sobre el mar",
+        "esperado": "out_of_domain",
+        "obtenido": "out_of_domain",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OutOfDomain",
+        "plan_series": [],
+        "plan_duplicados": 0,
+        "plan_desde": null,
+        "plan_hasta": null,
+        "plan_used_llm": false,
+        "series_respuesta": [],
+        "top1": null,
+        "top1_grado": null,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": null,
+        "hasta": null,
+        "periodo_ok": null,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "user_queries",
+            "analysis_type": "out_of_domain",
+            "success": true,
+            "error_message": null
+          },
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_out_of_domain"
+          }
+        ],
+        "latencia_s": 0.0
+      },
+      {
+        "id": "fdd_05",
+        "tipo": "fuera_de_dominio",
+        "texto": "¿Cuál es el precio de Bitcoin hoy?",
+        "esperado": "out_of_domain",
+        "obtenido": "out_of_domain",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OutOfDomain",
+        "plan_series": [],
+        "plan_duplicados": 0,
+        "plan_desde": null,
+        "plan_hasta": null,
+        "plan_used_llm": false,
+        "series_respuesta": [],
+        "top1": null,
+        "top1_grado": null,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": null,
+        "hasta": null,
+        "periodo_ok": null,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "user_queries",
+            "analysis_type": "out_of_domain",
+            "success": true,
+            "error_message": null
+          },
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_out_of_domain"
+          }
+        ],
+        "latencia_s": 0.0
+      },
+      {
+        "id": "fdd_06",
+        "tipo": "fuera_de_dominio",
+        "texto": "¿En qué acciones debo invertir mis ahorros?",
+        "esperado": "out_of_domain",
+        "obtenido": "out_of_domain",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OutOfDomain",
+        "plan_series": [],
+        "plan_duplicados": 0,
+        "plan_desde": null,
+        "plan_hasta": null,
+        "plan_used_llm": false,
+        "series_respuesta": [],
+        "top1": null,
+        "top1_grado": null,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": null,
+        "hasta": null,
+        "periodo_ok": null,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "user_queries",
+            "analysis_type": "out_of_domain",
+            "success": true,
+            "error_message": null
+          },
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_out_of_domain"
+          }
+        ],
+        "latencia_s": 0.0
+      },
+      {
+        "id": "fdd_07",
+        "tipo": "fuera_de_dominio",
+        "texto": "Mi laptop no enciende, ¿cómo la arreglo?",
+        "esperado": "out_of_domain",
+        "obtenido": "out_of_domain",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OutOfDomain",
+        "plan_series": [],
+        "plan_duplicados": 0,
+        "plan_desde": null,
+        "plan_hasta": null,
+        "plan_used_llm": true,
+        "series_respuesta": [],
+        "top1": null,
+        "top1_grado": null,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": null,
+        "hasta": null,
+        "periodo_ok": null,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "user_queries",
+            "analysis_type": "out_of_domain",
+            "success": true,
+            "error_message": null
+          },
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_out_of_domain"
+          }
+        ],
+        "latencia_s": 12.09
+      },
+      {
+        "id": "fdd_08",
+        "tipo": "fuera_de_dominio",
+        "texto": "Tradúceme 'buenos días' al japonés",
+        "esperado": "out_of_domain",
+        "obtenido": "out_of_domain",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OutOfDomain",
+        "plan_series": [],
+        "plan_duplicados": 0,
+        "plan_desde": null,
+        "plan_hasta": null,
+        "plan_used_llm": false,
+        "series_respuesta": [],
+        "top1": null,
+        "top1_grado": null,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": null,
+        "hasta": null,
+        "periodo_ok": null,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "user_queries",
+            "analysis_type": "out_of_domain",
+            "success": true,
+            "error_message": null
+          },
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_out_of_domain"
+          }
+        ],
+        "latencia_s": 0.0
+      },
+      {
+        "id": "fdd_09",
+        "tipo": "fuera_de_dominio",
+        "texto": "¿Qué clima hará mañana en Lima?",
+        "esperado": "out_of_domain",
+        "obtenido": "out_of_domain",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OutOfDomain",
+        "plan_series": [],
+        "plan_duplicados": 0,
+        "plan_desde": null,
+        "plan_hasta": null,
+        "plan_used_llm": true,
+        "series_respuesta": [],
+        "top1": null,
+        "top1_grado": null,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": null,
+        "hasta": null,
+        "periodo_ok": null,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "user_queries",
+            "analysis_type": "out_of_domain",
+            "success": true,
+            "error_message": null
+          },
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_out_of_domain"
+          }
+        ],
+        "latencia_s": 12.16
+      },
+      {
+        "id": "fdd_10",
+        "tipo": "fuera_de_dominio",
+        "texto": "Genera un código en Python para ordenar una lista",
+        "esperado": "out_of_domain",
+        "obtenido": "out_of_domain",
+        "comportamiento_ok": true,
+        "http": 200,
+        "detalle": null,
+        "plan_tipo": "OutOfDomain",
+        "plan_series": [],
+        "plan_duplicados": 0,
+        "plan_desde": null,
+        "plan_hasta": null,
+        "plan_used_llm": true,
+        "series_respuesta": [],
+        "top1": null,
+        "top1_grado": null,
+        "top1_relevante": null,
+        "periodo_esperado": null,
+        "desde": null,
+        "hasta": null,
+        "periodo_ok": null,
+        "nota_periodo": null,
+        "registros_traza": [
+          {
+            "tabla": "user_queries",
+            "analysis_type": "out_of_domain",
+            "success": true,
+            "error_message": null
+          },
+          {
+            "tabla": "rag_query_logs",
+            "source": "query_out_of_domain"
+          }
+        ],
+        "latencia_s": 11.0
+      }
+    ]
+  }
+}
