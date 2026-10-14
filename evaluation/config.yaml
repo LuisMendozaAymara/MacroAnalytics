@@ -73,8 +73,33 @@ tolerancias:
   cifras_relativa: 0.005          # 0,5 %
   cifras_regla_redondeo: media_unidad_ultimo_digito
 
+# Golden set ACTIVO para el informe final: v2 (dev = las 70 de v1; test = 150 nuevas, reservadas).
+# Nota: common.load_golden_set() sigue leyendo golden_set.ruta (v1) hasta que cada script se
+# migre explícitamente; este campo declara cuál es el conjunto vigente.
+golden_set_activo: data/golden_set_v2.jsonl
+
+golden_set_v2:
+  ruta: data/golden_set_v2.jsonl
+  ruta_dev_origen: data/golden_set.jsonl   # v1: se copia íntegro con split = dev
+  prefijo_test: t2_
+  minimos_test:
+    canonica: 25
+    regional: 25
+    comparacion: 20
+    typo: 15
+    ambigua: 15
+    conceptual: 30
+    fuera_de_dominio: 20
+  # Casi duplicado: ratio difflib >= umbral_similitud_ratio o Jaccard de palabras >= umbral_similitud_jaccard
+  # (texto normalizado: minúsculas, sin tildes ni puntuación).
+  umbral_similitud_ratio: 0.80
+  umbral_similitud_jaccard: 0.70
+  min_series_distintas_test: 200   # códigos distintos (grado 1 o 2) en test; v1 completo usa 95
+  fin_minimo_serie: "2023-12"     # series de grado 2 vigentes cuando el periodo queda abierto
+  proporcion_min_perfil: 0.30
+
 golden_set:
-  ruta: data/golden_set.jsonl
+  ruta: data/golden_set.jsonl     # v1 (70 instancias; desde v2 se usa solo como dev)
   proporcion_dev: 0.3
   proporcion_test: 0.7
   estratificar_por: tipo

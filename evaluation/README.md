@@ -42,9 +42,11 @@ evaluation/
   common.py               configuración, procedencia, cachés, guardado, costos, init del backend
   metrics.py              P@k, R@k, MRR, nDCG@k graduado, agregación, percentiles, kappa, Spearman
   build_golden_set.py     genera data/golden_set.jsonl de forma determinista (semilla 42)
-  validate_golden_set.py  valida el golden set (sale con código 1 ante cualquier error)
+  build_golden_set_v2.py  genera data/golden_set_v2.jsonl (v1 como dev + 150 test nuevas)
+  validate_golden_set.py  valida el golden set (v1 por defecto; --v2 para v2)
   rubric.md               rúbrica 1–5 del juez, esquema JSON y mitigación de sesgos
-  data/golden_set.jsonl   70 instancias (BORRADOR pendiente de revisión con el asesor)
+  data/golden_set.jsonl   70 instancias v1 (BORRADOR pendiente de revisión con el asesor)
+  data/golden_set_v2.jsonl  220 instancias v2: 70 dev (= v1) + 150 test reservadas (BORRADOR)
   data/tiempos_manual.csv plantilla para cronometrar el proceso manual en BCRPData
   data/revision_humana.csv  (la generará run_oe3.py: muestra de 20 respuestas, semilla fija)
   tests/                  pruebas de métricas (valores a mano) y del validador
@@ -193,6 +195,69 @@ Comparación: `results/oe4_comparacion_instrumento_corregido_<fecha>_<commit>.js
 Todas las instancias tienen `estado_anotacion = "borrador_claude_pendiente_revision"`: el
 autor debe revisarlas con su asesor y cambiar el estado a `revisado_autor` /
 `revisado_asesor` (el validador acepta esos valores).
+
+## Golden set v2 (conjunto activo para el informe final)
+
+**Por qué existe.** La partición test de v1 (49 instancias) se consultó durante el ciclo de
+ajustes de OE1–OE4 (diagnóstico de fallos, regresiones y segunda medición), así que ya no es
+un conjunto reservado. En v2 **las 70 instancias de v1 pasan a ser solo `dev`** (copiadas sin
+ningún otro cambio) y se añaden **150 instancias nuevas `test`** (ids `t2_*`) que no se han
+usado para ajustar nada: son el conjunto reservado del informe final.
+
+```powershell
+env\Scripts\python.exe evaluation/build_golden_set_v2.py          # determinista (sin LLM ni embeddings)
+env\Scripts\python.exe evaluation/validate_golden_set.py --v2     # sale con código 1 ante cualquier error
+```
+
+- Configuración: `config.yaml :: golden_set_activo` apunta a `data/golden_set_v2.jsonl`;
+  `golden_set.ruta` conserva v1 y `golden_set_v2` guarda los parámetros de validación.
+  `common.load_golden_set()` todavía lee `golden_set.ruta` (v1): cada script de OE debe
+  migrarse explícitamente a v2 antes de la corrida final.
+- **Regla de uso**: umbrales, prompts y reglas solo se ajustan con `dev`; las instancias
+  `test` de v2 se ejecutan una sola vez para el informe final. No copiar sus textos a otros
+  archivos, issues ni prompts (este README solo publica conteos).
+- Mismo esquema, enumeraciones y convenciones que v1. Series de grado 2/1 verificadas contra el
+  catálogo; se prefieren series vigentes (fin ≥ 2023) y los periodos históricos solo se piden
+  dentro de la cobertura de la serie.
+- **Ambiguas**: `aclarar` solo cuando la consulta admite varias lecturas con series distintas
+  y ninguna domina (p. ej. un término que puede ser cotización o producción, o una palabra
+  que nombra varios indicadores distintos del catálogo). Si hay una lectura
+  dominante, `responder` con esa lectura (grado 2) y las alternativas como grado 1.
+- **Fuera de dominio cercano** (otro país u otra fuente): `negarse` cuando el catálogo del
+  BCRP no publica el dato (p. ej. PBI o inflación de otros países). Se evitaron a propósito
+  los datos externos que el BCRP sí publica (inflación de EE. UU., EMBIG de otros países,
+  tipos de cambio de otras monedas): esos son consultas del dominio.
+- El validador `--v2` comprueba, además de las reglas de v1: dev idéntico a v1 salvo `split`;
+  prefijo `t2_` en test; **ningún texto test casi duplicado** de un texto dev ni de otro test
+  (texto normalizado sin tildes ni puntuación; casi duplicado si ratio de `difflib` ≥ 0,80 o
+  Jaccard de palabras ≥ 0,70; el máximo observado es 0,73 frente a dev); mínimos test por tipo;
+  perfiles equilibrados (diferencia ≤ 1 dentro de cada tipo); ambiguas con ambos
+  comportamientos; ≥ 200 códigos de serie distintos; los 29 documentos del glosario y la
+  metodología citados al menos una vez; `periodo_esperado` dentro de la cobertura (fechas de
+  inicio/fin del catálogo) de cada serie de grado 2.
+
+| tipo | dev (= v1) | test v2 (nuevas) |
+|---|---|---|
+| canonica | 12 | 25 |
+| regional | 10 | 25 |
+| comparacion | 10 | 20 |
+| conceptual | 12 | 30 |
+| ambigua | 8 | 15 (6 aclarar, 9 responder) |
+| typo | 8 | 15 |
+| fuera_de_dominio | 10 | 20 |
+| **total** | **70** | **150** |
+
+- Perfiles test: ciudadano 50, estudiante 51, profesional 49.
+- Cobertura test: 241 códigos de serie distintos (90 de grado 2) de 21 categorías del
+  catálogo (v1 completo: 95 códigos, 14 categorías); 214 códigos no aparecen en v1.
+  Incluye reservas, crédito por tipo y moneda, tasas activas/pasivas/interbancaria, términos
+  de intercambio, balanza comercial, IPC subyacente, expectativas, PBI sectorial, empleo
+  formal, minería/pesca/electricidad/finanzas/recaudación por departamento, cotizaciones,
+  deuda pública, resultado fiscal, tipo de cambio real y agregados monetarios.
+- `analisis_esperado` test: evolución 60, comparación 20, variación 7, dato puntual 5,
+  panorama 2, `null` 56 (conceptuales, fuera de dominio y ambiguas a aclarar).
+- sha256 de `data/golden_set_v2.jsonl`:
+  `f880e1e0dd406665ab95563376659d23bb6a4687ffee2209d7dc8e1203ffcb4f`.
 
 ## Costos
 
