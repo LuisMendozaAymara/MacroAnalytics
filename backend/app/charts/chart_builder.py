@@ -90,10 +90,14 @@ def _generate_description(
 
     if analysis_type == "evolution":
         change = last["value"] - first["value"]
-        direction = "incrementó" if change > 0 else "disminuyó"
+        # Si inicio y fin coinciden a 2 decimales, "disminuyó de 2.45 a 2.45" no tiene sentido.
+        if f"{first['value']:.2f}" == f"{last['value']:.2f}":
+            trend = f"se mantuvo en {last['value']:.2f} {unit}"
+        else:
+            direction = "incrementó" if change > 0 else "disminuyó"
+            trend = f"{direction} de {first['value']:.2f} a {last['value']:.2f} {unit}"
         return (
-            f"Entre {first['date']} y {last['date']}, {label} {direction} "
-            f"de {first['value']:.2f} a {last['value']:.2f} {unit} "
+            f"Entre {first['date']} y {last['date']}, {label} {trend} "
             f"(Δ {change:+.2f}). Máximo {mx:.2f}, mínimo {mn:.2f}, promedio {avg:.2f}."
         )
     if analysis_type == "variation":

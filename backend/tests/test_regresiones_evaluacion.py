@@ -210,3 +210,19 @@ def test_bug7_codigos_duplicados_se_eliminan(monkeypatch):
         main.NLQueryRequest(query_text="q"), res, time.monotonic()
     ))
     assert vistos == [["PD04722MM", "PN01273PM"]]
+
+
+def test_bug7_descripcion_sin_cambio_dice_se_mantuvo():
+    import main
+    from app.charts import chart_builder
+
+    data = [
+        {"date": "2024-01", "value": 2.451},
+        {"date": "2024-02", "value": 2.60},
+        {"date": "2024-03", "value": 2.449},
+    ]
+    for fn in (chart_builder._generate_description, main._generate_description):
+        text = fn("Tasa", "%", data, "evolution", "2024-01", "2024-03", "level")
+        assert "se mantuvo en 2.45 %" in text and "disminuyó" not in text
+        subida = fn("Tasa", "%", data[:2], "evolution", "2024-01", "2024-02", "level")
+        assert "incrementó de 2.45 a 2.60" in subida
