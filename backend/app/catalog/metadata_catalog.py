@@ -110,9 +110,20 @@ def _detect_columns(header: list[str]) -> dict[str, int]:
     return columns
 
 
+# Puntos básicos: «(pbs)», «pbs», «puntos básicos». Son niveles (p. ej. el spread
+# EMBIG = 150 pbs) aunque el grupo diga «variación en pbs»; no son porcentajes.
+_BASIS_POINTS_RE = re.compile(r"\bpbs?\b|\bpuntos? basicos?\b|\bbasis points?\b")
+
+
+def _is_basis_points(name: str, group: str) -> bool:
+    return bool(_BASIS_POINTS_RE.search(_normalize_text(f"{group} {name}")))
+
+
 def _infer_unit(name: str, group: str, unit_col: str) -> str:
     if unit_col:
         return unit_col
+    if _is_basis_points(name, group):
+        return "pbs"
     # Normalizado (sin tildes): «variación»/«índice» del CSV deben coincidir.
     combined = _normalize_text(f"{group} {name}")
     if "s/. por us" in combined or "s/ por us" in combined:
@@ -125,6 +136,9 @@ def _infer_unit(name: str, group: str, unit_col: str) -> str:
 
 
 def _infer_value_kind(name: str, group: str) -> str:
+    if _is_basis_points(name, group):
+        # «variación en pbs» describe la unidad, no una tasa de variación.
+        return "level"
     blob = _normalize_text(f"{group} {name}")
     if "var%" in blob or "variacion" in blob:
         if "12 meses" in blob:
@@ -145,6 +159,11 @@ def refine_unit_and_kind(name: str, group: str, unit: str, value_kind: str) -> t
     la versión anterior, que no reconocía «variación» con tilde: series en
     variación porcentual quedaban como «level» y sin unidad.
     """
+    if _is_basis_points(name, group):
+        # Versiones anteriores las guardaron como «monthly_pct» con unidad «%».
+        if unit in ("", "—", "-", "%"):
+            unit = "pbs"
+        return unit, "level"
     kind = _infer_value_kind(name, group) if value_kind == "level" else value_kind
     if kind != "level" and unit in ("", "—", "-"):
         unit = "%"
