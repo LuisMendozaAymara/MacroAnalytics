@@ -484,3 +484,29 @@ def test_respuesta_llm_con_codigos_repetidos_se_deduplica():
         {"id": "a", "label": "A", "series": ["PD04722MM", "PD04722MM"]},
     ])
     assert opts[0].series == ["PD04722MM"]
+
+
+# ---------------------------------------------------------------------------
+# Periodo del texto frente al del LLM y typos de departamento
+# ---------------------------------------------------------------------------
+
+def test_periodo_explicito_del_texto_prevalece_sobre_el_llm(llm_simulado):
+    # can_05: el LLM leyó «fin de periodo de 2022 a 2024» como desde 2022-12.
+    llm_simulado.append({
+        "action": "execute", "series": ["PN01215PM"], "date_from": "2022-12",
+        "date_to": "2024-12", "analysis_type": "evolution", "confidence": 0.9,
+    })
+    r = asyncio.run(orch.plan_query(
+        "Tipo de cambio interbancario venta a fin de periodo de 2022 a 2024"))
+    assert r.series == ["PN01215PM"]
+    assert (r.date_from, r.date_to) == ("2022-01", "2024-12")
+
+
+def test_sin_periodo_en_el_texto_se_usa_el_rango_por_defecto(llm_simulado):
+    llm_simulado.append({
+        "action": "execute", "series": ["PD04722MM"], "date_from": "2010-01",
+        "date_to": "2012-12", "analysis_type": "evolution", "confidence": 0.9,
+    })
+    r = asyncio.run(orch.plan_query("tasa de referensia del bcrp hoy en día"))
+    assert r.date_to == orch._current_month()
+

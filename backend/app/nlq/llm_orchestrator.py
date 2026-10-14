@@ -390,11 +390,18 @@ def _query_has_relative_period(text: str) -> bool:
 
 
 def _align_dates_with_query(query_text: str, outcome: OrchestrationResult) -> OrchestrationResult:
-    """Prioriza fechas relativas («últimos 5 años») calculadas desde hoy."""
-    detected_from, detected_to = _detect_dates_from_text(query_text)
-    if _query_has_relative_period(query_text) or not _explicit_year_in_query(query_text):
-        outcome.date_from = detected_from
-        outcome.date_to = detected_to
+    """Prioriza el periodo que fija el texto sobre el que propone el planificador.
+
+    Si el texto trae un periodo reconocible («de 2022 a 2024», «diciembre de 2024»,
+    «últimos 5 años») manda el texto: el LLM a veces lo reinterpreta (p. ej. «fin de
+    periodo de 2022 a 2024» → desde 2022-12). Sin año explícito se usa el rango por
+    defecto calculado desde hoy.
+    """
+    explicit = _detect_explicit_dates(query_text)
+    if explicit is not None:
+        outcome.date_from, outcome.date_to = explicit
+    elif not _explicit_year_in_query(query_text):
+        outcome.date_from, outcome.date_to = _years_ago(5), _current_month()
     return outcome
 
 
@@ -463,9 +470,11 @@ def _enforce_coverage(query_text: str, outcome: OrchestrationResult) -> Orchestr
     """Garantiza que el plan tenga series con datos (según catálogo) en su periodo.
 
     1. Si algunas series cubren el periodo y otras no, se quitan las que no.
-    2. Si ninguna lo cubre, se cambia a la siguiente candidata válida que sí lo cubra.
-    3. Si no hay candidata y el usuario no fijó periodo, se usa el rango más reciente
-       disponible de la serie (p. ej. arribos a hospedajes, que terminan en 2019).
+    2. Si ninguna lo cubre y el usuario no fijó periodo, se respeta la serie elegida y se
+       usa su rango más reciente (p. ej. arribos a hospedajes, que terminan en 2019),
+       salvo que sea obsoleta (terminó hace más de ``_STALE_SERIES_YEARS`` años).
+    3. Si no, se cambia a la siguiente candidata válida que cubra el periodo.
+    4. Último recurso sin periodo fijado: el rango más reciente de la serie elegida.
     """
     from app.nlq.coverage import covers_period, latest_window
 
@@ -489,15 +498,17 @@ def _enforce_coverage(query_text: str, outcome: OrchestrationResult) -> Orchestr
         for c in outcome.series
     )
     window = latest_window(outcome.series)
-    # Sin periodo fijado y con una serie reciente (p. ej. hospedajes hasta 2019), se
-    # respeta la serie elegida y se muestra su rango más reciente.
-    if not explicit and not stale and window:
+
+    def _use_latest_window() -> OrchestrationResult:
         outcome.date_from, outcome.date_to = window
         outcome.period_note = (
             f"{_series_label(original)} solo tiene datos hasta {window[1]}; mostramos "
             f"el rango más reciente disponible ({window[0]}–{window[1]})."
         )
         return outcome
+
+    if not explicit and not stale and window:
+        return _use_latest_window()
 
     alternatives = [
         c for c in (outcome.alternatives or [])
@@ -513,13 +524,8 @@ def _enforce_coverage(query_text: str, outcome: OrchestrationResult) -> Orchestr
         debug(f"Cobertura: {original} → {alternatives[0]} ({df}–{dt})")
         return outcome
 
-    if not explicit:
-        if window:
-            outcome.date_from, outcome.date_to = window
-            outcome.period_note = (
-                f"{_series_label(original)} solo tiene datos hasta {window[1]}; mostramos "
-                f"el rango más reciente disponible ({window[0]}–{window[1]})."
-            )
+    if not explicit and window:
+        return _use_latest_window()
     return outcome
 
 
@@ -2102,6 +2108,11 @@ def _parse_dates(
 
 def _detect_dates_from_text(text: str) -> tuple[str, str]:
     """Extrae rango de fechas del texto de la consulta (relativo a hoy)."""
+    return _detect_explicit_dates(text) or (_years_ago(5), _current_month())
+
+
+def _detect_explicit_dates(text: str) -> tuple[str, str] | None:
+    """Rango que el texto fija explícitamente, o None si no reconoce ninguno."""
     from app.nlq.query_planner import normalize_text
 
     q = normalize_text(text)
@@ -2175,8 +2186,7 @@ def _detect_dates_from_text(text: str) -> tuple[str, str]:
         found = _try_patterns(src)
         if found:
             return found
-
-    return _years_ago(5), today
+    return None
 
 
 def _detect_analysis_type(text: str, n_series: int) -> str:
