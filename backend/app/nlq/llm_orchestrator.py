@@ -2241,7 +2241,8 @@ def _detect_explicit_dates(text: str) -> tuple[str, str] | None:
                 ),
             ),
             (
-                r"(?:en|del?|ano)\s+(?:el\s+ano\s+)?(\d{4})(?!\s*-)",
+                # \b: sin él, «de» casaba dentro de «desde 2015» y daba solo ese año.
+                r"\b(?:en|del?|ano)\s+(?:el\s+ano\s+)?(\d{4})(?!\s*-)",
                 lambda m: (f"{m.group(1)}-01", f"{m.group(1)}-12"),
             ),
             (

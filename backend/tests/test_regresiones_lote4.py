@@ -277,3 +277,25 @@ def test_consultas_economicas_cercanas_no_se_rechazan(texto):
     assert a.out_of_scope_topic is None, (texto, a)
     assert a.doubt_reason is None, (texto, a)
     assert pre_planning_refusal(texto, llm_available=False) is None
+
+
+# ---------------------------------------------------------------------------
+# «desde AAAA» sin LLM: hasta hoy, no solo ese año
+# ---------------------------------------------------------------------------
+
+def test_desde_un_anio_llega_hasta_hoy():
+    inicio, fin = orch._detect_explicit_dates("Compara la inflación y la tasa de referencia desde 2015")
+    assert inicio == "2015-01"
+    assert fin == orch._current_month()
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("inflación de 2015", ("2015-01", "2015-12")),
+        ("PBI en 2020", ("2020-01", "2020-12")),
+        ("tipo de cambio desde 2015 hasta 2019", ("2015-01", "2019-12")),
+    ],
+)
+def test_anio_suelto_y_rangos_no_cambian(texto, esperado):
+    assert orch._detect_explicit_dates(texto) == esperado
