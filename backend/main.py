@@ -29,7 +29,11 @@ from app.charts.chart_selector import plan_chart_views, plan_overview_view, sele
 from app.charts.chart_builder import build_all_charts, build_chart_config
 from app.charts.context import plan_seed
 from app.charts.series_traits import traits_from_points
-from app.analysis.economist_analyst import generate_economist_analysis, generate_overview_analysis
+from app.analysis.economist_analyst import (
+    generate_economist_analysis,
+    generate_economist_report,
+    generate_overview_analysis,
+)
 from app.analysis.web_context import fetch_web_context
 from app.bcrp.data_processor import process_series
 from app.catalog.series_catalog import get_all_for_api, search_catalog
@@ -630,6 +634,33 @@ def _track_non_result(
     )
 
 
+def _log_report_rag(
+    req: "NLQueryRequest", report, *, username: str | None, tokens_total: int | None = None
+) -> None:
+    """Traza RAG del informe del analista: fuentes numeradas [n], bloque documental y chequeos."""
+    if not report.sources:
+        return
+    import json
+
+    from app.admin.rag_log import save_rag_log
+
+    context = report.documental_block
+    if report.checks:
+        context += "\n\nCHEQUEOS DEL INFORME: " + json.dumps(report.checks, ensure_ascii=False)
+    asyncio.create_task(
+        save_rag_log(
+            query_text=req.query_text,
+            source="economist_report",
+            docs=report.sources,
+            context_sent=context,
+            response_text=report.text,
+            tokens_total=tokens_total or None,
+            username=username,
+            session_id=req.session_id or None,
+        )
+    )
+
+
 @app.post("/query")
 async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
     """
@@ -940,7 +971,27 @@ async def _build_query_response(
         date_to=result.date_to,
     )
 
-    economist_text, economist_used_llm, economist_tokens = await generate_economist_analysis(
+    # En consultas puntuales main_data es un solo punto: usar el historial.
+    economist_series = trait_data if result.analysis_type == "point" else main_data
+    # Series efectivamente graficadas (la principal primero): el informe recupera sus
+    # fichas del catálogo por código y, en comparaciones, recibe las cifras de ambas.
+    charted_series = [{
+        "code": main_code, "label": main_label, "unit": serie_meta.unit,
+        "data": economist_series,
+    }]
+    if has_comparison and compare_code and compare_meta:
+        charted_series.append({
+            "code": compare_code,
+            "label": display_label(
+                api_names.get(compare_code) or compare_meta.name_short,
+                level=req.audience_level,
+                meta=compare_meta,
+                query_text=req.query_text,
+            ),
+            "unit": compare_meta.unit,
+            "data": compare_data,
+        })
+    report = await generate_economist_report(
         query_text=req.query_text,
         orchestration=result,
         main_label=main_label,
@@ -952,8 +1003,14 @@ async def _build_query_response(
         chart_summaries=chart_summaries,
         audience_level=req.audience_level,
         web_context=web_bundle,
-        # En consultas puntuales main_data es un solo punto: usar el historial.
-        series=trait_data if result.analysis_type == "point" else main_data,
+        series=economist_series,
+        charted_series=charted_series,
+    )
+    economist_text, economist_used_llm, economist_tokens = (
+        report.text, report.used_llm, report.usage
+    )
+    _log_report_rag(
+        req, report, username=username, tokens_total=economist_tokens.get("total_tokens")
     )
 
     execution_ms = int((time.monotonic() - t0) * 1000)
@@ -1015,6 +1072,9 @@ async def _build_query_response(
         },
         "web_sources": web_bundle.to_source_dicts(),
         "web_context_used": web_bundle.has_content(),
+        # Fuentes numeradas [n] del informe (RAG) y chequeo posterior (solo advierte).
+        "report_sources": report.public_sources(),
+        "report_checks": report.checks,
         "period_note": period_note,
         "date_from": result.date_from,
         "date_to": result.date_to,

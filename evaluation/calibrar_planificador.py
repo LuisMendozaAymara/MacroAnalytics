@@ -195,6 +195,11 @@ def instalar_stubs(capturas: dict) -> Any:
     async def economista(**_kw):
         return "(informe omitido en la calibración)", False, dict(vacio)
 
+    async def economista_informe(**_kw):
+        from app.analysis.economist_analyst import EconomistReport
+        return EconomistReport(text="(informe omitido en la calibración)", used_llm=False,
+                               usage=dict(vacio))
+
     async def web(*_a, **_kw):
         return WebContextBundle()
 
@@ -210,6 +215,7 @@ def instalar_stubs(capturas: dict) -> Any:
                        "session_id": kw.get("session_id")})
 
     main.generate_economist_analysis = economista
+    main.generate_economist_report = economista_informe
     main.generate_overview_analysis = economista
     main.fetch_web_context = web
     main.log_event = nada

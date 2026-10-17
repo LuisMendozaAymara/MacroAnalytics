@@ -528,51 +528,107 @@ async def embed_query(text: str) -> list[float]:
 
 
 
+def series_document(meta) -> dict:
+    """Documento RAG («ficha») de una serie del catálogo: nombre, grupo, unidad, frecuencia y cobertura."""
+    name = meta.name_short or meta.name
+    blob = _norm(f"{name} {meta.group} {meta.category_label} {meta.unit}")
+    tags: list[str] = []
+
+    if series_looks_departmental(name):
+        dept = name.split(" - ", 1)[1].split("(")[0].strip()
+        product = _departmental_product(name) or ""
+        tags.append(
+            f"Desagregación departamental/regional: {product} en {dept}. "
+            "Comparar producción o actividad entre regiones del Perú."
+        )
+    if series_looks_like_lme_quote(name, meta.group or "", meta.category_label or ""):
+        tags.append(
+            "Cotización internacional LME/precio de commodity. "
+            "NO es producción ni volumen minero departamental."
+        )
+    if any(k in blob for k in ("produccion minera", "produccion", "tonelada", "tm.f", "extraccion")):
+        tags.append("Producción minera o volumen físico (toneladas/unidades recuperables).")
+    if any(k in blob for k in ("canon", "regalia", "regalía", "regalías")):
+        tags.append("Ingresos fiscales mineros: canon minero y regalías.")
+
+    tag_text = " ".join(tags)
+    content = (
+        f"Serie {meta.code}: {meta.name}. "
+        f"Categoría: {meta.category_label}. Grupo: {meta.group}. "
+        f"Unidad: {meta.unit}. Frecuencia: {meta.frequency}. "
+        f"Disponible desde {meta.date_start} hasta {meta.date_end}. Fuente: BCRP. "
+        f"{tag_text}"
+    )
+    return {
+        "doc_type": "series",
+        "ref_id": meta.code,
+        "title": meta.name_short,
+        "category": meta.category_label,
+        "content": content,
+    }
+
+
 def series_documents(limit: Optional[int] = None) -> list[dict]:
     """Documentos RAG a partir de los metadatos de las series del catálogo BCRP."""
     from app.catalog.metadata_catalog import get_catalog
     cat = get_catalog()
     docs: list[dict] = []
     for meta in cat._by_code.values():  # noqa: SLF001
-        name = meta.name_short or meta.name
-        blob = _norm(f"{name} {meta.group} {meta.category_label} {meta.unit}")
-        tags: list[str] = []
-
-        if series_looks_departmental(name):
-            dept = name.split(" - ", 1)[1].split("(")[0].strip()
-            product = _departmental_product(name) or ""
-            tags.append(
-                f"Desagregación departamental/regional: {product} en {dept}. "
-                "Comparar producción o actividad entre regiones del Perú."
-            )
-        if series_looks_like_lme_quote(name, meta.group or "", meta.category_label or ""):
-            tags.append(
-                "Cotización internacional LME/precio de commodity. "
-                "NO es producción ni volumen minero departamental."
-            )
-        if any(k in blob for k in ("produccion minera", "produccion", "tonelada", "tm.f", "extraccion")):
-            tags.append("Producción minera o volumen físico (toneladas/unidades recuperables).")
-        if any(k in blob for k in ("canon", "regalia", "regalía", "regalías")):
-            tags.append("Ingresos fiscales mineros: canon minero y regalías.")
-
-        tag_text = " ".join(tags)
-        content = (
-            f"Serie {meta.code}: {meta.name}. "
-            f"Categoría: {meta.category_label}. Grupo: {meta.group}. "
-            f"Unidad: {meta.unit}. Frecuencia: {meta.frequency}. "
-            f"Disponible desde {meta.date_start} hasta {meta.date_end}. Fuente: BCRP. "
-            f"{tag_text}"
-        )
-        docs.append({
-            "doc_type": "series",
-            "ref_id": meta.code,
-            "title": meta.name_short,
-            "category": meta.category_label,
-            "content": content,
-        })
+        docs.append(series_document(meta))
         if limit and len(docs) >= limit:
             break
     return docs
+
+
+async def series_documents_by_code(codes: list[str]) -> list[dict]:
+    """Fichas de las series indicadas, recuperadas POR CÓDIGO (no por similitud).
+
+    Primero se leen del índice (``rag_documents``, el mismo corpus del RAG); las que no
+    estén indexadas (o si la BD no responde) se construyen desde el catálogo con la misma
+    plantilla. Conserva el orden de ``codes`` y omite códigos desconocidos.
+    """
+    from app.catalog.metadata_catalog import get_catalog
+
+    wanted = [c.strip().upper() for c in dict.fromkeys(codes or []) if c and c.strip()]
+    if not wanted:
+        return []
+    found: dict[str, dict] = {}
+    try:
+        from sqlalchemy import select
+        from app.core.db import get_session, is_db_available
+        from app.core.models import RagDocument
+
+        if is_db_available():
+            async with get_session() as session:
+                rows = await session.execute(
+                    select(RagDocument).where(
+                        RagDocument.doc_type == "series",
+                        RagDocument.ref_id.in_(wanted),
+                    )
+                )
+                for doc in rows.scalars().all():
+                    found[doc.ref_id.upper()] = {
+                        "doc_type": doc.doc_type,
+                        "ref_id": doc.ref_id,
+                        "title": doc.title,
+                        "content": doc.content,
+                        "category": doc.category,
+                    }
+    except Exception as exc:  # la ficha del catálogo es equivalente; no se interrumpe el informe
+        print(f"[RAG] Fichas de series desde el índice no disponibles: {type(exc).__name__}")
+
+    cat = get_catalog()
+    out: list[dict] = []
+    for code in wanted:
+        doc = found.get(code)
+        if doc is None:
+            meta = cat.get(code)
+            if meta is None:
+                continue
+            doc = series_document(meta)
+        # Recuperación exacta por código: sin distancia de similitud.
+        out.append({**doc, "distance": None, "similarity": None, "match": "code"})
+    return out
 
 
 def build_corpus(include_series: bool, series_limit: Optional[int]) -> list[dict]:

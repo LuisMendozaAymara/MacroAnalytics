@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.nlq.llm_orchestrator import OrchestrationResult, get_openai_client, is_openai_available
 from app.core.runtime_log import debug, warn
@@ -41,6 +41,42 @@ del texto, sin decir "según la web", "fuentes externas" ni citar URLs; solo exp
 - Escribe en español. Sin markdown, sin viñetas ni listas numeradas.
 - Termina siempre con una oración completa; no dejes ideas a medias.
 """
+
+# Regla de _COMMON_RULES que cambia cuando el informe recibe CONTEXTO DOCUMENTAL (RAG).
+_NO_CITE_RULE = '- No cites la fuente ni menciones "BCRPData" (ya aparece en la interfaz).\n'
+_CITE_RULE = (
+    '- No menciones "BCRPData" ni cites URLs. Las únicas citas permitidas son los números '
+    "entre corchetes del CONTEXTO DOCUMENTAL, p. ej. [1].\n"
+)
+
+# Reglas añadidas al prompt de sistema solo cuando hay CONTEXTO DOCUMENTAL.
+_RAG_RULES = """\
+Uso del CONTEXTO DOCUMENTAL (glosario, notas metodológicas del BCRP y fichas de las series \
+graficadas):
+- Úsalo para explicar los conceptos y qué mide cada serie (definición, unidad, frecuencia, \
+cobertura), sin copiarlo literalmente.
+- Cuando una explicación provenga de un documento, cítalo en la misma oración con su número \
+entre corchetes, p. ej. [1] o [2]. Cita solo números que existan en ese bloque.
+- NUNCA tomes cifras de los documentos (metas, rangos, porcentajes, años de cobertura): todas \
+las cifras salen SOLO de los datos de la consulta.
+- Período: habla estrictamente del período indicado en «Período». No menciones años ni hechos \
+fuera de ese rango; si la coyuntura reciente se refiere a otro momento, omítela.
+- Si hay series comparadas, cubre TODAS: describe cada una con sus propias cifras y \
+contrástalas; no te quedes con un solo lado de la comparación.
+"""
+
+_RAG_HINT_CIUDADANO = (
+    "Para el ciudadano: traduce a palabras simples la definición del documento y usa una o "
+    "dos citas como máximo."
+)
+_RAG_HINT_ESTUDIANTE = (
+    "Para el estudiante: toma del CONTEXTO DOCUMENTAL la definición del concepto central y "
+    "cítala [n]; si una ficha aclara qué mide la serie, apóyate en ella."
+)
+_RAG_HINT_PROFESIONAL = (
+    "Para el analista: usa las notas metodológicas y las fichas para precisar definición, "
+    "unidad, frecuencia y limitaciones de cada serie, con su cita [n]."
+)
 
 _ECONOMIST_CIUDADANO = """\
 Eres economista del BCRP explicando la economía a un ciudadano curioso, sin formación \
@@ -162,9 +198,18 @@ class AudienceSpec:
     temperature: float
     # Cuántas descripciones de gráficos se pasan al modelo.
     max_chart_summaries: int
+    # Cómo usar el CONTEXTO DOCUMENTAL (RAG) en este perfil.
+    rag_hint: str = ""
 
     def length_hint(self) -> str:
         return f"Extensión objetivo: entre {self.min_words} y {self.max_words} palabras."
+
+    def economist_system_for(self, with_docs: bool) -> str:
+        """Prompt del informe; sin documentos es exactamente ``economist_system``."""
+        if not with_docs:
+            return self.economist_system
+        base = self.economist_system.replace(_NO_CITE_RULE, _CITE_RULE)
+        return f"{base}\n{_RAG_RULES}{self.rag_hint}\n"
 
 
 AUDIENCE_SPECS: dict[str, AudienceSpec] = {
@@ -181,6 +226,7 @@ AUDIENCE_SPECS: dict[str, AudienceSpec] = {
         overview_char_cap=1000,
         temperature=0.4,
         max_chart_summaries=2,
+        rag_hint=_RAG_HINT_CIUDADANO,
     ),
     "estudiante": AudienceSpec(
         level="estudiante",
@@ -195,6 +241,7 @@ AUDIENCE_SPECS: dict[str, AudienceSpec] = {
         overview_char_cap=1600,
         temperature=0.35,
         max_chart_summaries=4,
+        rag_hint=_RAG_HINT_ESTUDIANTE,
     ),
     "profesional": AudienceSpec(
         level="profesional",
@@ -209,6 +256,7 @@ AUDIENCE_SPECS: dict[str, AudienceSpec] = {
         overview_char_cap=2400,
         temperature=0.2,
         max_chart_summaries=4,
+        rag_hint=_RAG_HINT_PROFESIONAL,
     ),
 }
 
@@ -384,11 +432,14 @@ def _build_context(
     audience_level: str = "ciudadano",
     web_block: str = "",
     series: list[dict] | None = None,
+    compare_series: list[dict] | None = None,
+    documental_block: str = "",
 ) -> str:
     spec = get_audience_spec(audience_level)
     stats = _resolve_stats(series, data_summary)
     rate = _is_rate(unit, orchestration.analysis_type)
     charts_text = "\n".join(f"- {s}" for s in chart_summaries[: spec.max_chart_summaries])
+    compare_part = _compare_block(compare_series, spec.level)
 
     header = (
         f"Consulta del usuario: {query_text}\n"
@@ -411,7 +462,10 @@ def _build_context(
             data_part = "Datos clave (redondeados):\n" + "\n".join(facts)
         else:
             data_part = f"Resumen:\n{data_summary}"
-        block = header + f"\n{data_part}\n\nLo que muestran los gráficos:\n{charts_text}"
+        block = (
+            header + f"\n{data_part}\n" + compare_part
+            + f"\nLo que muestran los gráficos:\n{charts_text}"
+        )
 
     elif spec.level == "estudiante":
         block = (
@@ -427,6 +481,7 @@ def _build_context(
             if "mean" in stats:
                 block += f", promedio {_fmt(stats['mean'])}"
             block += ".\n"
+        block += compare_part
         block += f"\nVistas gráficas generadas:\n{charts_text}"
 
     else:  # profesional
@@ -439,14 +494,53 @@ def _build_context(
         if stats:
             block += "\nEstadísticos detallados (calculados sobre los datos del gráfico):\n"
             block += _professional_stats_lines(stats, unit, rate) + "\n"
+        block += compare_part
         block += f"\nVistas gráficas generadas:\n{charts_text}"
 
+    if documental_block:
+        block += f"\n\n{documental_block}"
     if web_block:
         block += (
             "\n\nCoyuntura reciente en Perú (para enriquecer la lectura; NO sustituye las cifras BCRP):\n"
             f"{web_block}"
         )
     return block
+
+
+def _compare_block(compare_series: list[dict] | None, level: str) -> str:
+    """Cifras de las series comparadas (además de la principal), calculadas de sus datos.
+
+    Cada elemento: ``{"label", "unit", "data": [{date, value}]}``. Sin datos válidos se omite.
+    """
+    lines: list[str] = []
+    for cs in compare_series or []:
+        stats = _series_stats(cs.get("data"))
+        if not stats:
+            continue
+        label = cs.get("label") or cs.get("code") or "serie comparada"
+        unit = cs.get("unit") or ""
+        u = f" {unit}" if unit else ""
+        rate = _is_rate(unit)
+        if level == "ciudadano":
+            lines.append(
+                f"- {label}: alrededor de {_friendly(stats['last'])}{u} al final del período; "
+                f"al inicio, alrededor de {_friendly(stats['first'])}{u}; en el período "
+                f"{_direction(stats.get('change'), stats.get('first'))}."
+            )
+        elif level == "estudiante":
+            lines.append(
+                f"- {label} ({unit or 's/u'}): inicio {_fmt(stats['first'])}, último "
+                f"{_fmt(stats['last'])} ({stats['last_date']}), variación "
+                f"{_change_text(stats, unit, rate)}, promedio {_fmt(stats['mean'])}."
+            )
+        else:
+            lines.append(f"{label} ({unit or 's/u'}):\n" + _professional_stats_lines(stats, unit, rate))
+    if not lines:
+        return ""
+    return (
+        "\nSeries comparadas (también graficadas; cifras calculadas sobre sus datos):\n"
+        + "\n".join(lines) + "\n"
+    )
 
 
 def _professional_stats_lines(stats: dict, unit: str, rate: bool) -> str:
@@ -517,7 +611,218 @@ def _web_block_from(web_context: list | object | None) -> str:
 _EMPTY_USAGE = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "calls": 0}
 
 
-async def generate_economist_analysis(
+# ---------------------------------------------------------------------------
+# Contexto documental del informe (RAG): glosario/metodología + fichas de las series
+# ---------------------------------------------------------------------------
+
+# Documentos conceptuales por consulta (mismo k y umbral que el panorama: _rag_context).
+_REPORT_CONCEPT_K = 3
+# Recorte por documento dentro del prompt (los del corpus miden ~300–560 caracteres).
+_REPORT_DOC_CHARS = 480
+_DOC_TYPE_LABEL = {"glossary": "Glosario", "methodology": "Nota metodológica", "series": "Ficha de serie"}
+
+
+def is_report_rag_enabled() -> bool:
+    """Interruptor ``ECONOMIST_REPORT_RAG`` (activo por defecto; 0/false lo apaga para ablación)."""
+    return os.getenv("ECONOMIST_REPORT_RAG", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+async def _report_documents(query_text: str, charted_series: list[dict]) -> list[dict]:
+    """Fichas de las series graficadas (por código) + glosario/metodología (por similitud).
+
+    Best-effort: si el RAG no está disponible o falla, devuelve [] y el informe se genera
+    exactamente como antes.
+    """
+    if not is_report_rag_enabled():
+        return []
+    try:
+        from app.analysis.rag import is_rag_available, retrieve, series_documents_by_code
+    except Exception:
+        return []
+    if not is_rag_available():
+        return []
+
+    docs: list[dict] = []
+    codes = [c.get("code") for c in charted_series if c.get("code")]
+    try:
+        docs.extend(await series_documents_by_code(codes))
+    except Exception as exc:
+        warn(f"Informe: fichas de series no disponibles ({type(exc).__name__}).")
+    labels = [c.get("label") for c in charted_series if c.get("label")]
+    rag_query = query_text.strip()
+    if labels:
+        rag_query = f"{rag_query} — {', '.join(labels)}"
+    try:
+        concept_docs = await retrieve(
+            rag_query, k=_REPORT_CONCEPT_K, doc_types=["glossary", "methodology"]
+        )
+        docs.extend(concept_docs or [])
+    except Exception as exc:
+        warn(f"Informe: recuperación de glosario/metodología no disponible ({type(exc).__name__}).")
+
+    seen: set[tuple[str, str]] = set()
+    out: list[dict] = []
+    for d in docs:
+        key = (d.get("doc_type", ""), d.get("ref_id", ""))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(d)
+    return out
+
+
+def _clip(text: str, limit: int) -> str:
+    text = re.sub(r"\s+", " ", text or "").strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(" ", 1)[0]
+    return cut.rstrip(" ,;:") + "…"
+
+
+def _documental_block(docs: list[dict]) -> str:
+    """Bloque numerado [1], [2]… que se entrega al modelo (vacío si no hay documentos)."""
+    if not docs:
+        return ""
+    lines = [
+        "CONTEXTO DOCUMENTAL (glosario y notas metodológicas del BCRP, y fichas del catálogo de "
+        "las series graficadas; sirve para explicar conceptos y describir las series, NO es "
+        "fuente de cifras; cita con [n]):"
+    ]
+    for n, d in enumerate(docs, start=1):
+        kind = _DOC_TYPE_LABEL.get(d.get("doc_type", ""), "Documento")
+        ref = f" {d.get('ref_id')}" if d.get("doc_type") == "series" else ""
+        lines.append(
+            f"[{n}] {kind}{ref} — {d.get('title') or d.get('ref_id')}: "
+            f"{_clip(str(d.get('content', '')), _REPORT_DOC_CHARS)}"
+        )
+    return "\n".join(lines)
+
+
+def public_report_sources(docs: list[dict]) -> list[dict]:
+    """Fuentes numeradas para la API/UI: [{n, doc_type, ref_id, title}]."""
+    return [
+        {"n": n, "doc_type": d.get("doc_type"), "ref_id": d.get("ref_id"), "title": d.get("title")}
+        for n, d in enumerate(docs, start=1)
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Chequeo determinista del informe (no bloquea: solo advierte)
+# ---------------------------------------------------------------------------
+
+# Años 1950–2049 que no forman parte de un número con decimales o miles (3,2023 / 2023.5).
+_YEAR_RE = re.compile(r"(?<![\d.,])(19[5-9]\d|20[0-4]\d)(?![\d]|[.,]\d)")
+_CITATION_RE = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
+_LABEL_STOPWORDS = {
+    "para", "desde", "hasta", "entre", "sobre", "total", "serie", "series", "periodo", "nivel",
+    "indice", "millones", "miles", "soles", "dolares", "porcentaje", "mensual", "trimestral",
+    "anual", "diaria", "datos", "valor", "fuente",
+}
+
+
+def _norm_text(text: str) -> str:
+    import unicodedata
+
+    return "".join(
+        ch for ch in unicodedata.normalize("NFD", text or "") if unicodedata.category(ch) != "Mn"
+    ).lower()
+
+
+def _stems(text: str) -> set[str]:
+    return {w[:6] for w in re.findall(r"[a-z0-9ñ]+", _norm_text(text))}
+
+
+def _label_tokens(label: str) -> list[str]:
+    toks = re.findall(r"[a-z0-9ñ]+", _norm_text(label))
+    return [t for t in toks if len(t) >= 4 and t not in _LABEL_STOPWORDS and not t.isdigit()]
+
+
+def _missing_series(text: str, labels: list[str]) -> list[str]:
+    """Series cuyo nombre no aparece en el texto (palabras distintivas, por raíz de 6 letras)."""
+    stems = _stems(text)
+    toks = {lab: _label_tokens(lab) for lab in labels}
+    missing: list[str] = []
+    for lab in labels:
+        others = {t for o in labels if o != lab for t in toks[o]}
+        distinct = [t for t in toks[lab] if t not in others] or toks[lab]
+        if distinct and not any(t[:6] in stems for t in distinct):
+            missing.append(lab)
+    return missing
+
+
+def check_report(
+    text: str,
+    *,
+    date_from: str,
+    date_to: str,
+    data_dates: list[str] | tuple[str, ...] = (),
+    series_labels: list[str] | tuple[str, ...] = (),
+    n_sources: int = 0,
+) -> dict:
+    """Chequeo posterior del informe: período, cobertura de la comparación y citas.
+
+    - Período: años mencionados fuera del rango graficado (``date_from``–``date_to`` y las
+      fechas de los datos entregados al modelo).
+    - Comparación: con 2+ ``series_labels``, nombres de series que el texto no menciona.
+    - Citas: números [n] que no corresponden a ninguna fuente del contexto documental.
+    No modifica el texto; devuelve advertencias para ``metadata.report_checks``.
+    """
+    years = [int(str(d)[:4]) for d in (date_from, date_to, *data_dates) if d and str(d)[:4].isdigit()]
+    allowed = (min(years), max(years)) if years else None
+    mentioned = sorted({int(y) for y in _YEAR_RE.findall(text or "")})
+    outside = [y for y in mentioned if allowed and not allowed[0] <= y <= allowed[1]]
+
+    labels = [l for l in dict.fromkeys(series_labels or []) if l]
+    missing = _missing_series(text or "", labels) if len(labels) >= 2 else []
+
+    cited = sorted({
+        int(n) for grp in _CITATION_RE.findall(text or "") for n in re.split(r"\s*,\s*", grp)
+    })
+    invalid = [n for n in cited if not 1 <= n <= n_sources]
+
+    warnings: list[str] = []
+    if outside:
+        warnings.append(
+            f"El informe menciona años fuera del período graficado "
+            f"({allowed[0]}–{allowed[1]}): {', '.join(map(str, outside))}."
+        )
+    if missing:
+        warnings.append(f"La comparación no menciona: {', '.join(missing)}.")
+    if invalid:
+        warnings.append(f"Citas sin fuente correspondiente: {', '.join(f'[{n}]' for n in invalid)}.")
+    return {
+        "period_ok": not outside,
+        "years_outside": outside,
+        "allowed_years": list(allowed) if allowed else None,
+        "comparison_ok": (not missing) if len(labels) >= 2 else None,
+        "missing_series": missing,
+        "citations": cited,
+        "invalid_citations": invalid,
+        "warnings": warnings,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Generación del informe
+# ---------------------------------------------------------------------------
+
+@dataclass
+class EconomistReport:
+    """Informe del analista con su trazabilidad (fuentes documentales y chequeos)."""
+
+    text: str
+    used_llm: bool
+    usage: dict
+    # Documentos completos entregados al modelo, en el orden de sus números [n].
+    sources: list[dict] = field(default_factory=list)
+    documental_block: str = ""
+    checks: dict = field(default_factory=dict)
+
+    def public_sources(self) -> list[dict]:
+        return public_report_sources(self.sources)
+
+
+async def generate_economist_report(
     query_text: str,
     orchestration: OrchestrationResult,
     main_label: str,
@@ -530,15 +835,29 @@ async def generate_economist_analysis(
     audience_level: str = "ciudadano",
     web_context: list | object | None = None,
     series: list[dict] | None = None,
-) -> tuple[str, bool, dict[str, int]]:
+    charted_series: list[dict] | None = None,
+) -> EconomistReport:
     """
-    Retorna (texto, used_llm, tokens).
+    Informe del analista con contexto documental (RAG).
 
     `series` (opcional, [{date, value}]) permite calcular estadísticos más ricos
     (variación interanual, media de 5 años, volatilidad) para el perfil profesional.
     Si no se pasa, se usan las cifras del `data_summary`.
+
+    `charted_series` (opcional): series efectivamente graficadas, la principal primero,
+    ``[{"code", "label", "unit", "data"}]``. Sus fichas del catálogo se recuperan POR CÓDIGO
+    y, en comparaciones, las cifras de las series secundarias se agregan al bloque de datos.
+    Si el RAG no está disponible, el prompt y el contexto son idénticos a la versión sin RAG.
     """
     web_block = _web_block_from(web_context)
+    charted = list(charted_series or [])
+    if not charted:
+        charted = [{"code": (orchestration.series or [None])[0], "label": main_label, "unit": unit}]
+
+    docs: list[dict] = []
+    if is_openai_available():
+        docs = await _report_documents(query_text, charted)
+    documental = _documental_block(docs)
 
     context_block = _build_context(
         query_text=query_text,
@@ -553,33 +872,84 @@ async def generate_economist_analysis(
         audience_level=audience_level,
         web_block=web_block,
         series=series,
+        # Solo en modo documental: sin RAG el contexto queda igual que antes.
+        compare_series=charted[1:] if documental else None,
+        documental_block=documental,
     )
 
+    text, used_llm, usage = "", False, dict(_EMPTY_USAGE)
     if is_openai_available():
         try:
             text, usage = await _analyze_with_openai(
-                context_block, audience_level, has_web_context=bool(web_block)
+                context_block, audience_level, has_web_context=bool(web_block),
+                with_docs=bool(documental),
             )
+            used_llm = True
             debug(
                 f"Análisis economista ({get_audience_spec(audience_level).level}): "
-                f"{usage['total_tokens']} tokens (modelo {usage.get('model', 'gpt-4o-mini')})"
+                f"{usage['total_tokens']} tokens (modelo {usage.get('model', 'gpt-4o-mini')}); "
+                f"{len(docs)} documentos RAG"
             )
-            return text, True, usage
         except Exception as exc:
             warn(f"Error OpenAI en análisis economista: {exc}. Usando análisis local.")
 
-    return _fallback_analysis(
-        main_label=main_label,
-        unit=unit,
-        category_label=category_label,
+    if not used_llm:
+        docs, documental = [], ""  # el texto local no usa ni cita documentos
+        text = _fallback_analysis(
+            main_label=main_label,
+            unit=unit,
+            category_label=category_label,
+            date_from=date_from,
+            date_to=date_to,
+            data_summary=data_summary,
+            chart_summaries=chart_summaries,
+            audience_level=audience_level,
+            series=series,
+            analysis_type=orchestration.analysis_type,
+        )
+
+    data_dates = [
+        str(p.get("date")) for c in ({"data": series}, *charted[1:])
+        for p in (c.get("data") or []) if isinstance(p, dict) and p.get("date")
+    ]
+    checks = check_report(
+        text,
         date_from=date_from,
         date_to=date_to,
-        data_summary=data_summary,
-        chart_summaries=chart_summaries,
-        audience_level=audience_level,
-        series=series,
-        analysis_type=orchestration.analysis_type,
-    ), False, dict(_EMPTY_USAGE)
+        data_dates=data_dates,
+        series_labels=[c.get("label") for c in charted] if len(charted) > 1 else [],
+        n_sources=len(docs),
+    )
+    if checks["warnings"]:
+        warn(f"Chequeo del informe: {' '.join(checks['warnings'])}")
+    return EconomistReport(
+        text=text, used_llm=used_llm, usage=usage, sources=docs,
+        documental_block=documental, checks=checks,
+    )
+
+
+async def generate_economist_analysis(
+    query_text: str,
+    orchestration: OrchestrationResult,
+    main_label: str,
+    unit: str,
+    category_label: str,
+    date_from: str,
+    date_to: str,
+    data_summary: str,
+    chart_summaries: list[str],
+    audience_level: str = "ciudadano",
+    web_context: list | object | None = None,
+    series: list[dict] | None = None,
+    charted_series: list[dict] | None = None,
+) -> tuple[str, bool, dict[str, int]]:
+    """Compatibilidad: retorna (texto, used_llm, tokens) de ``generate_economist_report``."""
+    report = await generate_economist_report(
+        query_text, orchestration, main_label, unit, category_label, date_from, date_to,
+        data_summary, chart_summaries, audience_level=audience_level,
+        web_context=web_context, series=series, charted_series=charted_series,
+    )
+    return report.text, report.used_llm, report.usage
 
 
 _SENTENCE_END = re.compile(r"[.!?…](?=\s|$)")
@@ -612,6 +982,7 @@ async def _analyze_with_openai(
     audience_level: str = "ciudadano",
     *,
     has_web_context: bool = False,
+    with_docs: bool = False,
 ) -> tuple[str, dict[str, int]]:
     client = get_openai_client()
     model = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
@@ -622,7 +993,7 @@ async def _analyze_with_openai(
         temperature=spec.temperature,
         max_tokens=spec.max_tokens_web if has_web_context else spec.max_tokens,
         messages=[
-            {"role": "system", "content": spec.economist_system},
+            {"role": "system", "content": spec.economist_system_for(with_docs)},
             {"role": "user", "content": f"{context}\n\n{spec.length_hint()}"},
         ],
     )
