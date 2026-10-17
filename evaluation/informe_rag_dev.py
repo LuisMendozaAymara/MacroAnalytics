@@ -23,6 +23,17 @@ Diseño:
 - Escrituras en la BD desactivadas en el proceso (``rag_query_logs``, ``user_queries``,
   eventos y búsquedas web).
 
+Línea base ("antes"): debe ser el informe de d1f9077 (sin RAG). Dos formas equivalentes en
+la solicitud al economista (verificado: sin documentos, prompt y contexto son idénticos):
+  1) estricta: copia del repo en d1f9077 (``git worktree add <dir> d1f9077``), copiar este
+     script a ``<dir>/evaluation/`` y correrlo desde allí con ``--cache-dir`` y
+     ``--resultados-dir`` apuntando a las carpetas de ESTE repo (cachés compartidas); el
+     .env se carga en el proceso (p. ej. ``python -c "from dotenv import load_dotenv;
+     load_dotenv(r'<repo>/backend/.env'); import runpy, sys; sys.argv=[...];
+     runpy.run_path(r'<dir>/evaluation/informe_rag_dev.py', run_name='__main__')"``) y
+     ``BCRP_METADATA_CSV`` apunta al catálogo de este repo;
+  2) ablación en el mismo commit: ``ECONOMIST_REPORT_RAG=0`` en la fase "antes".
+
 Uso (desde la raíz del repo):
     env\\Scripts\\python.exe evaluation/informe_rag_dev.py --fase antes --presupuesto 0.25
     env\\Scripts\\python.exe evaluation/informe_rag_dev.py --fase despues --presupuesto 0.25
@@ -59,6 +70,12 @@ _sumidero: contextvars.ContextVar[Optional[list]] = contextvars.ContextVar("sumi
 _STOP: dict[str, Any] = {"exc": None}
 _VERSIONES: dict[str, set] = {}
 _CACHE_TOKENS: dict[str, int] = {"entrada": 0, "entrada_en_cache_openai": 0}
+# --cache-dir: permite compartir las cachés con una copia del repo en otro commit.
+_DIRS: dict[str, Optional[Path]] = {"cache": None}
+
+
+def _cache(name: str) -> DiskCache:
+    return DiskCache(f"{PREFIJO}_{name}", directory=_DIRS["cache"])
 
 
 def cargar_items() -> list[dict]:
@@ -150,8 +167,8 @@ def instalar_caches_externas() -> None:
     import main
     import app.analysis.web_context as wc
 
-    cache_ddg = DiskCache(f"{PREFIJO}_ddg")
-    cache_bcrp = DiskCache(f"{PREFIJO}_bcrp")
+    cache_ddg = _cache("ddg")
+    cache_bcrp = _cache("bcrp")
     orig_ddg = wc._search_duckduckgo
     orig_fetch = main.fetch_series_async
 
@@ -302,7 +319,7 @@ async def correr_fase(fase: str, tracker: CostTracker, solo_generar: bool) -> di
     if not solo_generar:
         orden = list(tareas)
         random.Random(seed).shuffle(orden)
-        cache_juez = DiskCache(f"{PREFIJO}_juez")
+        cache_juez = _cache("juez")
         for pos, iid in enumerate(orden, start=1):
             j = await run_oe3.juzgar(items_by_id[iid], rec_juez[iid], system, cache_juez)
             j["orden_evaluacion"] = pos
@@ -535,7 +552,15 @@ def main_cli() -> int:
     ap.add_argument("--solo-generar", action="store_true", help="genera y proyecta el costo del juez sin juzgar")
     ap.add_argument("--antes")
     ap.add_argument("--despues")
+    ap.add_argument("--cache-dir", help="directorio de cachés (por defecto evaluation/.cache)")
+    ap.add_argument("--resultados-dir", help="directorio de resultados (por defecto evaluation/results)")
     a = ap.parse_args()
+    if a.cache_dir:
+        _DIRS["cache"] = Path(a.cache_dir).resolve()
+    if a.resultados_dir:
+        destino = Path(a.resultados_dir).resolve()
+        destino.mkdir(parents=True, exist_ok=True)
+        common.results_dir = lambda: destino
 
     if a.fase == "comparar":
         common.add_backend_to_path()
@@ -561,7 +586,7 @@ def main_cli() -> int:
     cfg = load_config()
     corpus = common.corpus_fingerprint()
     tracker = CostTracker(budget_usd=a.presupuesto, prices=cfg["precios_usd_por_millon"])
-    instalar_interceptores(tracker, DiskCache(f"{PREFIJO}_chat"))
+    instalar_interceptores(tracker, _cache("chat"))
     t0 = time.time()
     error = None
     try:
@@ -584,6 +609,9 @@ def main_cli() -> int:
         "run_oe3_sha256": file_sha256(eval_path("run_oe3.py")),
         "script_sha256": file_sha256(Path(__file__).resolve()),
         "solo_generar": a.solo_generar,
+        # 0/false = informe sin RAG (solicitud idéntica a d1f9077; ver tests/test_informe_rag.py)
+        "ECONOMIST_REPORT_RAG": os.getenv("ECONOMIST_REPORT_RAG", "(no definido: activo si existe)"),
+        "cache_dir": str(_DIRS["cache"] or eval_path(cfg["rutas"]["cache"])),
         "duracion_s": round(time.time() - t0, 1),
         "error": error,
     })
