@@ -88,6 +88,10 @@ export interface QueryResponse {
     web_context?: WebContextSnippet[]
     web_sources?: WebSourceItem[]
     web_context_used?: boolean
+    /** Fuentes numeradas [n] del informe del analista (glosario, metodología, fichas de series). */
+    report_sources?: ReportSourceItem[]
+    /** Chequeo posterior del informe (solo advierte; no bloquea). */
+    report_checks?: ReportChecks
     analysis_type?: string
     period_note?: string
     date_from?: string
@@ -116,6 +120,25 @@ export interface WebContextSnippet {
   snippet: string
   url: string
   source?: string
+}
+
+/** Documento del CONTEXTO DOCUMENTAL citado en el informe como [n]. */
+export interface ReportSourceItem {
+  n: number
+  doc_type: 'glossary' | 'methodology' | 'series' | string
+  ref_id: string
+  title: string
+}
+
+export interface ReportChecks {
+  period_ok: boolean
+  years_outside: number[]
+  allowed_years: [number, number] | null
+  comparison_ok: boolean | null
+  missing_series: string[]
+  citations: number[]
+  invalid_citations: number[]
+  warnings: string[]
 }
 
 export interface WebSourceItem {

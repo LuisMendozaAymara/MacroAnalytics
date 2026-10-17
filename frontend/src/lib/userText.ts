@@ -14,7 +14,8 @@ export function sanitizeUserText(text: string | null | undefined): string {
     .replace(/\bBCRPData\s*(API)?\b/gi, 'Banco Central de Reserva del Perú')
     .replace(/\\start\.ps1/gi, '')
     .replace(/\breinicie el backend\b/gi, 'inténtalo de nuevo en unos momentos')
-    .replace(/\s*\[[^\]]+\]\s*$/g, '')
+    // Quita una etiqueta técnica final entre corchetes, pero no las citas [1] / [2, 3] del informe.
+    .replace(/\s*\[(?!\d+(?:\s*,\s*\d+)*\])[^\]]+\]\s*$/g, '')
     .replace(/\s{2,}/g, ' ')
     .replace(/\s*·\s*$/g, '')
     .trim()

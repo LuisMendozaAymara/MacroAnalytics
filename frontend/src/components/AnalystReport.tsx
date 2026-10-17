@@ -1,7 +1,7 @@
 'use client'
 
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { QueryResponse, WebSourceItem } from '@/types'
+import type { QueryResponse, ReportSourceItem, WebSourceItem } from '@/types'
 import { useLearningProfile } from '@/context/LearningProfileContext'
 import { findTermsInText } from '@/lib/glossary'
 import { displayNameFor } from '@/lib/friendlyLabels'
@@ -22,7 +22,20 @@ const REPORT_PREVIEW_LINES = 6
 const DISCLOSURE_TONES = {
   violet: { dot: 'bg-bcrp-violet', text: 'text-bcrp-violet' },
   amber: { dot: 'bg-bcrp-amber', text: 'text-bcrp-amber' },
+  blue: { dot: 'bg-bcrp-blue', text: 'text-bcrp-blue' },
 } as const
+
+/** Etiqueta legible del tipo de documento citado en el informe. */
+const REPORT_SOURCE_KIND: Record<string, string> = {
+  glossary: 'Glosario',
+  methodology: 'Nota metodológica',
+  series: 'Serie BCRP',
+}
+
+/** Fuentes [n] del informe, ordenadas por número (vacío si la API no las envía). */
+function reportSourcesOf(response: QueryResponse): ReportSourceItem[] {
+  return [...(response.metadata.report_sources ?? [])].sort((a, b) => a.n - b.n)
+}
 
 /** Panel plegable con cabecera en mayúsculas y punto de color. */
 function Disclosure({
@@ -141,9 +154,11 @@ export default function AnalystReport({ response, main }: Props) {
   const { info } = useLearningProfile()
   const { economist_analysis } = response
   const webSources = useMemo(() => normalizeWebSources(response), [response])
+  const reportSources = useMemo(() => reportSourcesOf(response), [response])
 
   const [glossaryOpen, setGlossaryOpen] = useState(info.glossaryOpen)
   const [sourcesOpen, setSourcesOpen] = useState(false)
+  const [reportSourcesOpen, setReportSourcesOpen] = useState(false)
   // Perfiles con informe completo por defecto no muestran el botón de colapsar.
   const collapsible = info.layout.reportCollapsed
   const [reportExpanded, setReportExpanded] = useState(!collapsible)
@@ -215,6 +230,36 @@ export default function AnalystReport({ response, main }: Props) {
           </button>
         )}
       </div>
+
+      {reportSources.length > 0 && (
+        <Disclosure
+          title={`Fuentes del informe (${reportSources.length})`}
+          tone="blue"
+          open={reportSourcesOpen}
+          onToggle={() => setReportSourcesOpen(o => !o)}
+        >
+            <ol className="px-3 pb-3 space-y-1.5 border-t border-bcrp-dark-border/50">
+              {reportSources.map(src => (
+                <li
+                  key={`${src.n}-${src.doc_type}-${src.ref_id}`}
+                  id={`fuente-informe-${src.n}`}
+                  className="pt-1.5 first:pt-2.5 flex items-baseline gap-2 text-[12px] leading-snug"
+                >
+                  <span className="font-mono text-[11px] text-bcrp-blue shrink-0">[{src.n}]</span>
+                  <span className="text-bcrp-dark-text">
+                    <span className="text-bcrp-dark-subtle">
+                      {REPORT_SOURCE_KIND[src.doc_type] ?? 'Documento'} ·{' '}
+                    </span>
+                    {src.title || src.ref_id}
+                    {src.doc_type === 'series' && src.ref_id && (
+                      <span className="font-mono text-[11px] text-bcrp-dark-subtle"> ({src.ref_id})</span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ol>
+        </Disclosure>
+      )}
 
       {webSources.length > 0 && (
         <Disclosure
