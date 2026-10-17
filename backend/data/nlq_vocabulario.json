@@ -74,6 +74,7 @@
     "anda", "andan", "subio", "bajo", "aumento", "cayo", "paso", "pasado", "anterior",
     "en dia", "en dolares", "en soles", "en millones"
   ],
+  "pais_propio": "peru",
   "marcadores_agregado": ["total", "promedio", "global", "general", "agregado"],
   "panorama": [
     "inflacion 12 meses",

@@ -126,6 +126,7 @@ class Vocabulary:
     generic_phrases: tuple[str, ...]
     aggregate_markers: frozenset[str]
     panorama: tuple[str, ...]
+    home_country: str = ""
 
 
 @lru_cache(maxsize=1)
@@ -154,6 +155,7 @@ def vocabulary() -> Vocabulary:
         generic_phrases=tuple(sorted((g for g in generic_all if " " in g), key=len, reverse=True)),
         aggregate_markers=frozenset(stem(norm(m)) for m in raw.get("marcadores_agregado") or []),
         panorama=tuple(raw.get("panorama") or ()),
+        home_country=stem(norm(raw.get("pais_propio") or "")),
     )
 
 
@@ -243,6 +245,9 @@ class RankerIndex:
     # Variante «de consenso»: cuántas veces el catálogo publica un mismo nombre con cada
     # unidad/paréntesis (RIN en «millones US$» en 4 tablas, en «millones S/» en 2).
     variant_share: dict[str, float] = field(default_factory=dict)
+    # Palabras comunes a la mayoría de nombres de un grupo («Diferencial de rendimientos
+    # … (EMBIG) - <país>»): son el nombre de la familia, no un sub-ítem.
+    group_common: dict[str, frozenset[str]] = field(default_factory=dict)
     popularity: dict[str, int] = field(default_factory=dict)
 
     def idf(self, tok: str) -> float:
@@ -356,6 +361,18 @@ def _build_index(catalog) -> RankerIndex:
         if len(tok) >= 5:
             prefix_map[tok[:5]].add(tok)
 
+    group_common: dict[str, frozenset[str]] = {}
+    for group_key, codes in by_group.items():
+        if len(codes) < 3:
+            continue
+        counts: Counter = Counter()
+        for c in codes:
+            counts.update(features[c].name_toks)
+        need = max(4, 0.8 * len(codes))
+        common = frozenset(t for t, n in counts.items() if n >= need)
+        if common:
+            group_common[group_key] = common
+
     by_name: Counter = Counter()
     by_variant: Counter = Counter()
     unit_of: dict[str, frozenset[str]] = {}
@@ -422,6 +439,9 @@ def _build_index(catalog) -> RankerIndex:
         regional_by_dept=dict(regional_by_dept),
         bigrams=frozenset(bigrams),
         variant_share=variant_share,
+        group_common={
+            code: group_common[raw[code][2]] for code in features if raw[code][2] in group_common
+        },
     )
 
 
@@ -484,6 +504,7 @@ class QueryIntent:
     departments: list[str] = field(default_factory=list)
     wants_regional_breakdown: bool = False
     period: Optional[tuple[str, str]] = None
+    foreign: bool = False  # la consulta nombra otro país
 
     @property
     def content(self) -> list[str]:
@@ -501,6 +522,30 @@ def _remove_dates(q: str) -> str:
     return re.sub(r"\bultim[oa]s?\s+(\d+|[a-z]+)\s*(anos?|meses?|dias?|trimestres?)\b", " ", q)
 
 
+def _names_foreign_country(q: str) -> bool:
+    """True si la consulta nombra otro país o región (vocabulario de la guardia)."""
+    try:
+        from app.nlq.domain_guard import _FOREIGN_RE
+
+        return any(p.search(q) for p, _country in _FOREIGN_RE)
+    except Exception:
+        return False
+
+
+def _remove_government(q: str) -> str:
+    """Quita la referencia a un gobierno («durante el gobierno de Humala»): es un
+    periodo (lo resuelve el detector de fechas), no un concepto del catálogo."""
+    try:
+        from app.nlq.query_planner import _governments
+    except Exception:
+        return q
+    for keys, _start, _end, _name in _governments():
+        for k in keys:
+            if k:
+                q = re.sub(rf"\b{re.escape(k)}\b", " ", q)
+    return re.sub(r"\b(gobierno|mandato|presidencia|gestion|administracion)\s+(de|del)?\b", " ", q)
+
+
 def parse_query(query: str, *, period: Optional[tuple[str, str]] = None) -> QueryIntent:
     """Descompone la consulta en grupos de conceptos y preferencias (O(longitud))."""
     voc = vocabulary()
@@ -511,6 +556,7 @@ def parse_query(query: str, *, period: Optional[tuple[str, str]] = None) -> Quer
     except Exception:
         corrected = query
     q = norm(corrected)
+    q0 = q
     q = re.sub(r"[¿?¡!.,;:()\"'«»]", " ", q)
 
     wants_annual_pct = any(re.search(p, q) for p in _ANNUAL_PCT_PATTERNS)
@@ -524,6 +570,7 @@ def parse_query(query: str, *, period: Optional[tuple[str, str]] = None) -> Quer
     q = _REGIONAL_BREAKDOWN_RE.sub(" ", q)
     q = re.sub(r"\b(12|doce) meses\b|\binteranual\b|\banualizada\b", " ", q)
     q = _remove_dates(q)
+    q = _remove_government(q)
     for phrase in voc.generic_phrases:
         q = re.sub(rf"\b{re.escape(phrase)}\b", " ", q)
     targets: list[str] = []
@@ -610,6 +657,7 @@ def parse_query(query: str, *, period: Optional[tuple[str, str]] = None) -> Quer
         wants_index=wants_index,
         departments=list(depts),
         wants_regional_breakdown=regional,
+        foreign=_names_foreign_country(q0),
         period=period,
     )
 
@@ -803,10 +851,11 @@ def score_series(
 
     score = 0.6 * coverage + 0.3 * salience + exact
     # Especificidad: palabras del nombre que la consulta no pidió (sub-ítems).
+    family_words = idx.group_common.get(f.code, frozenset())
     extra = [
         t for t in f.name_toks
-        if t not in used_name and t not in voc.aggregate_markers and not t.isdigit()
-        and len(t) > 2
+        if t not in used_name and t not in voc.aggregate_markers and t not in voc.generic
+        and t not in family_words and not t.isdigit() and len(t) > 2
     ]
     if f.departments:
         # El departamento de una serie regional no es un sub-ítem.
@@ -879,10 +928,14 @@ def score_series(
             # como dato nacional.
             score -= 0.18
 
+    # País propio: entre variantes por país («EMBIG - Perú», «… - Argentina»), la del
+    # Perú responde a una consulta que no nombra otro país (catálogo del BCRP).
+    if voc.home_country and voc.home_country in f.name_toks and not intent.foreign:
+        score += 0.08
     # Variante de consenso (unidad/moneda con que el catálogo publica más ese nombre).
     score += 0.03 * idx.variant_share.get(f.code, 0.0)
     if retrieval_rank is not None:
-        score += 0.08 / (1.0 + retrieval_rank / 5.0)
+        score += 0.04 / (1.0 + retrieval_rank / 5.0)
     if idx.popularity and popularity_enabled():
         top = max(idx.popularity.values())
         score += 0.03 * math.log1p(idx.popularity.get(f.code, 0)) / math.log1p(top)
