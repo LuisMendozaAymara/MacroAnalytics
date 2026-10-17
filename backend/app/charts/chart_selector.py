@@ -21,6 +21,13 @@ from typing import Sequence
 from app.catalog.metadata_catalog import SeriesMeta
 from app.charts.context import seed_jitter
 from app.charts.indicator_profile import detect_indicator_profile
+from app.charts.relations import (
+    ADVANCED_RELATION_TYPES,
+    MAGNITUDE_RATIO_MAX,
+    PairRelation,
+    magnitude_ratio,
+    unit_key,
+)
 from app.charts.series_traits import (
     SeriesTraits,
     compute_series_traits,
@@ -44,15 +51,21 @@ _AUDIENCE_BONUS: dict[str, dict[str, float]] = {
         "line": 3.0, "area": 2.0, "bar_signed": 2.0, "step": 1.0,
         "bar_level": 1.0, "hbar": 0.5, "bar_grouped": 1.0,
         "heatmap": -4.0, "histogram": -4.0, "scatter": -3.0, "waterfall": -3.0,
+        "difference": 2.0, "index100": 2.0, "dual_axis": -1.0, "spread": -1.0,
+        "scatter_regression": -6.0, "lag_correlation": -8.0, "rolling_correlation": -8.0,
     },
     "estudiante": {
         "line": 1.0, "area": 1.0, "bar_signed": 1.0, "step": 0.5,
         "bar_level": 0.5, "bar_grouped": 0.5,
+        "difference": 1.0, "index100": 1.0, "dual_axis": 0.5, "scatter_regression": 1.0,
+        "lag_correlation": -1.0, "rolling_correlation": -1.5,
     },
     "profesional": {
         "heatmap": 3.0, "histogram": 3.0, "scatter": 3.0, "waterfall": 2.5,
         "bar_signed": 1.5, "step": 0.5, "area": -1.0, "bar_level": -0.5,
         "hbar": -0.5,
+        "scatter_regression": 3.0, "lag_correlation": 3.5, "rolling_correlation": 3.0,
+        "spread": 1.5, "dual_axis": 1.0,
     },
 }
 
@@ -291,7 +304,53 @@ def _pool_point(t: SeriesTraits) -> list[ChartViewPlan]:
     return pool
 
 
-def _pool_comparison(t: SeriesTraits) -> list[ChartViewPlan]:
+def _relational_candidates(rel: PairRelation) -> list[ChartViewPlan]:
+    """Vistas relacionales elegibles según los rasgos del par de series."""
+    specs = {
+        "difference": (
+            "Brecha entre series",
+            "Misma unidad y magnitud comparable: el área marca cuándo una supera a la otra",
+            "Comparación", 9.5,
+        ),
+        "index100": (
+            "Evolución en base 100",
+            "Unidades o magnitudes distintas: ambas series rebasadas a 100 en la fecha inicial común",
+            "Comparación", 9.5,
+        ),
+        "dual_axis": (
+            "Comparación en doble eje",
+            "Unidades o magnitudes distintas: cada serie con su propio eje vertical",
+            "Comparación", 8.0,
+        ),
+        "spread": (
+            "Diferencial entre series",
+            "Misma unidad: diferencia punto a punto entre la serie principal y la comparada",
+            "Diferencial", 6.0,
+        ),
+        "scatter_regression": (
+            "Correlación y regresión",
+            f"Dispersión con recta de regresión (≥{_SCATTER_MIN_POINTS} observaciones comunes)",
+            "Correlación", 6.5,
+        ),
+        "lag_correlation": (
+            "Adelantos y rezagos",
+            "Correlación cruzada por rezagos (−12 a +12 meses) sobre las variaciones",
+            "Correlación", 6.0,
+        ),
+        "rolling_correlation": (
+            "Correlación móvil",
+            "Estabilidad de la relación: correlación en ventanas móviles de 12 períodos",
+            "Correlación", 5.0,
+        ),
+    }
+    return [
+        _cand(ctype, "comparison", title, reason, section, base)
+        for ctype, (title, reason, section, base) in specs.items()
+        if rel.eligible(ctype)
+    ]
+
+
+def _pool_comparison(t: SeriesTraits, rel: PairRelation | None = None) -> list[ChartViewPlan]:
     n = t.n_points
     pool = [
         _cand("kpi", "evolution", "Valor reciente principal",
@@ -321,7 +380,22 @@ def _pool_comparison(t: SeriesTraits) -> list[ChartViewPlan]:
             2.5, recent_months=12,
         ))
     pool.extend(_analytic_tail(t, offset=-0.5))
-    return pool
+    if rel is None or rel.n < 3:
+        return pool
+    # Con el par de series disponible la dispersión simple pasa a ser la de
+    # regresión; las vistas superpuestas en un solo eje se penalizan si las
+    # unidades/magnitudes difieren (la lectura sería engañosa) y la línea
+    # comparada cede ante la brecha cuando ambas se miden igual.
+    adjusted: list[ChartViewPlan] = []
+    for c in pool:
+        if c.chart_type == "scatter":
+            continue
+        if c.chart_type in ("line", "bar_grouped") and not rel.comparable:
+            c = replace(c, score=c.score - 7.0)
+        elif c.chart_type == "line" and rel.eligible("difference"):
+            c = replace(c, score=c.score - 5.0)
+        adjusted.append(c)
+    return adjusted + _relational_candidates(rel)
 
 
 # ── Puntaje ──────────────────────────────────────────────────────────────────
@@ -358,6 +432,25 @@ def _trait_bonus(plan: ChartViewPlan, t: SeriesTraits) -> float:
     return 0.0
 
 
+def _relation_bonus(plan: ChartViewPlan, rel: PairRelation | None) -> float:
+    """Bonos por la fuerza de la relación medida en los datos del par."""
+    if rel is None:
+        return 0.0
+    ctype = plan.chart_type
+    if ctype == "scatter_regression" and rel.pearson_r is not None:
+        return 2.0 * abs(rel.pearson_r) + (0.5 if rel.n >= 48 else 0.0)
+    if ctype == "lag_correlation" and rel.best is not None and rel.best.r is not None:
+        return 2.0 * abs(rel.best.r) + (1.0 if rel.best.lag != 0 else 0.0)
+    if ctype == "rolling_correlation":
+        vals = [r for r in rel.rolling if r is not None]
+        # Correlación inestable (amplio rango) → la vista móvil aporta más.
+        return min(2.0, (max(vals) - min(vals))) if len(vals) >= 2 else 0.0
+    if ctype == "spread":
+        signs = {x > y for x, y in zip(rel.aligned.xs, rel.aligned.ys) if x != y}
+        return 1.5 if len(signs) == 2 else 0.0  # las series se cruzan
+    return 0.0
+
+
 def _score_pool(
     pool: Sequence[ChartViewPlan],
     t: SeriesTraits,
@@ -365,6 +458,7 @@ def _score_pool(
     audience: str,
     profile: str,
     seed: str,
+    rel: PairRelation | None = None,
 ) -> list[ChartViewPlan]:
     aud = _AUDIENCE_BONUS.get(audience, {})
     prof = _PROFILE_BONUS.get(profile, {})
@@ -376,6 +470,7 @@ def _score_pool(
         score = (
             c.score
             + _trait_bonus(c, t)
+            + _relation_bonus(c, rel)
             + prof.get(c.chart_type, 0.0)
             + aud.get(c.chart_type, 0.0)
             + seed_jitter(seed, c.chart_type, c.view_analysis, c.recent_months,
@@ -392,10 +487,15 @@ def _view_key(p: ChartViewPlan) -> tuple[str, str, int | None]:
 def _select_diverse(
     candidates: Sequence[ChartViewPlan],
     count: int,
+    required: Sequence[ChartViewPlan] = (),
 ) -> list[ChartViewPlan]:
-    """Selección voraz: mejor puntaje sin repetir tipo mientras haya alternativas."""
-    rest = list(candidates)
-    chosen: list[ChartViewPlan] = []
+    """Selección voraz: mejor puntaje sin repetir tipo mientras haya alternativas.
+
+    `required` entra primero (vistas garantizadas por audiencia).
+    """
+    chosen: list[ChartViewPlan] = list(required)[:count]
+    taken = {_view_key(c) for c in chosen}
+    rest = [c for c in candidates if _view_key(c) not in taken]
     while len(chosen) < count and rest:
         used = {c.chart_type for c in chosen}
         fresh = [c for c in rest if c.chart_type not in used]
@@ -433,6 +533,70 @@ def _finalize(
     ]
 
 
+# Vistas relacionales garantizadas por audiencia (si los datos las permiten):
+# la más sencilla para todos y, además, las analíticas para estudiantes y
+# profesionales.
+_REQUIRED_ADVANCED: dict[str, tuple[str, ...]] = {
+    "ciudadano": (),
+    "estudiante": ("scatter_regression",),
+    "profesional": ADVANCED_RELATION_TYPES,
+}
+
+
+def _required_relational(
+    scored: Sequence[ChartViewPlan],
+    rel: PairRelation | None,
+    audience: str,
+) -> list[ChartViewPlan]:
+    if rel is None:
+        return []
+    by_type = {c.chart_type: c for c in scored}
+    wanted = [rel.primary_simple_type(), *_REQUIRED_ADVANCED.get(audience, ())]
+    return [by_type[t] for t in wanted if t and t in by_type]
+
+
+def plan_overview_combined(
+    series: Sequence[tuple[Sequence[dict], str, str]],
+) -> str:
+    """Tipo del gráfico conjunto de un panorama multi-serie según los datos.
+
+    `series` = [(puntos {date, value}, unidad, value_kind), …]. Misma unidad y
+    magnitud comparable → líneas superpuestas (con brecha si son dos); unidades
+    o magnitudes distintas → base 100 si todas son niveles positivos, doble eje
+    con dos series; si nada aplica, líneas superpuestas.
+    """
+    clean = [
+        ([float(p["value"]) for p in pts if p.get("value") is not None], unit, kind)
+        for pts, unit, kind in series
+    ]
+    clean = [c for c in clean if len(c[0]) >= 2]
+    if len(clean) < 2:
+        return "line"
+    same_unit = len({unit_key(u, k) for _, u, k in clean}) == 1
+    ratios = [magnitude_ratio(clean[0][0], vals) for vals, _, _ in clean[1:]]
+    comparable = same_unit and all(r is None or r <= MAGNITUDE_RATIO_MAX for r in ratios)
+    if comparable:
+        return "difference" if len(clean) == 2 else "line"
+    all_positive_levels = all(
+        min(vals) > 0 and unit_key(u, k) != "%" for vals, u, k in clean
+    )
+    if all_positive_levels:
+        return "index100"
+    return "dual_axis" if len(clean) == 2 else "line"
+
+
+def overview_pair_extra(rel: PairRelation | None, audience_level: str) -> str | None:
+    """Vista analítica extra del par principal en un panorama (no para ciudadanos)."""
+    if rel is None:
+        return None
+    audience = normalize_audience(audience_level)
+    order = {
+        "profesional": ("lag_correlation", "scatter_regression"),
+        "estudiante": ("scatter_regression",),
+    }.get(audience, ())
+    return next((t for t in order if rel.eligible(t)), None)
+
+
 def _resolve_traits(
     traits: SeriesTraits | None,
     *,
@@ -468,6 +632,7 @@ def plan_chart_views(
     values: Sequence[float | None] | None = None,
     dates: Sequence[str] | None = None,
     seed: str = "",
+    relation: PairRelation | None = None,
 ) -> list[ChartViewPlan]:
     """
     Devuelve las vistas del informe (KPI primero, luego por puntaje).
@@ -475,6 +640,11 @@ def plan_chart_views(
     La cantidad depende de la audiencia (ciudadano 4, estudiante 5,
     profesional 6) y los tipos dependen de los rasgos de la serie. Si no se
     pasan `traits` ni `values`, se usan rasgos neutros con `n_points`.
+
+    Con `relation` (par serie principal / comparada) las comparaciones suman
+    vistas relacionales elegidas por los datos: brecha o base 100 / doble eje
+    según unidades y magnitudes, y regresión, rezagos y correlación móvil
+    según la cantidad de observaciones comunes.
     """
     if n_points <= 0:
         return _default_plans()
@@ -488,21 +658,26 @@ def plan_chart_views(
         t = replace(t, n_points=n_points)
     profile = detect_indicator_profile(meta) if meta else "default"
 
+    rel = relation if has_comparison and analysis_type != "point" else None
     if analysis_type == "point":
         pool = _pool_point(t)
     elif has_comparison:
-        pool = _pool_comparison(t)
+        pool = _pool_comparison(t, rel)
     elif analysis_type == "variation":
         pool = _pool_variation(t, native_pct=value_kind in _PCT_KINDS)
     else:
         pool = _pool_evolution(t)
 
-    scored = _score_pool(pool, t, audience=audience, profile=profile, seed=seed)
+    if rel is not None and audience == "ciudadano":
+        pool = [c for c in pool if c.chart_type not in ADVANCED_RELATION_TYPES]
+
+    scored = _score_pool(pool, t, audience=audience, profile=profile, seed=seed, rel=rel)
     kpi = next((c for c in scored if c.chart_type == "kpi"), None)
     others = [c for c in scored if c.chart_type != "kpi"]
 
     count = max(_MIN_VIEWS, min(_MAX_VIEWS, _AUDIENCE_COUNT[audience]))
-    chosen = _select_diverse(others, count - (1 if kpi else 0))
+    required = _required_relational(others, rel, audience)
+    chosen = _select_diverse(others, count - (1 if kpi else 0), required)
     chosen = _fill_to_minimum(chosen, kpi, count)
     featured_n = min(_FEATURED_COUNT[audience], max(0, len(chosen) - 1))
     return _finalize(kpi, chosen, featured_n)

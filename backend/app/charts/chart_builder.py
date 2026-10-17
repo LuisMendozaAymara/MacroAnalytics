@@ -6,6 +6,8 @@ from typing import Optional
 from app.charts.chart_selector import ChartViewPlan
 from app.bcrp.data_processor import process_series
 from app.catalog.metadata_catalog import SeriesMeta
+from app.charts.relation_builder import build_relation_chart, is_relation_chart
+from app.charts.relations import PairRelation
 
 
 COLORS = ["#3d8fd4", "#e57373", "#66bb6a", "#ffb74d"]
@@ -151,11 +153,25 @@ def build_chart_config(
     api_names: dict[str, str],
     date_from: str,
     date_to: str,
+    relation: PairRelation | None = None,
 ) -> dict | None:
     """Construye un ChartConfig (dict) o None si no hay datos para esta vista."""
     main_raw = raw_by_code.get(main_code, [])
     if not main_raw:
         return None
+    if is_relation_chart(plan.chart_type):
+        return build_relation_chart(
+            plan,
+            main_code=main_code,
+            serie_meta=serie_meta,
+            compare_code=compare_code,
+            compare_meta=compare_meta,
+            raw_by_code=raw_by_code,
+            api_names=api_names,
+            date_from=date_from,
+            date_to=date_to,
+            relation=relation,
+        )
 
     proc_analysis = plan.view_analysis
     compare_data: list[dict] | None = None
@@ -308,6 +324,7 @@ def build_all_charts(
     api_names: dict[str, str],
     date_from: str,
     date_to: str,
+    relation: PairRelation | None = None,
 ) -> list[dict]:
     charts: list[dict] = []
     for plan in plans:
@@ -321,6 +338,7 @@ def build_all_charts(
             api_names=api_names,
             date_from=date_from,
             date_to=date_to,
+            relation=relation,
         )
         if cfg:
             charts.append(cfg)
