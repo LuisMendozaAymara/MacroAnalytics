@@ -44,18 +44,22 @@ function shorten(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text
 }
 
-/** "meses", "trimestres", "años" según la frecuencia (singular con 1). */
-function lagUnit(frequency: string, n: number): string {
+/** Palabra del período según los períodos por año (ppy) o la frecuencia; singular con 1. */
+function lagUnit(ppy: number | undefined, frequency: string, n: number): string {
   const f = frequency.toLowerCase()
-  const [one, many] = f.startsWith('anual')
-    ? ['año', 'años']
-    : f.startsWith('trime')
-      ? ['trimestre', 'trimestres']
-      : f.startsWith('diar')
-        ? ['día', 'días']
-        : ['mes', 'meses']
+  const perYear =
+    ppy ?? (f.startsWith('anual') ? 1 : f.startsWith('semes') ? 2 : f.startsWith('trime') ? 4 : f.startsWith('diar') ? 252 : 12)
+  const words: Record<number, [string, string]> = {
+    1: ['año', 'años'],
+    2: ['semestre', 'semestres'],
+    4: ['trimestre', 'trimestres'],
+  }
+  const [one, many] = words[perYear] ?? (perYear > 12 ? ['día', 'días'] : ['mes', 'meses'])
   return n === 1 ? one : many
 }
+
+/** Por debajo de este |r| el rezago no se interpreta (igual que el backend). */
+const MIN_LAG_R = 0.2
 
 /** `metadata.relations` sin tipar: puede no existir, ser un objeto o una lista. */
 function readRelations(config: ChartConfig): UnknownRecord[] {
@@ -66,24 +70,42 @@ function readRelations(config: ChartConfig): UnknownRecord[] {
   return isRecord(raw) ? [raw] : []
 }
 
-function relationText(relation: UnknownRecord, config: ChartConfig): string | null {
-  const summary = pickString(relation, ['summary', 'text', 'insight', 'label', 'description'])
-  const r = pickNumber(relation, ['r', 'correlation', 'pearson', 'corr', 'coefficient'])
-  const lag = pickNumber(relation, ['lag', 'lag_months', 'lead_months', 'lag_periods', 'lead', 'best_lag'])
-  const a = pickString(relation, ['leader', 'x', 'from', 'source', 'series_a', 'a', 'x_name'])
+/** Nombres del par: `labels: [a, b]` (backend) o campos sueltos. */
+function pairNames(relation: UnknownRecord): [string, string] | null {
+  const labels = relation.labels
+  if (Array.isArray(labels) && typeof labels[0] === 'string' && typeof labels[1] === 'string') {
+    return [labels[0], labels[1]]
+  }
+  const a = pickString(relation, ['leader', 'x', 'from', 'series_a', 'a', 'x_name'])
   const b = pickString(relation, ['follower', 'y', 'to', 'target', 'series_b', 'b', 'y_name'])
+  return a && b ? [a, b] : null
+}
+
+/**
+ * Estadísticas del par (`relation_builder` del backend): `pearson_r`,
+ * `best_lag` y `best_lag_r`, `labels`, `ppy`. Se aceptan también nombres
+ * alternativos y un `summary` ya redactado.
+ */
+function relationText(relation: UnknownRecord, config: ChartConfig): string | null {
+  const summary = pickString(relation, ['summary', 'text', 'insight'])
+  const r = pickNumber(relation, ['pearson_r', 'r', 'correlation', 'pearson', 'corr'])
+  const lag = pickNumber(relation, ['best_lag', 'lag', 'lag_periods', 'lead'])
+  const lagR = pickNumber(relation, ['best_lag_r', 'lag_r'])
+  const ppy = pickNumber(relation, ['ppy'])
+  const names = pairNames(relation)
 
   const parts: string[] = []
   if (r !== undefined) parts.push(`r = ${formatNumber(r, 2)}`)
   if (summary) {
     parts.push(summary)
-  } else if (lag !== undefined && a && b) {
+  } else if (lag !== undefined && names && (lagR === undefined || Math.abs(lagR) >= MIN_LAG_R)) {
+    const [a, b] = names.map(name => shorten(name, MAX_NAME))
     const n = Math.abs(Math.round(lag))
     const [leader, follower] = lag >= 0 ? [a, b] : [b, a]
     parts.push(
       n === 0
-        ? `${shorten(a, MAX_NAME)} y ${shorten(b, MAX_NAME)} se mueven a la vez`
-        : `${shorten(leader, MAX_NAME)} anticipa a ${shorten(follower, MAX_NAME)} en ${n} ${lagUnit(config.metadata.frequency ?? '', n)}`,
+        ? `${a} y ${b} se mueven a la vez`
+        : `${leader} anticipa a ${follower} en ${n} ${lagUnit(ppy, config.metadata.frequency || '', n)}`,
     )
   }
   return parts.length > 0 ? parts.join(' · ') : null
