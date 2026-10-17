@@ -1,5 +1,5 @@
 import { crosshair } from '@tanstack/charts/crosshair'
-import { CHART_COLORS, formatMonthYear, parseSeriesDate, timeExtent } from '@/lib/chartTheme'
+import { CHART_COLORS, formatMonthYear, timeExtent } from '@/lib/chartTheme'
 import type { ChartConfig } from '@/types'
 
 /**
@@ -125,14 +125,6 @@ export function yearInWindow(year: string, window: TimeWindow): boolean {
   const y = Number.parseInt(year, 10)
   if (!Number.isFinite(y)) return true
   return y >= window.start.getUTCFullYear() && y <= window.end.getUTCFullYear()
-}
-
-/** Fechas válidas (ordenadas) de una lista de cadenas de la API. */
-export function parseDates(dates: readonly string[]): Date[] {
-  return dates
-    .map(parseSeriesDate)
-    .filter((d): d is Date => d !== null)
-    .sort((a, b) => a.getTime() - b.getTime())
 }
 
 /**

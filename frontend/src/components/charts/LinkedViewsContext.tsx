@@ -31,6 +31,11 @@ import { coversExtent, sameWindow, shiftWindowTo, windowContains, windowDomain, 
 export const HERO_VIEW_ID = 'vista-principal'
 export const COMPARISON_VIEW_ID = 'vista-comparacion'
 
+/** Id de ancla del gráfico `index` de la respuesta. */
+export function chartViewId(index: number): string {
+  return `vista-grafico-${index}`
+}
+
 export type TimeCursor = ChartCursorController<Date, number>
 
 interface LinkedViews {
@@ -165,7 +170,7 @@ export function LinkedViewsProvider({ charts, extent, resetToken, children }: Pr
 
   const viewIds = useMemo(() => {
     const ids = new Map<ChartConfig, string>()
-    charts.forEach((config, i) => ids.set(config, `vista-grafico-${i}`))
+    charts.forEach((config, i) => ids.set(config, chartViewId(i)))
     return ids
   }, [charts])
   const viewIdOf = useCallback((config: ChartConfig) => viewIds.get(config), [viewIds])
