@@ -11,6 +11,9 @@ from typing import Optional
 
 from app.core.models import EMBED_DIM
 
+# Pistas lingüísticas de intención (cómo pide el usuario producción, desagregación
+# regional o cotizaciones). Los PRODUCTOS y las series ya no están escritos aquí: salen
+# del catálogo (familias regionales, columna Geografía = RE; ver series_ranker).
 _PRODUCTION_HINTS = (
     "produccion", "producción", "extraccion", "extracción", "tonelada",
     "toneladas", "volumen", "tm.f", "tm ", "output", "extraccion minera",
@@ -20,21 +23,6 @@ _REGIONAL_HINTS = (
     "por region", "por regiones", "por departamento", "regional",
     "entre regiones", "entre departamentos", "desagregado", "desagregacion",
 )
-_COMMODITY_ALIASES: dict[str, str] = {
-    "zin": "zinc",
-    "zinc": "zinc",
-    "cobre": "cobre",
-    "oro": "oro",
-    "plata": "plata",
-    "plomo": "plomo",
-    "hierro": "hierro",
-    "molibdeno": "molibdeno",
-    "estano": "estano",
-    "estaño": "estano",
-    "bismuto": "bismuto",
-    "antimonio": "antimonio",
-    "tungsteno": "tungsteno",
-}
 _QUOTE_HINTS = (
     "cotizacion", "cotización", "precio", "lme", "internacional", "mercado",
     "quote", "valor de mercado",
@@ -57,21 +45,28 @@ def query_wants_regional_breakdown(query: str) -> bool:
 
 
 def extract_commodity_from_query(query: str) -> str | None:
-    """Detecta mineral/producto minero mencionado (p. ej. zinc, cobre)."""
+    """Producto con desagregación departamental mencionado (p. ej. zinc, cobre).
+
+    Los productos se derivan del catálogo («Producto - Departamento» en series RE).
+    """
+    from app.catalog.series_ranker import regional_products, stem
+
     try:
         from app.nlq.geography import normalize_query_tokens
 
         q = normalize_query_tokens(query)
     except Exception:
         q = _norm(query)
-    for alias, canonical in sorted(_COMMODITY_ALIASES.items(), key=lambda x: -len(x[0])):
-        if re.search(rf"\b{re.escape(alias)}\b", q):
-            return canonical
+    products = regional_products()
+    for word in re.findall(r"[a-z]+", q):
+        root = stem(word)
+        if root in products:
+            return root
     return None
 
 
 def query_wants_regional_mineral_overview(query: str) -> bool:
-    """Consulta que debe resolverse a producción minera departamental (no LME)."""
+    """Consulta que debe resolverse a la producción departamental de un producto."""
     if not extract_commodity_from_query(query):
         return False
     if query_wants_quotes(query) and not query_wants_production_volume(query):
@@ -93,28 +88,18 @@ def query_wants_regional_mineral_overview(query: str) -> bool:
 
 
 def list_regional_mineral_products() -> dict[str, int]:
-    """Productos mineros con desglose departamental en el catálogo (conteo de deptos)."""
-    from app.catalog.metadata_catalog import get_catalog
+    """Productos con desglose departamental en el catálogo (conteo de departamentos)."""
+    from app.catalog.series_ranker import get_index, regional_products
 
-    cat = get_catalog()
+    idx = get_index()
+    products = regional_products()
     counts: dict[str, int] = {}
-    seen: dict[str, set[str]] = {}
-    for meta in cat._by_code.values():  # noqa: SLF001
-        if not meta.code.upper().endswith("DM"):
-            continue
-        name = meta.name_short or meta.name
-        if not series_looks_departmental(name):
-            continue
-        if not _is_mineral_production_group(meta.group or "", meta.category_label or ""):
-            continue
-        prod = _departmental_product(name)
-        dept = name.split(" - ", 1)[1].split("(")[0].strip()
-        if not prod or _norm(dept) in ("total", "nacional"):
-            continue
-        key = prod.strip()
-        seen.setdefault(key, set()).add(_norm(dept))
-    for prod, depts in seen.items():
-        counts[prod] = len(depts)
+    for key, members in idx.families.items():
+        head = key[1].split(" - ", 1)[0].strip() if " - " in key[1] else ""
+        for root, label in products.items():
+            if _norm(head) == _norm(label):
+                n = len([d for d in members if d])
+                counts[label] = max(counts.get(label, 0), n)
     return counts
 
 
@@ -133,6 +118,12 @@ def query_suggests_regional_commodity(query: str) -> bool:
 def query_wants_quotes(query: str) -> bool:
     q = _norm(query)
     return any(h in q for h in _QUOTE_HINTS)
+
+
+# --- Heurísticas de TEXTO de la ficha RAG -------------------------------------------
+# ``series_document`` las usa para escribir las etiquetas de cada ficha. Se conservan
+# tal cual: cambiarlas cambia el texto (y el hash) de ~17 000 fichas y obligaría a
+# re-embeber todo el índice denso. El enrutamiento ya no depende de ellas.
 
 
 def series_looks_like_lme_quote(name: str, group: str = "", category: str = "") -> bool:
@@ -155,26 +146,41 @@ def _departmental_product(name: str) -> str | None:
     return name.split(" - ", 1)[0].strip()
 
 
+def _is_quote(code: str) -> bool:
+    """Cotización según el catálogo (grupo o categoría de cotizaciones)."""
+    from app.catalog.series_ranker import get_index
+
+    f = get_index().features.get(code)
+    return bool(f and ("cotizacion" in f.group_toks or "cotizacion" in f.cat_toks))
+
+
+def _is_regional_member(code: str) -> bool:
+    """Serie de un departamento concreto (Geografía = RE y un departamento en el nombre)."""
+    from app.catalog.series_ranker import get_index
+
+    f = get_index().features.get(code)
+    return bool(f and f.regional and len(f.departments) == 1)
+
+
 def expand_query_for_rag(query: str) -> str:
-    """Añade contexto semántico a la consulta de embedding (sin mapeos fijos)."""
+    """Añade contexto semántico a la consulta de embedding (sin mapeos fijos).
+
+    Desactivado por defecto en la fusión híbrida (ver ``_HYBRID_EXPAND_*``).
+    """
     parts = [query.strip()]
     if query_wants_production_volume(query):
-        parts.append(
-            "producción minera volumen toneladas extracción por departamento región"
-        )
+        parts.append("producción volumen por departamento región")
     if query_wants_regional_breakdown(query):
         parts.append("desagregación departamental regional comparación entre regiones")
-    if query_suggests_regional_commodity(query):
-        parts.append("producción minera por departamento región Cusco Arequipa Cajamarca")
     if query_wants_quotes(query) and not query_wants_production_volume(query):
-        parts.append("cotización internacional LME precio commodity")
+        parts.append("cotización internacional precio")
     return " ".join(parts)
 
 
 def _rerank_series_hits(
     query: str, hits: list[dict], *, base_key: str | None = None
 ) -> list[dict]:
-    """Reordena con bonificaciones heurísticas (producción, regional, cotización).
+    """Reordena con bonificaciones (producción, regional, cotización) según el catálogo.
 
     ``base_key``: campo con el puntaje base (p. ej. el puntaje híbrido RRF normalizado);
     por defecto se usa ``1 - rag_distance``.
@@ -190,21 +196,17 @@ def _rerank_series_hits(
         else:
             dist = h.get("rag_distance")
             score = 1.0 - float(1.0 if dist is None else dist)
-        name = h.get("name_short") or h.get("name", "")
-        group = h.get("group") or h.get("category_label") or ""
-        blob = _norm(f"{name} {group}")
-
-        if wants_prod and series_looks_like_lme_quote(name, group):
+        code = str(h.get("code", "")).upper()
+        quote = _is_quote(code)
+        regional = _is_regional_member(code)
+        if wants_prod and quote:
             score -= 0.45
-        if wants_prod and series_looks_departmental(name):
+        if wants_prod and regional:
             score += 0.30
-        if wants_reg and series_looks_departmental(name):
+        if wants_reg and regional:
             score += 0.28
-        if wants_quote and series_looks_like_lme_quote(name, group):
+        if wants_quote and quote:
             score += 0.20
-        if wants_prod and any(k in blob for k in ("produccion minera", "tonelada", "tm.f")):
-            score += 0.15
-
         scored.append((score, h))
 
     scored.sort(key=lambda x: x[0], reverse=True)
@@ -223,8 +225,8 @@ def expand_regional_candidates(
     limit: int = 35,
 ) -> list[dict]:
     """
-    Si la consulta pide desagregación regional, añade series hermanas del catálogo
-    (mismo producto, distinto departamento) detectadas desde los hits RAG.
+    Si la consulta pide desagregación regional, añade las series hermanas (misma familia
+    regional del catálogo, distinto departamento) de los primeros hits.
     """
     if not query_wants_regional_breakdown(query) and not query_suggests_regional_commodity(
         query
@@ -232,61 +234,26 @@ def expand_regional_candidates(
         return hits
 
     from app.catalog.metadata_catalog import get_catalog
+    from app.catalog.series_ranker import get_index
 
-    products: set[str] = set()
-    for h in hits[:8]:
-        name = h.get("name_short") or h.get("name", "")
-        prod = _departmental_product(name)
-        if prod:
-            products.add(_norm(prod))
-
-    commodity = extract_commodity_from_query(query)
-    if commodity:
-        products.add(commodity)
-    if not products:
-        q = _norm(query)
-        for token in re.findall(r"[a-záéíóúñ]{4,}", q):
-            products.add(_norm(token))
-
+    idx = get_index()
     cat = get_catalog()
-    extra: list[dict] = []
+    keys = []
+    for h in hits[:8]:
+        key = idx.family_of.get(str(h.get("code", "")).upper())
+        if key and key not in keys:
+            keys.append(key)
     seen = {h["code"] for h in hits if h.get("code")}
-
-    for meta in cat._by_code.values():  # noqa: SLF001
-        name = meta.name_short or meta.name
-        if not series_looks_departmental(name):
-            continue
-        prod = _departmental_product(name)
-        if not prod or _norm(prod) not in products:
-            continue
-        if meta.code in seen:
-            continue
-        if query_wants_production_volume(query) and series_looks_like_lme_quote(
-            name, meta.group or "", meta.category_label or ""
-        ):
-            continue
-        seen.add(meta.code)
-        extra.append(meta.to_api_dict())
-
     combined = list(hits)
-    for row in extra:
-        if len(combined) >= limit:
-            break
-        combined.append(row)
+    for key in keys:
+        for dept, code in sorted(idx.families.get(key, {}).items()):
+            if not dept or code in seen or len(combined) >= limit:
+                continue
+            meta = cat.get(code)
+            if meta:
+                seen.add(code)
+                combined.append(meta.to_api_dict())
     return combined[:limit]
-
-
-def _is_mineral_production_group(group: str, category: str = "") -> bool:
-    blob = _norm(f"{group} {category}")
-    return any(
-        k in blob
-        for k in (
-            "produccion minera",
-            "produccion de productos mineros",
-            "productos mineros segun departamentos",
-            "informacion estadistica regional",
-        )
-    )
 
 
 def find_departmental_production_codes(
@@ -295,100 +262,50 @@ def find_departmental_production_codes(
     max_regions: int = 6,
 ) -> list[str]:
     """
-    Busca en el catálogo series «Producto - Departamento» de producción minera,
-    excluyendo LME/Total. Prioriza frecuencia mensual (código RD*DM).
+    Series departamentales («Producto - Departamento») del producto nombrado, una por
+    departamento, desde las familias regionales del catálogo; mensual si existe.
     Si la consulta nombra departamento(s), limita el resultado a esos.
     """
+    from app.catalog.series_ranker import regional_codes_for, regional_products
+
     commodity = extract_commodity_from_query(query)
     if not commodity:
         return []
-
-    dept_filter: set[str] = set()
+    dept_filter: list[str] = []
     try:
         from app.nlq.geography import detect_departments
 
-        dept_filter = set(detect_departments(query))
+        dept_filter = detect_departments(query)
     except Exception:
         pass
-
-    from app.catalog.metadata_catalog import get_catalog
-
-    cat = get_catalog()
-    by_dept: dict[str, str] = {}
-
-    for meta in cat._by_code.values():  # noqa: SLF001
-        name = meta.name_short or meta.name
-        if not series_looks_departmental(name):
-            continue
-        if series_looks_like_lme_quote(name, meta.group or "", meta.category_label or ""):
-            continue
-        prod = _departmental_product(name)
-        if not prod or _norm(prod) != commodity:
-            continue
-        if not _is_mineral_production_group(meta.group or "", meta.category_label or ""):
-            continue
-        dept_part = name.split(" - ", 1)[1].split("(")[0].strip()
-        if _norm(dept_part) in ("total", "nacional"):
-            continue
-        dept_key = _norm(dept_part)
-        if dept_filter:
-            if dept_key not in dept_filter:
-                continue
-        code = meta.code.upper()
-        is_monthly = code.endswith("DM")
-        existing = by_dept.get(dept_key)
-        if existing is None:
-            by_dept[dept_key] = code
-        elif is_monthly and not existing.endswith("DM"):
-            by_dept[dept_key] = code
-
-    return sorted(by_dept.values())[:max_regions]
+    label = regional_products().get(commodity, commodity)
+    text = query if _norm(label) in _norm(query) else f"{query} {label}"
+    return sorted(regional_codes_for(
+        f"produccion {text}", departments=dept_filter or None, max_regions=max_regions
+    ))
 
 
 def should_force_regional_overview(query: str, series: list[str]) -> bool:
-    """True si la consulta pide desglose regional pero el plan devolvió LME o una sola serie."""
-    from app.catalog.metadata_catalog import get_catalog
-
+    """True si la consulta pide desglose regional pero el plan devolvió una cotización o
+    una sola serie."""
     wants = query_wants_regional_mineral_overview(query)
     if not wants:
         return False
-
     try:
         from app.nlq.geography import detect_departments
 
-        depts = detect_departments(query)
-        if len(depts) == 1:
+        if len(detect_departments(query)) == 1:
             return False
     except Exception:
         pass
-
-    cat = get_catalog()
-    dept_count = 0
-    for code in series:
-        meta = cat.get(code)
-        if meta and series_looks_departmental(meta.name_short or meta.name):
-            if not series_looks_like_lme_quote(
-                meta.name_short or meta.name, meta.group or "", meta.category_label or ""
-            ):
-                dept_count += 1
+    dept_count = sum(1 for code in series if _is_regional_member(code) and not _is_quote(code))
     if dept_count >= 2:
         return False
-
-    if len(series) == 1:
-        meta = cat.get(series[0])
-        if meta and series_looks_like_lme_quote(
-            meta.name_short or meta.name, meta.group or "", meta.category_label or ""
-        ):
-            return True
-        if wants and dept_count < 2:
-            return True
-    elif wants and dept_count < 2:
-        return True
-    return False
+    return True
 
 
 def apply_regional_overview_if_needed(query: str, outcome: object) -> object:
-    """Red de seguridad: sustituye LME/serie única por overview departamental del catálogo."""
+    """Red de seguridad: sustituye cotización/serie única por el panorama departamental."""
     from app.catalog.series_catalog import validate_codes
 
     if not should_force_regional_overview(query, outcome.series):
@@ -404,7 +321,7 @@ def apply_regional_overview_if_needed(query: str, outcome: object) -> object:
     outcome.analysis_type = "overview"
     outcome.explanation = (
         f"Producción de {commodity} por departamento ({len(valid)} regiones), "
-        "series regionales del BCRP (no cotización internacional LME)."
+        "series regionales del BCRP (no cotización internacional)."
     )
     return outcome
 
@@ -492,10 +409,37 @@ def _content_hash(text: str) -> str:
 
 
 def is_rag_available() -> bool:
-    """RAG operativo si hay BD y OpenAI configurados."""
+    """Recuperación DENSA operativa (pgvector + embeddings): requiere BD y OpenAI.
+
+    Es la condición para ``retrieve`` (glosario, metodología y fichas por similitud).
+    La recuperación de SERIES no depende de ella: ver ``is_series_retrieval_available``.
+    """
     from app.core.db import is_db_available
     from app.nlq.llm_orchestrator import is_openai_available
     return is_db_available() and is_openai_available()
+
+
+# Alias explícito: la parte densa del RAG híbrido.
+is_dense_rag_available = is_rag_available
+
+
+def is_lexical_rag_available() -> bool:
+    """Recuperación LÉXICA (BM25 en memoria sobre las fichas del catálogo).
+
+    No necesita OpenAI ni BD: solo el catálogo cargado y ``rank_bm25`` instalado.
+    """
+    try:
+        import rank_bm25  # noqa: F401
+        from app.catalog.metadata_catalog import get_catalog
+
+        return get_catalog().size > 0
+    except Exception:
+        return False
+
+
+def is_series_retrieval_available() -> bool:
+    """True si hay al menos una de las dos vías (densa o léxica) para recuperar series."""
+    return is_lexical_rag_available() or is_rag_available()
 
 
 async def embed_texts(texts: list[str]) -> list[list[float]]:
@@ -935,10 +879,11 @@ def fuse_series_candidates(
     """Fusiona el ranking denso y el BM25 y devuelve filas de candidato del catálogo.
 
     - ``dense_docs``: salida de ``retrieve`` (orden por distancia). Solo entran a la fusión
-      los que cumplen ``distancia <= max_distance``.
-    - Si ningún documento denso cumple el umbral se devuelve ``[]``: se conserva la
-      semántica previa de «sin series cercanas» (la usan los guardas de dominio y los
-      planificadores para caer a reglas); BM25 solo reordena/complementa.
+      los que cumplen ``distancia <= max_distance``. ``None`` o lista vacía = no hubo
+      ranking denso (sin OpenAI/BD, embeddings caídos o índice vacío): se usa SOLO BM25.
+    - Si el ranking denso existió pero ningún documento cumple el umbral se devuelve
+      ``[]``: es la señal «sin series cercanas» que usan la guardia de dominio y los
+      planificadores (p. ej. «receta de ceviche» con un acierto léxico casual).
     - Cada fila lleva ``rag_score`` (puntaje RRF normalizado a [0, 1], que define el
       orden), ``rag_distance`` si la serie apareció en el ranking denso y ``rag_origen``.
     """
@@ -946,7 +891,7 @@ def fuse_series_candidates(
 
     distances: dict[str, float] = {}
     dense_codes: list[str] = []
-    for doc in dense_docs:
+    for doc in dense_docs or []:
         code = str(doc.get("ref_id", "")).strip().upper()
         dist = doc.get("distance")
         if not code or code in distances or dist is None:
@@ -954,12 +899,14 @@ def fuse_series_candidates(
         distances[code] = float(dist)
         if float(dist) <= max_distance:
             dense_codes.append(code)
-    if not dense_codes:
+    dense_ran = bool(distances)
+    if dense_ran and not dense_codes:
         return []
 
     bm25_codes = [c for c, _ in bm25_hits]
-    fused = reciprocal_rank_fusion([dense_codes, bm25_codes], k=rrf_k)
-    max_score = 2.0 / (rrf_k + 1)  # primer lugar en ambas listas
+    rankings = [dense_codes, bm25_codes] if dense_ran else [bm25_codes]
+    fused = reciprocal_rank_fusion(rankings, k=rrf_k)
+    max_score = len(rankings) / (rrf_k + 1)  # primer lugar en todas las listas
     dense_set, bm25_set = set(dense_codes), set(bm25_codes)
 
     cat = get_catalog()
@@ -996,27 +943,42 @@ async def series_candidates_for_query(
     """
     Recupera series BCRP relevantes con búsqueda híbrida (BM25 + embeddings, fusión RRF)
     y las devuelve en formato de candidato (compatible con gather_catalog_candidates /
-    format_candidates_for_prompt). Si BM25 falla se usa solo el ranking denso.
+    format_candidates_for_prompt).
+
+    Degradación (cada vía es opcional):
+    - sin OpenAI/BD, o si los embeddings fallan → solo BM25 (no requiere red);
+    - si BM25 falla (p. ej. ``rank_bm25`` no instalado) → solo denso;
+    - si fallan ambas, se propaga el error del ranking denso (los llamadores lo manejan).
+    Coste: BM25 ~60-140 ms sobre ~17 000 fichas en memoria; pgvector ~3 s con red.
     """
-    if not is_rag_available():
+    dense_ok = is_rag_available()
+    lexical_ok = is_lexical_rag_available()
+    if not dense_ok and not lexical_ok:
         return []
 
     dense_text = expand_query_for_rag(query) if _HYBRID_EXPAND_DENSE else query
     bm25_text = expand_query_for_rag(query) if _HYBRID_EXPAND_BM25 else query
 
-    # Primero el ranking denso: si OpenAI/pgvector fallan, el error se propaga como antes
-    # (los llamadores ya lo manejan) sin gastar CPU en BM25. BM25 añade ~60-140 ms frente a
-    # ~3,4 s de pgvector (medido en evaluation/calibrar_hibrido.py).
-    dense_docs = await retrieve(
-        dense_text, k=_HYBRID_DEPTH, doc_types=["series"], max_distance=1.0
-    )
-    if not dense_docs:
-        return []
-    try:
-        bm25_hits = await bm25_rank_series(bm25_text, _HYBRID_DEPTH)
-    except Exception as exc:  # p. ej. rank_bm25 no instalado: se degrada a solo denso
-        print(f"[RAG] BM25 no disponible ({type(exc).__name__}): {exc}")
-        bm25_hits = []
+    dense_docs: list[dict] = []
+    dense_error: Exception | None = None
+    if dense_ok:
+        try:
+            dense_docs = await retrieve(
+                dense_text, k=_HYBRID_DEPTH, doc_types=["series"], max_distance=1.0
+            )
+        except Exception as exc:  # embeddings/pgvector caídos: se sigue con BM25
+            dense_error = exc
+            print(f"[RAG] Ranking denso no disponible ({type(exc).__name__}): {exc}")
+
+    bm25_hits: list[tuple[str, float]] = []
+    if lexical_ok:
+        try:
+            bm25_hits = await bm25_rank_series(bm25_text, _HYBRID_DEPTH)
+        except Exception as exc:  # p. ej. rank_bm25 no instalado: se degrada a solo denso
+            print(f"[RAG] BM25 no disponible ({type(exc).__name__}): {exc}")
+            bm25_hits = []
+    if dense_error is not None and not bm25_hits:
+        raise dense_error
     return fuse_series_candidates(
         query,
         dense_docs,
