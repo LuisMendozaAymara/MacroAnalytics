@@ -259,6 +259,58 @@ env\Scripts\python.exe evaluation/validate_golden_set.py --v2     # sale con có
 - sha256 de `data/golden_set_v2.jsonl`:
   `f880e1e0dd406665ab95563376659d23bb6a4687ffee2209d7dc8e1203ffcb4f`.
 
+## Nivel de detalle — `run_detalle.py` (conjunto `detalle_v1`)
+
+Mide hasta qué nivel de detalle llega la plataforma de extremo a extremo: consulta en lenguaje
+natural → plan (series, periodo, tipo de análisis) → datos de BCRPData → vistas → descripciones.
+
+**Conjunto** `data/detalle_v1.jsonl` (60 preguntas, 10 por nivel; **borrador para revisión del
+asesor**): N1 tema general · N2 indicador sin periodo · N3 indicador + periodo/medida precisa ·
+N4 componente/desagregación · N5 granular (departamento, commodity, serie diaria, subgrupo) ·
+N6 combinada/relacional (2–3 conceptos). Campos: `relevantes` (en N6, lista de grupos, uno por
+concepto), `principal_aceptable`, `periodo_esperado` {desde, hasta, tolerancia_meses,
+granularidad, relativo} o null, `tipo_esperado` (uno o varios de evolution/variation/point/
+comparison/overview) o null, `n_series_min`, `nota`.
+
+**Protocolo (anti-circularidad).** Preguntas redactadas para este conjunto (similitud con el golden
+set v1 por debajo de los umbrales de `config.yaml`; v2 no se abrió). Etiquetas tomadas solo del
+catálogo `backend/data/BCRPData-metadata.csv` y de la nomenclatura del BCRP. En N4/N5 la serie
+agregada **no** cuenta como relevante (se mide justamente si se pierde el detalle). Frases
+relativas resueltas contra 2026-10-17. `validar_detalle.py` verifica esquema, existencia de cada
+código, cobertura temporal según el catálogo y casi duplicados; `--congelar` escribe
+`data/detalle_v1.manifest.json` con el sha256 (canónico, fin de línea LF). El conjunto se congeló
+y se confirmó en git (commit `6908557`) **antes** de ejecutar el sistema por primera vez;
+`run_detalle.py` se niega a correr si el sha256 no coincide. Cambiar etiquetas = crear `detalle_v2`.
+
+**Modo sin LLM.** Por defecto (`--modo sin_llm`) el arnés fija `OPENAI_API_KEY=""` en el entorno de
+su propio proceso antes de cargar `backend/.env` (dotenv no sobrescribe; el archivo no se lee ni se
+toca), igual que el escenario «sin_clave» de `run_system.py`: `is_openai_available()` y
+`is_rag_available()` quedan en False y el planificador usa reglas + catálogo + BM25. El arnés aborta
+si la condición no se cumple y registra en la procedencia los clientes OpenAI construidos (0) y las
+llamadas reportadas. `--modo llm` corre el mismo conjunto con LLM sin cambiar código (exige
+`is_openai_available()` = True). Contexto web apagado salvo `--web`; trazas a BD anuladas.
+
+```powershell
+env\Scripts\python.exe evaluation/validar_detalle.py                       # validar (sin escribir)
+env\Scripts\python.exe evaluation/run_detalle.py ejecutar --etiqueta antes    # línea base (hecha)
+env\Scripts\python.exe evaluation/run_detalle.py ejecutar --etiqueta despues  # tras el refactor
+env\Scripts\python.exe evaluation/run_detalle.py comparar results/detalle_v1_antes_20261017-232537_02d9fcf.json results/detalle_v1_despues_<ts>_<commit>.json
+env\Scripts\python.exe evaluation/run_detalle.py resumen results/<archivo>.json  # regenera el .md
+```
+
+Opciones: `--audiencia` (profesional por defecto), `--pausa` (1 s entre preguntas, cortesía con
+BCRPData), `--solo d1_01,d2_03`, `--sin-verificacion`. Salidas en `results/`:
+`detalle_v1_<etiqueta>_<ts>_<commit>.json` (procedencia + registros + agregados), `.md` (tablas) y
+`_crudo.json.gz` (respuestas completas). `comparar` empareja por pregunta, aplica McNemar exacto por
+métrica binaria y Holm entre métricas, y escribe `detalle_v1_comparacion_<A>_vs_<B>_<ts>.md|json`.
+
+Métricas: acierto de serie / principal, cobertura multi-serie (N6), series suficientes
+(`n_series_min` ≥ 2), periodo correcto (|Δ| ≤ tolerancia en ambos extremos, AAAA-MM; o solo el año
+si la granularidad es anual), tipo correcto, vistas 3–6, vistas relacionales cuando hay ≥ 2 series,
+exactitud numérica con el instrumento OE4 (vistas relacionales excluidas) y latencia p50/p95; IC 95 %
+bootstrap (10 000 réplicas, semilla 42). Línea base y lectura:
+`results/detalle_v1_antes_RESUMEN.md`.
+
 ## Costos
 
 - Precios por 1M de tokens en `config.yaml` (gpt-4o-mini 0,15/0,60; gpt-4o 2,50/10,00;
