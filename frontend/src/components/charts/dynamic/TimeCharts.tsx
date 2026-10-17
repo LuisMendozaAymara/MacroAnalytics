@@ -10,9 +10,10 @@ import {
   areaBaseline,
   areaId,
   dateGroupTooltip,
-  timeExtent,
   verticalGradient,
 } from '@/lib/chartTheme'
+import { useLinkedDomain, useLinkedViews } from '../LinkedViewsContext'
+import { rowsInDomain, timeCrosshair } from '../linkedTime'
 import {
   Plot,
   seriesLegend,
@@ -50,13 +51,21 @@ const AREA_TOP_OPACITY = { single: 0.45, multi: 0.3 } as const
  * válidos vecinos.
  */
 export function TimeChart({ config, size, colors, variant }: ChartRendererProps & { variant: TimeVariant }) {
-  const series = useMemo(() => timeSeries(config, colors), [config, colors])
+  const fullSeries = useMemo(() => timeSeries(config, colors), [config, colors])
+  const allRows = useMemo(() => fullSeries.flatMap(s => s.rows), [fullSeries])
+  // Periodo compartido: dominio x y filas visibles (la escala y se ajusta a lo que se ve).
+  const domain = useLinkedDomain(allRows)
+  const series = useMemo(
+    () => fullSeries.map(s => ({ ...s, rows: rowsInDomain(s.rows, domain) })),
+    [fullSeries, domain],
+  )
+  const cursorBinding = useLinkedViews()?.cursorBinding
 
   const definition = useMemo(() => {
     const curve = variant === 'step' ? STEP_AFTER : SMOOTH
     // Base común para todas las áreas, relativa a los datos (no siempre 0).
     const baseline = areaBaseline(series.flatMap(s => s.rows.map(r => r.value)))
-    const marks = series.flatMap((s, i) => [
+    const seriesMarks = series.flatMap((s, i) => [
       ...(variant === 'area'
         ? [areaY(s.rows, {
             id: areaId(s.id), x: 'date', y1: baseline, y2: 'value',
@@ -65,6 +74,7 @@ export function TimeChart({ config, size, colors, variant }: ChartRendererProps 
         : []),
       lineY(s.rows, { id: s.id, x: 'date', y: 'value', stroke: s.color, strokeWidth: 2, curve }),
     ])
+    const marks = [...seriesMarks, timeCrosshair()]
     // Una fila por serie (por id, no por nombre visible); el área `areaId(s.id)`
     // se asocia sola a su serie.
     const labels = Object.fromEntries(series.map(s => [s.id, { label: s.name, series: s.id, color: s.color }]))
@@ -73,19 +83,20 @@ export function TimeChart({ config, size, colors, variant }: ChartRendererProps 
       marks,
       scales: {
         x: {
-          scale: scaleUtc().domain(timeExtent(series.flatMap(s => s.rows))),
+          scale: scaleUtc().domain([domain[0], domain[1]]),
           axis: timeAxis(size, config.x_label),
         },
         y: sizedValueScale(size, 'y', config.y_label),
       },
       gradients: variant === 'area' ? series.map((s, i) => verticalGradient(`dc-fill-${i}`, s.color, top)) : [],
+      cursor: cursorBinding,
       clip: true,
       focus: 'group-x',
       theme: CHART_THEME,
       tooltip: dateGroupTooltip(labels),
     })
-  }, [series, variant, size, config.x_label, config.y_label])
+  }, [series, domain, cursorBinding, variant, size, config.x_label, config.y_label])
 
   const legend = showSeriesLegend(config, size) ? seriesLegend(series, 'line') : []
-  return <Plot definition={definition} config={config} size={size} legend={legend} />
+  return <Plot definition={definition} config={config} size={size} legend={legend} linkTime />
 }

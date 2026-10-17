@@ -14,6 +14,10 @@ import FeaturedCharts from './FeaturedCharts'
 import { extractAllSeries, extractMainSeries } from '@/lib/seriesAnalytics'
 import { splitFeatured } from '@/lib/chartPickers'
 import { useLearningProfile } from '@/context/LearningProfileContext'
+import { timeExtent, toTimeRows } from '@/lib/chartTheme'
+import { LinkedViewsProvider } from './charts/LinkedViewsContext'
+import LinkedStatusBar from './charts/LinkedStatusBar'
+import TimelineBrush from './charts/TimelineBrush'
 
 interface Props {
   response: QueryResponse
@@ -28,6 +32,11 @@ export default function MultiResultPanel({ response }: Props) {
   // Destacados (marcados por el backend) y el resto, sin repetir gráficos.
   const { featured, rest } = useMemo(() => splitFeatured(response.charts ?? []), [response.charts])
   const { layout } = useLearningProfile().info
+  // Extensión de la serie principal: acota la ventana temporal compartida.
+  const extent = useMemo(
+    () => (main && main.dates.length > 0 ? timeExtent(toTimeRows(main.dates, main.values)) : null),
+    [main],
+  )
 
   if (!charts?.length) {
     return (
@@ -46,6 +55,7 @@ export default function MultiResultPanel({ response }: Props) {
   const isComparison = metadata.analysis_type === 'comparison' || (canCompare && !isOverview)
 
   return (
+    <LinkedViewsProvider charts={charts} extent={extent} resetToken={response}>
     <div className="space-y-4">
       {metadata.planner_explanation && (
         <div className="rounded-card border border-bcrp-blue/30 bg-bcrp-blue/10 px-4 py-3">
@@ -97,6 +107,13 @@ export default function MultiResultPanel({ response }: Props) {
         </>
       )}
 
+      {/* Línea de tiempo: el periodo elegido filtra todos los gráficos de tiempo */}
+      {main && (
+        <div className="card px-3 py-2.5">
+          <TimelineBrush main={main} />
+        </div>
+      )}
+
       <FeaturedCharts charts={featured} />
 
       {/* Gráfico principal interactivo (serie con más detalle) */}
@@ -121,6 +138,9 @@ export default function MultiResultPanel({ response }: Props) {
         />
       )}
 
+      {/* Estado vinculado (periodo / fecha fijada), siempre visible */}
+      <LinkedStatusBar />
     </div>
+    </LinkedViewsProvider>
   )
 }

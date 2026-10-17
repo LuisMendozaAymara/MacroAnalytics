@@ -15,7 +15,6 @@ import {
   seriesColor,
   signedBarMarks,
   styledTooltip,
-  timeExtent,
   toTimeRows,
   type TimeRow,
 } from '@/lib/chartTheme'
@@ -31,6 +30,8 @@ import {
   timeSeries,
   type ChartRendererProps,
 } from './frame'
+import { useLinkedDomain, useLinkedViews } from '../LinkedViewsContext'
+import { rowsInDomain, timeCrosshair } from '../linkedTime'
 
 /** Fracción de cada período que queda vacía a cada lado de la barra (separación entre barras). */
 const BAR_GAP = 0.12
@@ -68,7 +69,11 @@ function groupSpan(r: TimeRow, k: number, n: number): { x1: Date; x2: Date } {
 
 export function SignedBarChart({ config, size }: ChartRendererProps) {
   const s = config.series[0]
-  const rows = useMemo(() => toTimeRows(s.dates, s.values).map(r => ({ ...r, ...barSpan(r) })), [s])
+  const allRows = useMemo(() => toTimeRows(s.dates, s.values).map(r => ({ ...r, ...barSpan(r) })), [s])
+  // Periodo compartido: solo las barras que empiezan dentro (la escala y se ajusta).
+  const domain = useLinkedDomain(allRows, { includeEnd: true })
+  const rows = useMemo(() => rowsInDomain(allRows, domain, { includeEnd: true }), [allRows, domain])
+  const cursorBinding = useLinkedViews()?.cursorBinding
 
   const definition = useMemo(() => {
     // Etiquetas "+x,xx%" sobre cada barra solo cuando caben.
@@ -87,32 +92,42 @@ export function SignedBarChart({ config, size }: ChartRendererProps) {
               labelMark(rows.filter(r => r.value < 0), 'down-label', 13),
             ]
           : []),
+        timeCrosshair(),
       ],
       scales: {
         x: {
-          scale: scaleUtc().domain(timeExtent(rows, { includeEnd: true })),
+          scale: scaleUtc().domain([domain[0], domain[1]]),
           axis: timeAxis(size, config.x_label),
         },
         y: sizedValueScale(size, 'y', config.y_label),
       },
+      cursor: cursorBinding,
       clip: true,
       focus: 'group-x',
       theme: CHART_THEME,
       tooltip: dateGroupTooltip({ 'signed-up': series, 'signed-down': series }),
     })
-  }, [rows, s.name, size, config.x_label, config.y_label])
+  }, [rows, domain, cursorBinding, s.name, size, config.x_label, config.y_label])
 
-  return <Plot definition={definition} config={config} size={size} />
+  return <Plot definition={definition} config={config} size={size} linkTime />
 }
 
 // ── Barras agrupadas / de nivel (una barra por serie en cada período) ────────
 
 export function GroupedBarChart({ config, size, colors, opacity }: ChartRendererProps & { opacity: number }) {
-  const series = useMemo(() => timeSeries(config, colors), [config, colors])
+  const fullSeries = useMemo(() => timeSeries(config, colors), [config, colors])
+  const allRows = useMemo(() => fullSeries.flatMap(s => s.rows), [fullSeries])
+  // Periodo compartido: solo los períodos que empiezan dentro (la escala y se ajusta).
+  const domain = useLinkedDomain(allRows, { includeEnd: true })
+  const series = useMemo(
+    () => fullSeries.map(s => ({ ...s, rows: rowsInDomain(s.rows, domain, { includeEnd: true }) })),
+    [fullSeries, domain],
+  )
+  const cursorBinding = useLinkedViews()?.cursorBinding
 
   const definition = useMemo(() => {
     const n = Math.max(1, series.length)
-    const marks = series.map((s, k) =>
+    const bars = series.map((s, k) =>
       rect(
         s.rows.map(r => ({ date: r.date, value: r.value, ...groupSpan(r, k, n) })),
         {
@@ -123,23 +138,24 @@ export function GroupedBarChart({ config, size, colors, opacity }: ChartRenderer
     )
     const labels = Object.fromEntries(series.map(s => [s.id, { label: s.name, series: s.id }]))
     return defineChart({
-      marks,
+      marks: [...bars, timeCrosshair()],
       scales: {
         x: {
-          scale: scaleUtc().domain(timeExtent(series.flatMap(s => s.rows), { includeEnd: true })),
+          scale: scaleUtc().domain([domain[0], domain[1]]),
           axis: timeAxis(size, config.x_label),
         },
         y: sizedValueScale(size, 'y', config.y_label),
       },
+      cursor: cursorBinding,
       clip: true,
       focus: 'group-x',
       theme: CHART_THEME,
       tooltip: dateGroupTooltip(labels),
     })
-  }, [series, opacity, size, config.x_label, config.y_label])
+  }, [series, domain, cursorBinding, opacity, size, config.x_label, config.y_label])
 
   const legend = showSeriesLegend(config, size) ? seriesLegend(series, 'box') : []
-  return <Plot definition={definition} config={config} size={size} legend={legend} />
+  return <Plot definition={definition} config={config} size={size} legend={legend} linkTime />
 }
 
 // ── Cascada ──────────────────────────────────────────────────────────────────

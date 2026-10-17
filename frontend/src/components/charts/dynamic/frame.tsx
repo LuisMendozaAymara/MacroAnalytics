@@ -1,7 +1,8 @@
 'use client'
 
+import { useCallback } from 'react'
 import type { ChartProps } from '@tanstack/charts/react/core'
-import type { ChartValue } from '@tanstack/charts/types'
+import type { ChartPoint, ChartValue } from '@tanstack/charts/types'
 import type { ChartConfig } from '@/types'
 import {
   cleanAxis,
@@ -15,6 +16,7 @@ import {
 } from '@/lib/chartTheme'
 import AnimatedChart from '../AnimatedChart'
 import ChartLegend, { type LegendItem } from '../ChartLegend'
+import { useLinkedViews } from '../LinkedViewsContext'
 
 /**
  * Piezas comunes de los renderizadores de DynamicChart: tamaños, ejes según el
@@ -143,6 +145,7 @@ export function Plot<TDatum, TX extends ChartValue, TY extends ChartValue>({
   size,
   legend = [],
   ariaLabel,
+  linkTime = false,
 }: {
   definition: ChartProps<TDatum, TX, TY>['definition']
   config: ChartConfig
@@ -150,8 +153,26 @@ export function Plot<TDatum, TX extends ChartValue, TY extends ChartValue>({
   legend?: readonly LegendItem[]
   /** Por defecto el título del config. */
   ariaLabel?: string
+  /**
+   * Gráfico de tiempo vinculado: al fijar una fecha (clic o Enter sobre una
+   * barra o punto) lleva al gráfico principal enfocado en ese período.
+   */
+  linkTime?: boolean
 }) {
+  const linked = useLinkedViews()
   const hasLegend = legend.length > 0
+  const drillTo = linkTime ? linked?.drillTo : undefined
+  const cursor = linked?.cursor
+  const onSelect = useCallback(
+    (point: ChartPoint<TDatum, TX, TY> | null) => {
+      const x = point?.xValue
+      // El mismo clic que fija el cursor compartido lo suelta si ya estaba fijado:
+      // solo se profundiza cuando, tras el clic, queda fijado.
+      if (!drillTo || !(x instanceof Date) || cursor?.getState()?.pinned !== true) return
+      drillTo(x)
+    },
+    [drillTo, cursor],
+  )
   return (
     <div className="text-bcrp-dark-text">
       {hasLegend && (
@@ -163,7 +184,12 @@ export function Plot<TDatum, TX extends ChartValue, TY extends ChartValue>({
         definition={definition}
         height={plotHeight(size, hasLegend)}
         ariaLabel={ariaLabel ?? config.title}
-        ariaDescription={config.description}
+        ariaDescription={
+          drillTo
+            ? `${config.description} Clic o Enter sobre un período lo fija en todos los gráficos y abre el gráfico principal.`
+            : config.description
+        }
+        onSelect={drillTo ? onSelect : undefined}
       />
     </div>
   )

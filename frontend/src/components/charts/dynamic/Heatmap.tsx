@@ -8,16 +8,31 @@ import { scaleLinear as d3ScaleLinear } from 'd3-scale'
 import type { ChartConfig } from '@/types'
 import { CHART_COLORS, CHART_THEME, formatNumber, styledTooltip } from '@/lib/chartTheme'
 import { Plot, isDashboard, sizedAxis, type ChartRendererProps } from './frame'
+import { useSharedTimeWindow } from '../LinkedViewsContext'
+import { yearInWindow } from '../linkedTime'
 
 /** Escala azul (bajo = azul intenso, alto = celeste muy claro), legible sobre fondo oscuro. */
 const HEATMAP_STOPS = ['#1d4ed8', CHART_COLORS.blue, '#e0f2fe']
 
-/** Mapa de calor año × mes. */
+/** Opacidad de las celdas de años fuera del periodo seleccionado. */
+const OUTSIDE_OPACITY = 0.22
+
+interface HeatCell {
+  month: string
+  year: string
+  value: number
+}
+
+/**
+ * Mapa de calor año × mes. No tiene eje de fechas continuo, así que no sigue
+ * el cursor; con un periodo seleccionado atenúa los años que quedan fuera.
+ */
 export function HeatmapChart({ config, size, hm }: ChartRendererProps & { hm: NonNullable<ChartConfig['heatmap']> }) {
   const name = config.series[0]?.name ?? config.title
+  const [timeWindow] = useSharedTimeWindow()
 
   const cells = useMemo(() => {
-    const out: { month: string; year: string; value: number }[] = []
+    const out: HeatCell[] = []
     hm.y.forEach((year, yi) => {
       hm.x.forEach((month, xi) => {
         const value = hm.z[yi]?.[xi]
@@ -35,8 +50,17 @@ export function HeatmapChart({ config, size, hm }: ChartRendererProps & { hm: No
     const colorScale = d3ScaleLinear<string>()
       .domain([min, (min + max) / 2, max])
       .range(HEATMAP_STOPS)
+    // Dos marks (dentro / fuera del periodo) con la misma escala de color.
+    const inside = timeWindow ? cells.filter(c => yearInWindow(c.year, timeWindow)) : cells
+    const outside = timeWindow ? cells.filter(c => !yearInWindow(c.year, timeWindow)) : []
+    const groups: Record<string, readonly HeatCell[]> = { cells: inside, 'cells-out': outside }
     return defineChart({
-      marks: [cell(cells, { id: 'cells', x: 'month', y: 'year', color: 'value', inset: 1.5, radius: 3 })],
+      marks: [
+        cell(inside, { id: 'cells', x: 'month', y: 'year', color: 'value', inset: 1.5, radius: 3 }),
+        cell(outside, {
+          id: 'cells-out', x: 'month', y: 'year', color: 'value', inset: 1.5, radius: 3, fillOpacity: OUTSIDE_OPACITY,
+        }),
+      ],
       scales: {
         x: {
           scale: () => scaleBand<string>().domain(hm.x).padding(0),
@@ -57,7 +81,8 @@ export function HeatmapChart({ config, size, hm }: ChartRendererProps & { hm: No
       focus: 'nearest',
       theme: CHART_THEME,
       tooltip: styledTooltip(points => {
-        const c = cells[points[0]?.datumIndex ?? -1]
+        const p = points[0]
+        const c = p ? groups[p.markId]?.[p.datumIndex] : undefined
         if (!c) return { rows: [] }
         return {
           title: `${c.month} ${c.year}`,
@@ -65,7 +90,7 @@ export function HeatmapChart({ config, size, hm }: ChartRendererProps & { hm: No
         }
       }),
     })
-  }, [cells, hm, size, config.unit, name])
+  }, [cells, timeWindow, hm, size, config.unit, name])
 
   return <Plot definition={definition} config={config} size={size} />
 }
