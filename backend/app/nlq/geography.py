@@ -105,103 +105,31 @@ _DEPARTMENTS: dict[str, dict] = {
 }
 
 
-# Temas SIN desagregación departamental en el BCRP (solo nacional / Lima).
-# Se detectan para AVISAR al usuario en lugar de devolver silenciosamente el dato nacional.
-_NATIONAL_ONLY_THEMES: list[dict] = [
-    {
-        "label": "inflación / IPC",
-        "keywords": ["inflacion", "ipc", "indice de precios", "precios al consumidor", "costo de vida", "canasta"],
-        "note": "El BCRP solo publica el IPC e inflación para Lima Metropolitana; no hay una serie de inflación por departamento.",
-        "national_codes": ["PN01271PM", "PN01270PM"],
-    },
-    {
-        "label": "tipo de cambio",
-        "keywords": ["tipo de cambio", "dolar", "cambio del dolar", "tc bancario"],
-        "note": "El tipo de cambio es un precio de mercado nacional; el BCRP no lo desagrega por departamento.",
-        "national_codes": ["PN01207PM", "PN01218PM"],
-    },
-    {
-        "label": "tasa de referencia / política monetaria",
-        "keywords": ["tasa de referencia", "tasa de interes de referencia", "politica monetaria"],
-        "note": "La tasa de referencia es un instrumento de política monetaria nacional; no tiene versión departamental.",
-        "national_codes": ["PD04722MM"],
-    },
-    {
-        "label": "PBI agregado",
-        "keywords": ["pbi", "producto bruto interno", "producto bruto", "actividad economica", "actividad economica"],
-        "note": (
-            "El BCRP publica el PBI mensual solo a nivel nacional. Para el detalle regional puedes usar "
-            "indicadores departamentales como producción minera, electricidad, crédito, exportaciones o recaudación."
-        ),
-        "national_codes": ["PN01728AM"],
-    },
-]
+# Los temas con y sin desagregación departamental ya no son listas escritas a mano:
+# salen del catálogo. Una serie es regional si su «Geografía» es RE; las series del
+# mismo indicador en distintos departamentos forman una «familia regional»
+# (``app.catalog.series_ranker``). Si lo pedido no tiene familia regional pero sí serie
+# nacional, el BCRP no lo publica por departamento («inflación en Arequipa»).
 
 
-# Temas CON desagregación departamental: (etiqueta, término de grupo en el catálogo, keywords de intención)
-_DEPT_THEMES: list[dict] = [
-    {
-        "label": "Producción minera",
-        "group": "produccion de productos mineros segun departamentos",
-        "keywords": ["mineria", "minero", "mineral", "cobre", "oro", "plata", "zinc", "plomo", "estano", "hierro", "molibdeno", "produccion minera"],
-        "subitems": ["cobre", "oro", "plata", "zinc", "plomo", "estano", "hierro", "molibdeno"],
-    },
-    {
-        "label": "Producción de electricidad",
-        "group": "produccion de electricidad por departamento",
-        "keywords": ["electricidad", "energia electrica", "generacion electrica", "gwh"],
-    },
-    {
-        "label": "Venta de energía eléctrica",
-        "group": "venta de energia electrica por departamento",
-        "keywords": ["venta de energia", "consumo electrico", "consumo de energia"],
-    },
-    {
-        "label": "Crédito del sistema financiero",
-        "group": "credito directo del sistema financiero al sector privado por departamentos",
-        "keywords": ["credito", "creditos", "prestamo", "prestamos", "colocaciones"],
-    },
-    {
-        "label": "Depósitos del sistema financiero",
-        "group": "depositos en el sistema financiero por departamentos",
-        "keywords": ["deposito", "depositos", "ahorro", "ahorros"],
-    },
-    {
-        "label": "Turismo (arribos a hospedajes)",
-        "group": "arribos a los establecimientos de hospedaje segun departamentos",
-        "keywords": ["turismo", "turista", "hospedaje", "hotel", "arribo", "arribos", "pernoctacion"],
-    },
-    {
-        "label": "Recaudación tributaria (SUNAT)",
-        "group": "ingresos tributarios recaudados por sunat",
-        "keywords": ["recaudacion", "sunat", "tributo", "tributos", "impuesto", "igv", "renta"],
-    },
-    {
-        "label": "Exportaciones",
-        "group": "exportaciones por departamento",
-        "keywords": ["exportacion", "exportaciones", "export", "envios al exterior"],
-    },
-    {
-        "label": "Gasto de gobiernos locales",
-        "group": "gastos no financieros de gobiernos locales por departamentos",
-        "keywords": ["gasto", "gasto publico", "gobierno local", "municipal", "municipalidad"],
-    },
-    {
-        "label": "Inversión pública",
-        "group": "inversion bruta fija",
-        "keywords": ["inversion", "inversion publica", "obra publica", "obras"],
-    },
-    {
-        "label": "Afiliados al SPP (pensiones)",
-        "group": "afiliados activos del sistema privado de pensiones por departamentos",
-        "keywords": ["pension", "pensiones", "afiliado", "afiliados", "spp", "afp"],
-    },
-    {
-        "label": "Desembarque de anchoveta (pesca)",
-        "group": "desembarque de anchoveta",
-        "keywords": ["anchoveta", "pesca", "desembarque", "harina de pescado", "pesquero"],
-    },
-]
+@lru_cache(maxsize=1)
+def department_alias_patterns() -> list[tuple[str, re.Pattern]]:
+    """(departamento canónico, patrón de sus alias) para reconocerlos en los nombres y
+    grupos del catálogo (texto ya normalizado sin tildes)."""
+    out: list[tuple[str, re.Pattern]] = []
+    for canon, info in _DEPARTMENTS.items():
+        aliases = sorted({_norm(a) for a in [*info["aliases"], canon]}, key=len, reverse=True)
+        out.append((canon, re.compile(r"\b(" + "|".join(re.escape(a) for a in aliases) + r")\b")))
+    return out
+
+
+def department_alias_words(depts: list[str] | tuple[str, ...]) -> frozenset[str]:
+    """Palabras de los alias de los departamentos dados («la libertad» → la, libertad)."""
+    words: set[str] = set()
+    for canon in depts:
+        for alias in [*_dept_aliases(canon), canon]:
+            words.update(_norm(alias).split())
+    return frozenset(words)
 
 
 @dataclass
@@ -270,7 +198,7 @@ def detect_departments(query: str) -> list[str]:
     return found
 
 
-def is_lima_macro_reference(depts: list[str], theme: Optional[dict]) -> bool:
+def is_lima_macro_reference(depts: list[str], theme: Optional[object]) -> bool:
     """True si «Lima» es solo la geografía de un indicador macro, no un departamento.
 
     Lima Metropolitana es el ámbito propio del IPC, la inflación y el empleo/desempleo
@@ -291,227 +219,258 @@ def _dept_aliases(canon: str) -> list[str]:
     return _DEPARTMENTS.get(canon, {}).get("aliases", [canon])
 
 
-def _is_departmental(meta: SeriesMeta) -> bool:
-    g = _norm(meta.group)
-    # Excluir "venta de departamentos por distrito" (inmuebles), no es geográfico.
-    if "venta de departamentos" in g:
-        return False
-    return "departamento" in g
+@dataclass
+class RegionalTheme:
+    """Familia regional del catálogo que responde a la consulta (mismo indicador en
+    varios departamentos, columna Geografía = RE)."""
+
+    key: tuple[str, str, str]
+    label: str
+    members: dict[str, str]  # departamento canónico → código ("" = total/agregado)
+    product: str  # «cobre» si las series son «Cobre - <Depto>»; "" si no hay sub-ítem
+    ref_code: str
 
 
-def _name_matches_dept(meta: SeriesMeta, canon: str) -> bool:
-    blob = _norm(f"{meta.name} {meta.group}")
-    return any(re.search(r"\b" + re.escape(a) + r"\b", blob) for a in _dept_aliases(canon))
+def _family_label(code: str) -> str:
+    meta = get_catalog().get(code)
+    if not meta:
+        return code
+    label = re.split(r"\s*\(", meta.group or meta.name_short, maxsplit=1)[0].strip()
+    return label or meta.name_short
+
+
+def _family_product(key: tuple[str, str, str]) -> str:
+    name = key[1]
+    if " - " not in name:
+        return ""
+    return name.split(" - ", 1)[0].split("(")[0].strip()
+
+
+def _ranked_regional(query: str, depts: list[str], limit: int = 60):
+    from app.catalog import series_ranker as sr
+
+    idx = sr.get_index()
+    intent = sr.parse_query(query)
+    if not intent.groups:
+        return intent, []
+    intent.departments = list(depts) or intent.departments
+    pool: list[str] = []
+    for d in depts:
+        pool.extend(sr.department_series(d))
+    if not pool:
+        pool = list(idx.family_of)
+    return intent, sr.rank(query, limit=limit, intent=intent, restrict=pool)
+
+
+def _detect_theme(query: str, depts: Optional[list[str]] = None) -> Optional[RegionalTheme]:
+    """Familia regional que mejor cubre los conceptos de la consulta (o None)."""
+    from app.catalog import series_ranker as sr
+
+    q = normalize_query_tokens(query)
+    depts = depts if depts is not None else detect_departments(query)
+    _intent, ranked = _ranked_regional(q, depts)
+    if not ranked or ranked[0].coverage < sr.CONFIDENT_COVERAGE:
+        return None
+    idx = sr.get_index()
+    top = ranked[0]
+    key = idx.family_of.get(top.code)
+    if key is None:
+        return None
+    return RegionalTheme(
+        key=key,
+        label=_family_label(top.code),
+        members=dict(idx.families.get(key, {})),
+        product=_family_product(key),
+        ref_code=top.code,
+    )
+
+
+def _sibling_products(query: str, theme: RegionalTheme, dept: str) -> list[str]:
+    """Otras familias del MISMO grupo que empatan con la elegida y solo difieren en el
+    producto («Cobre - Cusco», «Oro - Cusco»…): la consulta no dijo cuál. Devuelve los
+    códigos (uno por producto) para el departamento, o [] si no hay ambigüedad."""
+    from app.catalog import series_ranker as sr
+
+    if not theme.product:
+        return []
+    q = normalize_query_tokens(query)
+    if _norm(theme.product) in q:
+        return []
+    idx = sr.get_index()
+    _intent, ranked = _ranked_regional(q, [dept])
+    if not ranked:
+        return []
+    best = ranked[0].score
+    out: list[str] = []
+    seen: set[str] = set()
+    for r in ranked:
+        if best - r.score > 0.05:
+            break
+        key = idx.family_of.get(r.code)
+        if not key or key[0] != theme.key[0]:
+            continue
+        product = _family_product(key)
+        if product and product not in seen and dept in idx.families.get(key, {}):
+            seen.add(product)
+            out.append(idx.families[key][dept])
+    return out if len(out) >= 2 else []
 
 
 def _series_quality(meta: SeriesMeta) -> tuple:
-    """Clave de orden: preferir mensual, nivel (no var%), reciente, nombre corto."""
+    """Clave de orden: mensual, nivel (no var%), vigente, agregado («total»), nombre corto."""
+    from app.catalog.metadata_catalog import _end_year
+
     freq_rank = {"mensual": 0, "trimestral": 1, "anual": 2}.get(meta.frequency, 3)
-    is_var = 1 if ("var%" in _norm(meta.name) or meta.value_kind.endswith("_pct")) else 0
-    try:
-        end_year = int((meta.date_end or "").split("-")[-1])
-    except (ValueError, AttributeError):
-        end_year = 0
-    return (freq_rank, is_var, -end_year, len(meta.name))
-
-
-def _detect_theme(query: str) -> Optional[dict]:
-    q = normalize_query_tokens(query)
-    for theme in _DEPT_THEMES:
-        if any(kw in q for kw in theme["keywords"]):
-            return theme
-    return None
-
-
-def _series_for_theme_dept(theme: dict, canon: str, cat) -> list[SeriesMeta]:
-    """Series del catálogo que pertenecen al grupo del tema y mencionan el departamento."""
-    group_norm = theme["group"]
-    matches: list[SeriesMeta] = []
-    for meta in cat._by_code.values():  # noqa: SLF001 (catálogo en memoria)
-        if group_norm not in _norm(meta.group):
-            continue
-        if not _name_matches_dept(meta, canon):
-            continue
-        matches.append(meta)
-    matches.sort(key=_series_quality)
-    return matches
-
-
-def _best_series_for_theme_dept(
-    theme: dict, canon: str, cat, subitem: Optional[str] = None
-) -> Optional[SeriesMeta]:
-    matches = _series_for_theme_dept(theme, canon, cat)
-    if subitem:
-        narrowed = [m for m in matches if re.search(r"\b" + subitem + r"\b", _norm(m.name))]
-        if narrowed:
-            return narrowed[0]
-    return matches[0] if matches else None
+    is_var = 1 if meta.value_kind.endswith("_pct") else 0
+    is_total = 0 if "total" in _norm(meta.name_short) else 1
+    return (freq_rank, is_var, -_end_year(meta.date_end), is_total, len(meta.name_short))
 
 
 def _available_series_for_dept(canon: str, cat, limit: int = 8) -> list[GeoOption]:
-    """Un indicador representativo por tema disponible para el departamento."""
+    """Un indicador representativo por tema regional publicado para el departamento."""
+    from app.catalog import series_ranker as sr
+
+    idx = sr.get_index()
+    by_group: dict[str, list[SeriesMeta]] = {}
+    for code in sr.department_series(canon):
+        meta = cat.get(code)
+        key = idx.family_of.get(code)
+        if meta and key:
+            by_group.setdefault(key[0], []).append(meta)
     options: list[GeoOption] = []
-    seen: set[str] = set()
-    for theme in _DEPT_THEMES:
-        best = _best_series_for_theme_dept(theme, canon, cat)
-        if best and best.code not in seen:
-            seen.add(best.code)
-            options.append(
-                GeoOption(
-                    code=best.code,
-                    label=f"{theme['label']} — {_display(canon)}",
-                    description=f"{best.name_short} · {best.unit} · {best.frequency}",
-                )
+    for metas in by_group.values():
+        best = sorted(metas, key=_series_quality)[0]
+        options.append(
+            GeoOption(
+                code=best.code,
+                label=f"{_family_label(best.code)} — {_display(canon)}",
+                description=f"{best.name_short} · {best.unit} · {best.frequency}",
             )
+        )
         if len(options) >= limit:
             break
     return options
 
 
+def _best_member(theme: RegionalTheme, dept: str) -> Optional[str]:
+    """Código del departamento en la familia (o en su variante mensual si existe)."""
+    from app.catalog import series_ranker as sr
+
+    idx = sr.get_index()
+    monthly = idx.families.get((theme.key[0], theme.key[1], "mensual"), {})
+    return monthly.get(dept) or theme.members.get(dept)
+
+
 def analyze_geography(query: str) -> GeoAnalysis:
     """
-    Analiza la intención geográfica de la consulta:
-    - "unsupported": el indicador pedido no tiene desagregación departamental (ej. inflación).
+    Analiza la intención geográfica de la consulta (con datos del catálogo):
+    - "unsupported": lo pedido existe solo a nivel nacional (no hay familia regional).
     - "specific": hay una(s) serie(s) departamental(es) concreta(s) para ejecutar.
     - "clarify": se mencionó un departamento pero el tema es genérico → ofrecer opciones.
     - "none": no hay intención geográfica.
     """
+    from app.catalog import series_ranker as sr
+
     depts = detect_departments(query)
     if not depts:
         return GeoAnalysis(status="none")
 
-    # Lima suele ser referencia nacional (IPC Lima, etc.); si es el único "departamento"
-    # y no hay tema departamental claro, no forzamos ruta geográfica.
     dept_displays = [_display(d) for d in depts]
     cat = get_catalog()
     q = normalize_query_tokens(query)
-    theme = _detect_theme(query)
+    theme = _detect_theme(q, depts)
     if is_lima_macro_reference(depts, theme):
         return GeoAnalysis(status="none", departments=dept_displays)
 
-    # 1) ¿El usuario pide un indicador que NO se desagrega por departamento?
-    for nt in _NATIONAL_ONLY_THEMES:
-        if any(kw in q for kw in nt["keywords"]):
-            # Si además hay un tema departamental explícito (ej. "produccion minera en Cusco"),
-            # priorizamos el departamental y no marcamos como no soportado.
-            if theme:
-                break
+    if theme is None:
+        intent = sr.parse_query(q)
+        national = sr.reference_series(q) if intent.groups else None
+        if national is not None and not sr.get_index().features[national.code].regional:
+            concept = " ".join(g.text for g in intent.groups) or "ese indicador"
             options = _available_series_for_dept(depts[0], cat, limit=6)
             note = (
-                f"{nt['note']} Por eso no puedo mostrar «{nt['label']}» para {dept_displays[0]}."
+                f"El BCRP publica «{cat.get(national.code).name_short}» solo a nivel "
+                f"nacional (o de Lima Metropolitana); no hay una serie de «{concept}» por "
+                f"departamento. Por eso no puedo mostrarla para {dept_displays[0]}."
             )
             return GeoAnalysis(
                 departments=dept_displays,
                 status="unsupported",
-                theme_label=nt["label"],
+                theme_label=concept,
                 note=note,
-                national_codes=[c for c in nt["national_codes"] if cat.get(c)],
+                national_codes=[national.code],
                 options=options,
                 interpretation=(
-                    f"Preguntaste por «{nt['label']}» en {dept_displays[0]}, "
-                    "pero el BCRP no publica ese indicador a nivel departamental."
+                    f"Preguntaste por «{concept}» en {dept_displays[0]}, pero el BCRP no "
+                    "publica ese indicador a nivel departamental."
                 ),
             )
-
-    # 2) Tema departamental explícito → ejecutar (o comparar entre 2 departamentos)
-    if theme:
-        subitems: list[str] = theme.get("subitems", [])
-        specified = [s for s in subitems if re.search(r"\b" + s + r"\b", q)] if subitems else []
-
-        # Comparación entre dos departamentos para el mismo tema
-        if len(depts) >= 2:
-            picks: list[str] = []
-            for d in depts[:2]:
-                best = _best_series_for_theme_dept(theme, d, cat, subitem=specified[0] if specified else None)
-                if best:
-                    picks.append(best.code)
-            if len(picks) >= 2:
-                sub = f" ({specified[0]})" if specified else ""
+        if depts[0] != "lima":
+            options = _available_series_for_dept(depts[0], cat, limit=8)
+            if options:
                 return GeoAnalysis(
-                    departments=dept_displays[:2],
-                    status="specific",
-                    primary_series=picks[:2],
-                    analysis_type="comparison",
-                    theme_label=theme["label"],
+                    departments=dept_displays[:1],
+                    status="clarify",
+                    theme_label="indicadores regionales",
+                    options=options,
                     interpretation=(
-                        f"Comparación de {theme['label'].lower()}{sub} entre "
-                        f"{dept_displays[0]} y {dept_displays[1]} (datos del BCRP por departamento)."
+                        f"Mencionaste {dept_displays[0]}. El BCRP ofrece varios indicadores "
+                        "por departamento; elige cuál quieres analizar."
                     ),
                 )
+        return GeoAnalysis(status="none", departments=dept_displays)
 
-        matches = _series_for_theme_dept(theme, depts[0], cat)
-        if matches:
-            # 2a) El usuario especificó un sub-ítem (ej. "cobre") → ejecutar esa serie
-            if specified:
-                narrowed = [
-                    m for m in matches
-                    if any(re.search(r"\b" + s + r"\b", _norm(m.name)) for s in specified)
-                ]
-                if narrowed:
-                    return GeoAnalysis(
-                        departments=dept_displays[:1],
-                        status="specific",
-                        primary_series=[narrowed[0].code],
-                        analysis_type="evolution",
-                        theme_label=theme["label"],
-                        interpretation=(
-                            f"{narrowed[0].name_short} en {dept_displays[0]} "
-                            "(serie del BCRP por departamento)."
-                        ),
-                    )
-
-            # 2b) Tema con sub-ítems (minerales) sin especificar → aclarar (uno por sub-ítem)
-            if subitems:
-                options: list[GeoOption] = []
-                for s in subitems:
-                    per = [m for m in matches if re.search(r"\b" + s + r"\b", _norm(m.name))]
-                    if per:
-                        options.append(
-                            GeoOption(
-                                code=per[0].code,
-                                label=per[0].name_short,
-                                description=f"{per[0].unit} · {per[0].frequency}",
-                            )
-                        )
-                if len(options) >= 2:
-                    return GeoAnalysis(
-                        departments=dept_displays[:1],
-                        status="clarify",
-                        theme_label=theme["label"],
-                        options=options,
-                        interpretation=(
-                            f"{theme['label']} en {dept_displays[0]}: "
-                            "¿qué producto/mineral quieres analizar?"
-                        ),
-                    )
-
-            # 2c) Tema sin sub-ítems → ejecutar la serie principal (nivel mensual)
+    product_txt = f" ({theme.product})" if theme.product else ""
+    # Comparación entre dos departamentos del mismo indicador.
+    if len(depts) >= 2:
+        picks = [c for c in (_best_member(theme, d) for d in depts[:2]) if c]
+        if len(picks) >= 2:
             return GeoAnalysis(
-                departments=dept_displays[:1],
+                departments=dept_displays[:2],
                 status="specific",
-                primary_series=[matches[0].code],
-                analysis_type="evolution",
-                theme_label=theme["label"],
+                primary_series=picks[:2],
+                analysis_type="comparison",
+                theme_label=theme.label,
                 interpretation=(
-                    f"{theme['label']} en {dept_displays[0]} (serie del BCRP por departamento)."
+                    f"Comparación de {theme.label.lower()}{product_txt} entre "
+                    f"{dept_displays[0]} y {dept_displays[1]} (datos del BCRP por departamento)."
                 ),
             )
 
-    # 3) Departamento mencionado sin tema claro → ofrecer lo disponible para ese departamento
-    if depts[0] != "lima":
-        options = _available_series_for_dept(depts[0], cat, limit=8)
-        if options:
-            return GeoAnalysis(
-                departments=dept_displays[:1],
-                status="clarify",
-                theme_label="indicadores regionales",
-                options=options,
-                interpretation=(
-                    f"Mencionaste {dept_displays[0]}. El BCRP ofrece varios indicadores "
-                    f"por departamento; elige cuál quieres analizar."
-                ),
-            )
+    siblings = _sibling_products(q, theme, depts[0])
+    if siblings:
+        options = []
+        for code in siblings:
+            meta = cat.get(code)
+            if meta:
+                options.append(GeoOption(
+                    code=code, label=meta.name_short,
+                    description=f"{meta.unit} · {meta.frequency}",
+                ))
+        return GeoAnalysis(
+            departments=dept_displays[:1],
+            status="clarify",
+            theme_label=theme.label,
+            options=options,
+            interpretation=(
+                f"{theme.label} en {dept_displays[0]}: ¿qué producto quieres analizar?"
+            ),
+        )
 
+    code = _best_member(theme, depts[0])
+    if code:
+        meta = cat.get(code)
+        return GeoAnalysis(
+            departments=dept_displays[:1],
+            status="specific",
+            primary_series=[code],
+            analysis_type="evolution",
+            theme_label=theme.label,
+            interpretation=(
+                f"{meta.name_short if meta else theme.label} en {dept_displays[0]} "
+                "(serie del BCRP por departamento)."
+            ),
+        )
     return GeoAnalysis(status="none", departments=dept_displays)
 
 
@@ -521,21 +480,21 @@ def geographic_candidates(query: str, limit: int = 12) -> list[dict]:
     if not depts:
         return []
     cat = get_catalog()
-    theme = _detect_theme(query)
+    theme = _detect_theme(query, depts)
     if is_lima_macro_reference(depts, theme):
         return []
-    out: list[SeriesMeta] = []
-    seen: set[str] = set()
-
-    themes = [theme] if theme else _DEPT_THEMES
+    codes: list[str] = []
     for d in depts[:2]:
-        for th in themes:
-            if th is None:
-                continue
-            for m in _series_for_theme_dept(th, d, cat)[:4]:
-                if m.code not in seen:
-                    seen.add(m.code)
-                    out.append(m)
-            if len(out) >= limit:
-                break
-    return [m.to_api_dict() for m in out[:limit]]
+        if theme is not None:
+            code = _best_member(theme, d)
+            if code:
+                codes.append(code)
+        codes.extend(o.code for o in _available_series_for_dept(d, cat, limit=limit))
+    out: list[dict] = []
+    for code in dict.fromkeys(codes):
+        meta = cat.get(code)
+        if meta:
+            out.append(meta.to_api_dict())
+        if len(out) >= limit:
+            break
+    return out
