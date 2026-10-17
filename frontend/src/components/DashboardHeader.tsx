@@ -10,6 +10,9 @@ import {
 } from '@/lib/seriesAnalytics'
 import type { KpiCaption, LevelLayout } from '@/lib/learningProfile'
 import { formatFrequency } from '@/lib/userText'
+import { timeExtent, toTimeRows } from '@/lib/chartTheme'
+import { useLinkedViews } from './charts/LinkedViewsContext'
+import { formatWindow } from './charts/linkedTime'
 
 interface Props {
   response: QueryResponse
@@ -63,11 +66,11 @@ const KPI_STYLES: KpiStyle[] = [
   { bar: 'bg-bcrp-dark-subtle', label: 'text-bcrp-dark-muted', neutralValue: 'text-bcrp-dark-text', dot: 'bg-bcrp-dark-subtle' },
 ]
 
-function ContextItem({ label, value }: { label: string; value: string }) {
+function ContextItem({ label, value, highlight = false }: { label: string; value: string; highlight?: boolean }) {
   return (
     <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
       <span className="text-[10px] uppercase tracking-wider text-bcrp-dark-subtle">{label}</span>
-      <span className="text-xs text-bcrp-dark-text font-medium">{value}</span>
+      <span className={`text-xs font-medium tabular-nums ${highlight ? 'text-bcrp-cyan' : 'text-bcrp-dark-text'}`}>{value}</span>
     </span>
   )
 }
@@ -80,6 +83,14 @@ export default function DashboardHeader({ response, main, layout }: Props) {
     [main, layout.showStatsRow],
   )
   const categoryLabel = metadata.category_label ?? metadata.category ?? '—'
+  // Periodo: el seleccionado en los gráficos (vistas vinculadas) o el rango de la serie.
+  const timeWindow = useLinkedViews()?.timeWindow ?? null
+  const fullRange = useMemo(() => {
+    const rows = toTimeRows(main.dates, main.values)
+    if (rows.length === 0) return '—'
+    const [start, end] = timeExtent(rows)
+    return formatWindow({ start, end })
+  }, [main.dates, main.values])
 
   return (
     <div className="space-y-3">
@@ -93,6 +104,11 @@ export default function DashboardHeader({ response, main, layout }: Props) {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:ml-auto">
           <ContextItem label="Categoría" value={categoryLabel} />
           <ContextItem label="Frecuencia" value={formatFrequency(main.frequency)} />
+          <ContextItem
+            label={timeWindow ? 'Periodo seleccionado' : 'Periodo'}
+            value={timeWindow ? formatWindow(timeWindow) : fullRange}
+            highlight={timeWindow !== null}
+          />
           <ContextItem label="Unidad" value={main.unit || '—'} />
           <ContextItem label="Fuente" value="Banco Central de Reserva del Perú" />
         </div>
