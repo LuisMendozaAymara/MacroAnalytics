@@ -27,6 +27,12 @@ const TIME_LINKED_TYPES: ReadonlySet<ChartConfig['chart_type']> = new Set<ChartC
   'bar_signed',
   'bar_grouped',
   'bar_level',
+  // Vistas de relación indexadas por fecha (no la dispersión ni los rezagos).
+  'difference',
+  'spread',
+  'index100',
+  'dual_axis',
+  'rolling_correlation',
 ])
 
 export function isTimeLinked(config: ChartConfig): boolean {
