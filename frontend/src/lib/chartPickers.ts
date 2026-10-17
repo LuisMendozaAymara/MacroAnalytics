@@ -51,4 +51,11 @@ export const CHART_TYPE_LABELS: Record<ChartConfig['chart_type'], string> = {
   heatmap: 'Estacional',
   waterfall: 'Waterfall',
   hbar: 'Barras horiz.',
+  difference: 'Brecha',
+  spread: 'Diferencial',
+  index100: 'Base 100',
+  dual_axis: 'Doble eje',
+  scatter_regression: 'Regresión',
+  lag_correlation: 'Rezagos',
+  rolling_correlation: 'Correlación móvil',
 }

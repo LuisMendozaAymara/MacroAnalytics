@@ -28,7 +28,7 @@ export interface PlotlySeries {
 }
 
 export interface ChartConfig {
-  chart_type: 'line' | 'bar_signed' | 'bar_grouped' | 'bar_level' | 'area' | 'scatter' | 'kpi' | 'pie' | 'step' | 'histogram' | 'heatmap' | 'waterfall' | 'hbar'
+  chart_type: 'line' | 'bar_signed' | 'bar_grouped' | 'bar_level' | 'area' | 'scatter' | 'kpi' | 'pie' | 'step' | 'histogram' | 'heatmap' | 'waterfall' | 'hbar' | RelationChartType
   title: string
   x_label: string
   y_label: string
@@ -59,7 +59,45 @@ export interface ChartConfig {
     used_llm?: boolean
     confidence?: number
     llm_explanation?: string
+    /** Estadísticas del par de series (vistas relacionales), calculadas en el backend. */
+    relations?: ChartRelations
   }
+}
+
+/** Vistas relacionales de consultas con 2+ series. */
+export type RelationChartType =
+  | 'difference'
+  | 'spread'
+  | 'index100'
+  | 'dual_axis'
+  | 'scatter_regression'
+  | 'lag_correlation'
+  | 'rolling_correlation'
+
+/** `metadata.relations`: r de Pearson (niveles), regresión y rezagos (variaciones). */
+export interface ChartRelations {
+  pearson_r?: number | null
+  r2?: number | null
+  n?: number | null
+  slope?: number | null
+  intercept?: number | null
+  /** Rezago de máxima |r|; positivo = la primera serie se adelanta. */
+  best_lag?: number | null
+  best_lag_r?: number | null
+  lag_basis?: string
+  same_unit?: boolean
+  comparable?: boolean
+  labels?: string[]
+  units?: string[]
+  value_kinds?: string[]
+  /** Períodos por año (12 mensual, 4 trimestral…). */
+  ppy?: number
+  index_base_date?: string
+  lags?: { lag: number; r: number | null; n: number }[]
+  max_lag?: number
+  window?: number
+  title_suffix?: string
+  period?: string[]
 }
 
 /** Respuesta multi-gráfico + análisis */

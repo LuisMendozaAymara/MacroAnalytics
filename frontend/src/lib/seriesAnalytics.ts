@@ -1,5 +1,16 @@
-import type { QueryResponse } from '@/types'
+import type { ChartConfig, QueryResponse } from '@/types'
 import type { KpiKey } from '@/lib/learningProfile'
+
+/**
+ * Vistas cuyos valores no son la serie original (índices, correlaciones,
+ * diferenciales): nunca sirven como serie principal del tablero.
+ */
+const DERIVED_CHART_TYPES: ReadonlySet<ChartConfig['chart_type']> = new Set<ChartConfig['chart_type']>([
+  'index100',
+  'spread',
+  'lag_correlation',
+  'rolling_correlation',
+])
 
 export interface MainSeries {
   code: string
@@ -43,7 +54,7 @@ export function extractMainSeries(response: QueryResponse): MainSeries | null {
   const scored = charts
     .map(chart => {
       const s = chart.series?.[0]
-      if (!s || !s.dates?.length) return null
+      if (!s || !s.dates?.length || DERIVED_CHART_TYPES.has(chart.chart_type)) return null
       const isEvolutionLine =
         chart.chart_type === 'line' && chart.metadata.view_analysis === 'evolution'
       const isArea = chart.chart_type === 'area'
