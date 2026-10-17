@@ -13,6 +13,7 @@ from app.catalog.metadata_catalog import (
     DEFAULT_CSV,
     MetadataCatalog,
     SeriesMeta,
+    normalize_geography,
     parse_csv_file,
     refine_unit_and_kind,
     set_catalog,
@@ -61,6 +62,9 @@ def _meta_to_row(meta: SeriesMeta) -> dict[str, Any]:
         "date_start": meta.date_start,
         "date_end": meta.date_end,
         "source": meta.source,
+        "geography": meta.geography,
+        "description": meta.description,
+        "catalog_updated": meta.updated,
         "updated_at": _utcnow(),
     }
 
@@ -80,6 +84,9 @@ def _row_to_meta(row) -> SeriesMeta:
         date_start=row.date_start,
         date_end=row.date_end,
         source=row.source,
+        geography=normalize_geography(getattr(row, "geography", "") or "", row.series_code),
+        description=getattr(row, "description", "") or "",
+        updated=getattr(row, "catalog_updated", "") or "",
     )
 
 
@@ -118,6 +125,9 @@ async def import_csv_to_db(csv_path: Path | None = None, *, replace: bool = Fals
                     "date_start": stmt.excluded.date_start,
                     "date_end": stmt.excluded.date_end,
                     "source": stmt.excluded.source,
+                    "geography": stmt.excluded.geography,
+                    "description": stmt.excluded.description,
+                    "catalog_updated": stmt.excluded.catalog_updated,
                     "updated_at": stmt.excluded.updated_at,
                 },
             )

@@ -272,6 +272,14 @@ async def _migrate_series_metadata(conn) -> None:
     await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_series_metadata_frequency ON series_metadata (frequency)"))
     await conn.execute(text("ALTER TABLE series_metadata ALTER COLUMN source TYPE TEXT"))
     await conn.execute(text("ALTER TABLE series_metadata ALTER COLUMN unit TYPE TEXT"))
+    # Columnas del CSV que antes se descartaban (geografía RE/PE, descripción, fecha de
+    # actualización): las usa la resolución de consultas basada en el catálogo.
+    for stmt in (
+        "ALTER TABLE series_metadata ADD COLUMN IF NOT EXISTS geography VARCHAR(8) NOT NULL DEFAULT ''",
+        "ALTER TABLE series_metadata ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE series_metadata ADD COLUMN IF NOT EXISTS catalog_updated VARCHAR(32) NOT NULL DEFAULT ''",
+    ):
+        await conn.execute(text(stmt))
 
 
 async def _migrate_rag_indexes(conn) -> None:

@@ -11,30 +11,34 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
-FEATURED_CODES: list[str] = [
-    "PN01270PM",
-    "PN01271PM",
-    "PN01217PM",
-    "PN01218PM",
-    "PD04722MM",
-    "PD39793AM",
-]
-
 from app.paths import DATA_DIR
 
 DEFAULT_CSV = DATA_DIR / "BCRPData-metadata.csv"
+
+# Número de series «destacadas» (portada, relleno de candidatos). Ya no hay una lista
+# fija de códigos: se eligen del propio catálogo (ver ``MetadataCatalog.list_featured``).
+FEATURED_COUNT = 6
 
 HEADER_FIELD_HINTS: dict[str, tuple[str, ...]] = {
     "code": ("codigo de serie", "codigo serie", "code"),
     "category": ("categoria de serie", "categoria serie", "category"),
     "group": ("grupo de serie", "grupo serie", "group"),
     "name": ("nombre de serie", "nombre serie", "name"),
+    "description": ("descripcion de la serie", "descripcion serie", "description"),
     "unit": ("unidad de medida", "unit"),
+    "scale": ("escala", "scale"),
+    "geography": ("geografia", "geography"),
     "source": ("fuente", "source"),
     "frequency": ("frecuencia", "frequency"),
+    "updated": ("fecha de actualizacion", "updated"),
     "date_start": ("fecha de inicio", "fecha inicio", "start"),
     "date_end": ("fecha de fin", "fecha fin", "end"),
 }
+
+# Geografía del CSV («Geografía (País, Región de Perú)»): RE = serie regional
+# (departamental), PE = país. Vacía en buena parte del catálogo.
+GEO_REGIONAL = "RE"
+GEO_COUNTRY = "PE"
 
 REQUIRED_FIELDS = ("code", "name")
 
@@ -53,6 +57,15 @@ class SeriesMeta:
     date_start: str
     date_end: str
     source: str
+    # Columnas del CSV que antes se ignoraban (con valor por defecto para no romper a
+    # quien construye SeriesMeta a mano).
+    geography: str = ""  # RE (regional) | PE (país) | ""
+    description: str = ""
+    updated: str = ""  # «Fecha de actualización» del catálogo (AAAA-MM-DD)
+
+    @property
+    def is_regional(self) -> bool:
+        return self.geography == GEO_REGIONAL
 
     def to_api_dict(self) -> dict:
         return {
@@ -67,6 +80,7 @@ class SeriesMeta:
             "value_kind": self.value_kind,
             "date_start": self.date_start,
             "date_end": self.date_end,
+            "geography": self.geography,
         }
 
 
@@ -97,6 +111,10 @@ def _detect_columns(header: list[str]) -> dict[str, int]:
 
     for field, hints in HEADER_FIELD_HINTS.items():
         for idx, label in enumerate(normalized):
+            # El CSV del BCRP termina en «;»: la última columna no tiene título y
+            # «"" in hint» casaría con cualquier campo.
+            if not label or idx in columns.values():
+                continue
             if any(hint in label or label in hint for hint in hints):
                 columns[field] = idx
                 break
@@ -168,6 +186,32 @@ def refine_unit_and_kind(name: str, group: str, unit: str, value_kind: str) -> t
     if kind != "level" and unit in ("", "—", "-"):
         unit = "%"
     return unit, kind
+
+
+def _end_year(raw: str) -> int:
+    """Año de una fecha del catálogo («Dic-2025», «T4-2025», «2025»); 0 si no se lee."""
+    m = re.search(r"(\d{4})\s*$", raw or "")
+    return int(m.group(1)) if m else 0
+
+
+def normalize_geography(raw: str, code: str = "") -> str:
+    """«RE»/«PE» del CSV. Si falta (filas importadas antes de guardar la columna), se
+    usa la convención de códigos del BCRP: las series regionales empiezan por «RD»
+    (en el CSV vigente RE ⇔ prefijo RD en las 4 764 filas)."""
+    value = (raw or "").strip().upper()
+    if value in (GEO_REGIONAL, GEO_COUNTRY):
+        return value
+    if code.upper().startswith("RD"):
+        return GEO_REGIONAL
+    return ""
+
+
+def _clean_description(raw: str) -> str:
+    """La «Descripción» a veces trae solo un enlace al PDF genérico de la API: se omite."""
+    text = (raw or "").strip()
+    if not text or text.lower().startswith("http"):
+        return ""
+    return text
 
 
 def _normalize_frequency(raw: str) -> str:
@@ -315,13 +359,36 @@ class MetadataCatalog:
             for slug, label in sorted(self._categories.items(), key=lambda x: x[1])
         ]
 
-    def list_featured(self) -> list[SeriesMeta]:
-        out: list[SeriesMeta] = []
-        for code in FEATURED_CODES:
-            meta = self.get(code)
-            if meta:
-                out.append(meta)
-        return out
+    def iter_series(self):
+        """Itera los metadatos (orden del catálogo)."""
+        return iter(self._by_code.values())
+
+    @property
+    def latest_end_year(self) -> int:
+        """Año de fin más reciente del catálogo (referencia «actual» de los metadatos).
+
+        Se calcula una vez: las penalizaciones por antigüedad son relativas a la fecha
+        de corte del propio catálogo, no a años fijos escritos en el código.
+        """
+        cached = getattr(self, "_latest_end_year", None)
+        if cached is None:
+            years = [_end_year(m.date_end) for m in self._by_code.values()]
+            cached = max((y for y in years if y), default=0)
+            self._latest_end_year = cached
+        return cached
+
+    def list_featured(self, limit: int = FEATURED_COUNT) -> list[SeriesMeta]:
+        """Series destacadas derivadas del catálogo (panorama de referencia).
+
+        Antes era una lista fija de seis códigos; ahora salen del ranker de series de
+        referencia (popularidad real si la hay, o el panorama configurado como datos).
+        """
+        try:
+            from app.catalog.series_ranker import featured_series
+
+            return featured_series(self, limit=limit)
+        except Exception:
+            return []
 
     def search(
         self,
@@ -354,20 +421,22 @@ class MetadataCatalog:
             else:
                 scored.append((0, meta))
 
+        latest = self.latest_end_year
+
         def _tiebreak(item: tuple[int, "SeriesMeta"]) -> tuple[int, int, str]:
             score, meta = item
             # Prioridad de frecuencia: mensual > trimestral > anual > diaria > otras
             freq_rank = {"mensual": 0, "trimestral": 1, "anual": 2, "diaria": 3}.get(
                 meta.frequency, 4
             )
-            # Penalizar series con fecha de fin muy antigua
-            # Formato del CSV: "Dic-2025" → tomar la última parte numérica
-            try:
-                parts = (meta.date_end or "").split("-")
-                end_year = int(parts[-1]) if parts and parts[-1].strip().isdigit() else 0
-                age_penalty = 1 if end_year >= 2020 else 2 if end_year >= 2010 else 3
-            except (ValueError, AttributeError):
+            # Penalizar series con fecha de fin antigua RELATIVA al corte del catálogo
+            # (antes: años fijos 2020/2010 que envejecían con el tiempo).
+            end_year = _end_year(meta.date_end)
+            if not end_year or not latest:
                 age_penalty = 1
+            else:
+                lag = latest - end_year
+                age_penalty = 1 if lag <= 5 else 2 if lag <= 15 else 3
             return (-score, freq_rank * age_penalty, meta.code)
 
         scored.sort(key=_tiebreak)
@@ -422,6 +491,9 @@ def parse_csv_file(csv_path: Path) -> tuple[dict[str, SeriesMeta], dict[str, str
                 date_start=_cell(row, columns.get("date_start")),
                 date_end=_cell(row, columns.get("date_end")),
                 source=_cell(row, columns.get("source")) or "BCRP",
+                geography=normalize_geography(_cell(row, columns.get("geography")), code),
+                description=_clean_description(_cell(row, columns.get("description"))),
+                updated=_cell(row, columns.get("updated")),
             )
 
     return records, categories, columns, header
