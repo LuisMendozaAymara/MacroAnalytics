@@ -1,0 +1,279 @@
+"""Validador y congelamiento del conjunto «nivel de detalle» (``data/detalle_v1.jsonl``).
+
+Uso (desde la raíz del repositorio):
+    env\\Scripts\\python.exe evaluation/validar_detalle.py             # solo valida
+    env\\Scripts\\python.exe evaluation/validar_detalle.py --congelar  # valida y escribe el manifiesto
+
+Comprobaciones (independientes del backend: se lee el CSV del catálogo directamente):
+1. Esquema de cada ítem (campos, nivel N1–N6, tipos de análisis válidos, periodo AAAA-MM).
+2. Cada código etiquetado existe en ``backend/data/BCRPData-metadata.csv`` (latin-1, ';').
+3. ``principal_aceptable`` ⊆ ``relevantes`` (aplanado en N6, donde relevantes es lista de grupos).
+4. Cobertura temporal según el catálogo («Fecha de inicio» / «Fecha de fin»):
+   - con periodo esperado: al menos una serie principal (en N6, una por grupo) cubre
+     [desde, hasta]. Si el periodo es relativo a la fecha de etiquetado y su final cae después del
+     fin registrado en el catálogo (instantánea del CSV), se informa como ADVERTENCIA, no error;
+   - sin periodo: al menos una serie principal sigue vigente (fin >= 2025-06), si no, advertencia.
+5. Casi duplicados frente a las preguntas del golden set v1 (``data/golden_set.jsonl``) con los
+   umbrales de config.yaml (difflib >= 0,80 o Jaccard de palabras >= 0,70) → error.
+
+``--congelar`` (solo si no hay errores) escribe ``data/detalle_v1.manifest.json`` con el sha256 del
+archivo. ``run_detalle.py`` se niega a correr si el sha256 actual no coincide con el manifiesto.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import difflib
+import json
+import re
+import sys
+import unicodedata
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import common  # noqa: E402
+
+SET_PATH = common.eval_path("data", "detalle_v1.jsonl")
+MANIFEST_PATH = common.eval_path("data", "detalle_v1.manifest.json")
+FECHA_REFERENCIA = "2026-10-17"   # fecha con que se resolvieron las frases relativas
+NIVELES = ("N1", "N2", "N3", "N4", "N5", "N6")
+TIPOS = ("evolution", "variation", "point", "comparison", "overview")
+VIGENTE_DESDE = "2025-06"
+CAMPOS = ("id", "nivel", "pregunta", "relevantes", "principal_aceptable", "periodo_esperado",
+          "tipo_esperado", "n_series_min", "nota")
+_MES = {"ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7, "ago": 8,
+        "sep": 9, "set": 9, "oct": 10, "nov": 11, "dic": 12}
+RE_AAAAMM = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+# ---------------------------------------------------------------------------
+# Utilidades compartidas con run_detalle.py
+# ---------------------------------------------------------------------------
+
+def cargar_conjunto(path: Path = SET_PATH) -> list[dict]:
+    return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+def grupos_relevantes(item: dict) -> list[list[str]]:
+    """Relevantes como lista de grupos (N6: un grupo por concepto; resto: un solo grupo)."""
+    rel = item["relevantes"]
+    if rel and isinstance(rel[0], list):
+        return [list(g) for g in rel]
+    return [list(rel)]
+
+
+def relevantes_planos(item: dict) -> list[str]:
+    out: list[str] = []
+    for g in grupos_relevantes(item):
+        for c in g:
+            if c not in out:
+                out.append(c)
+    return out
+
+
+def tipos_aceptables(item: dict) -> list[str] | None:
+    t = item.get("tipo_esperado")
+    if t is None:
+        return None
+    return [t] if isinstance(t, str) else list(t)
+
+
+def _mes_catalogo(txt: str, fin: bool) -> str | None:
+    t = (txt or "").strip()
+    m = re.fullmatch(r"([A-Za-z]{3})-(\d{4})", t)
+    if m and m.group(1).lower() in _MES:
+        return f"{m.group(2)}-{_MES[m.group(1).lower()]:02d}"
+    m = re.fullmatch(r"T([1-4])-(\d{4})", t)
+    if m:
+        q = int(m.group(1))
+        return f"{m.group(2)}-{(q * 3 if fin else q * 3 - 2):02d}"
+    m = re.fullmatch(r"(\d{4})", t)
+    if m:
+        return f"{m.group(1)}-{12 if fin else 1:02d}"
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", t)
+    if m:
+        return f"{m.group(1)}-{m.group(2)}"
+    return None
+
+
+def leer_catalogo() -> dict[str, dict]:
+    """``{codigo: {nombre, grupo, frecuencia, ini, fin}}`` leído del CSV (latin-1, ';')."""
+    out: dict[str, dict] = {}
+    with common.catalog_csv_path().open(encoding="latin-1", newline="") as f:
+        rd = csv.reader(f, delimiter=";")
+        next(rd)
+        for row in rd:
+            if not row or not row[0].strip():
+                continue
+            out[row[0].strip()] = {
+                "nombre": row[3], "grupo": row[2], "frecuencia": row[10],
+                "ini": _mes_catalogo(row[15], fin=False), "fin": _mes_catalogo(row[16], fin=True),
+                "ini_txt": row[15], "fin_txt": row[16],
+            }
+    return out
+
+
+def _texto(t: str) -> str:
+    """Minúsculas, sin tildes ni puntuación (normalización declarada en config.yaml)."""
+    t = unicodedata.normalize("NFKD", t.lower()).encode("ascii", "ignore").decode()
+    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", t).split())
+
+
+def _palabras(t: str) -> set[str]:
+    return set(_texto(t).split())
+
+
+# ---------------------------------------------------------------------------
+# Validación
+# ---------------------------------------------------------------------------
+
+def validar(items: list[dict]) -> dict:
+    cat = leer_catalogo()
+    errores: list[str] = []
+    advertencias: list[str] = []
+    ids = [i.get("id") for i in items]
+    if len(set(ids)) != len(ids):
+        errores.append("ids duplicados")
+
+    for it in items:
+        iid = it.get("id")
+        faltan = [c for c in CAMPOS if c not in it]
+        if faltan:
+            errores.append(f"{iid}: faltan campos {faltan}")
+            continue
+        if it["nivel"] not in NIVELES:
+            errores.append(f"{iid}: nivel inválido {it['nivel']}")
+        tipos = tipos_aceptables(it)
+        if tipos is not None and any(t not in TIPOS for t in tipos):
+            errores.append(f"{iid}: tipo_esperado inválido {it['tipo_esperado']}")
+        grupos = grupos_relevantes(it)
+        if it["nivel"] == "N6" and len(grupos) < 2:
+            errores.append(f"{iid}: N6 requiere relevantes como lista de >=2 grupos")
+        if it["nivel"] == "N6" and it["n_series_min"] != len(grupos):
+            errores.append(f"{iid}: n_series_min ({it['n_series_min']}) != n.º de grupos ({len(grupos)})")
+        planos = relevantes_planos(it)
+        for c in planos + list(it["principal_aceptable"]):
+            if c not in cat:
+                errores.append(f"{iid}: código {c} no existe en el catálogo")
+        fuera = [c for c in it["principal_aceptable"] if c not in planos]
+        if fuera:
+            errores.append(f"{iid}: principal_aceptable fuera de relevantes: {fuera}")
+
+        per = it["periodo_esperado"]
+        principales = set(it["principal_aceptable"])
+        # En N6 se exige cobertura por grupo (con los principales de cada grupo).
+        grupos_ppal = [[c for c in g if c in principales] or g for g in grupos]
+        if per is not None:
+            for k in ("desde", "hasta"):
+                if not RE_AAAAMM.match(str(per.get(k, ""))):
+                    errores.append(f"{iid}: periodo_esperado.{k} no es AAAA-MM")
+            if per["desde"] > per["hasta"]:
+                errores.append(f"{iid}: desde > hasta")
+            for gi, g in enumerate(grupos_ppal):
+                cubre = [c for c in g if c in cat and cat[c]["ini"] and cat[c]["fin"]
+                         and cat[c]["ini"] <= per["desde"] and cat[c]["fin"] >= per["hasta"]]
+                if cubre:
+                    continue
+                inicio_ok = [c for c in g if c in cat and cat[c]["ini"] and cat[c]["ini"] <= per["desde"]]
+                if per.get("relativo") and inicio_ok:
+                    fin_max = max(cat[c]["fin"] for c in inicio_ok if cat[c]["fin"])
+                    advertencias.append(
+                        f"{iid}: grupo {gi + 1}: periodo relativo hasta {per['hasta']} posterior al fin "
+                        f"registrado en el catálogo ({fin_max}); la API puede tener datos más recientes")
+                else:
+                    errores.append(f"{iid}: grupo {gi + 1}: ninguna serie principal cubre "
+                                   f"{per['desde']}–{per['hasta']} según el catálogo")
+        else:
+            for gi, g in enumerate(grupos_ppal):
+                if not any(c in cat and (cat[c]["fin"] or "") >= VIGENTE_DESDE for c in g):
+                    advertencias.append(f"{iid}: grupo {gi + 1}: ninguna serie principal vigente "
+                                        f"(fin >= {VIGENTE_DESDE})")
+
+    # Casi duplicados frente al golden set v1 (solo v1; nunca se abre v2).
+    cfg = common.load_config()["golden_set_v2"]
+    u_ratio, u_jac = float(cfg["umbral_similitud_ratio"]), float(cfg["umbral_similitud_jaccard"])
+    v1 = common.load_golden_set(path=common.eval_path("data", "golden_set.jsonl"))
+    max_sim = {"ratio": 0.0, "jaccard": 0.0}
+    for it in items:
+        a = _texto(it["pregunta"])
+        pa = _palabras(it["pregunta"])
+        for g in v1:
+            b = _texto(g["texto"])
+            pb = _palabras(g["texto"])
+            r = difflib.SequenceMatcher(None, a, b).ratio()
+            j = len(pa & pb) / len(pa | pb) if pa | pb else 0.0
+            max_sim["ratio"] = max(max_sim["ratio"], r)
+            max_sim["jaccard"] = max(max_sim["jaccard"], j)
+            if r >= u_ratio or j >= u_jac:
+                errores.append(f"{it['id']}: casi duplicado de {g['id']} del golden set v1 "
+                               f"(ratio={r:.2f}, jaccard={j:.2f})")
+
+    por_nivel = {n: sum(1 for i in items if i.get("nivel") == n) for n in NIVELES}
+    codigos = sorted({c for i in items for c in relevantes_planos(i)})
+    return {"n_items": len(items), "por_nivel": por_nivel, "n_codigos_distintos": len(codigos),
+            "errores": errores, "advertencias": advertencias,
+            "similitud_maxima_con_golden_v1": {k: round(v, 3) for k, v in max_sim.items()},
+            "umbrales_similitud": {"ratio": u_ratio, "jaccard": u_jac}}
+
+
+def congelar(informe: dict) -> dict:
+    sha = common.file_sha256(SET_PATH)
+    git = common.git_info()
+    manifiesto = {
+        "conjunto": "detalle_v1",
+        "archivo": "evaluation/data/detalle_v1.jsonl",
+        "sha256": sha,
+        "estado": "borrador para revisión del asesor",
+        "fecha_congelado_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "commit_al_congelar": git.get("commit"),
+        "rama": git.get("rama"),
+        "fecha_referencia_frases_relativas": FECHA_REFERENCIA,
+        "catalogo_csv_sha256": common.file_sha256(common.catalog_csv_path()),
+        "n_items": informe["n_items"],
+        "por_nivel": informe["por_nivel"],
+        "n_codigos_distintos": informe["n_codigos_distintos"],
+        "validacion": {"errores": len(informe["errores"]), "advertencias": informe["advertencias"],
+                       "similitud_maxima_con_golden_v1": informe["similitud_maxima_con_golden_v1"]},
+        "protocolo": [
+            "Preguntas redactadas por el autor del arnés (no copiadas de los golden sets); se verificó "
+            "la similitud con el golden set v1 (umbrales de config.yaml). El golden set v2 no se abrió.",
+            "Etiquetas (relevantes, principal_aceptable) tomadas SOLO del catálogo "
+            "backend/data/BCRPData-metadata.csv (búsquedas por nombre/grupo con scripts propios) y de "
+            "la nomenclatura pública del BCRP; no se usó la salida del sistema.",
+            "Ninguna pregunta se ejecutó en el sistema antes de congelar este archivo (sha256 arriba).",
+            "relevantes = series que responden la pregunta AL NIVEL DE DETALLE PEDIDO (en N4/N5 la serie "
+            "agregada no cuenta); principal_aceptable = series válidas como primera serie del plan "
+            "(medida precisa en N3). N6: relevantes es lista de grupos, uno por concepto.",
+            "Frases relativas («últimos seis meses», «desde 2020») resueltas contra la fecha de "
+            "referencia, con tolerancia_meses declarada por ítem.",
+        ],
+    }
+    MANIFEST_PATH.write_text(json.dumps(manifiesto, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return manifiesto
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--congelar", action="store_true", help="escribe el manifiesto si no hay errores")
+    a = ap.parse_args()
+    informe = validar(cargar_conjunto())
+    print(json.dumps({k: v for k, v in informe.items()}, ensure_ascii=False, indent=1))
+    if informe["errores"]:
+        print(f"[DETALLE] {len(informe['errores'])} errores: NO se congela.")
+        sys.exit(1)
+    if a.congelar:
+        if MANIFEST_PATH.exists():
+            prev = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+            if prev.get("sha256") != common.file_sha256(SET_PATH):
+                print("[DETALLE] Ya existe un manifiesto con otro sha256: el conjunto congelado no se "
+                      "reescribe. Cree detalle_v2 si las etiquetas cambian.")
+                sys.exit(2)
+        m = congelar(informe)
+        print(f"[DETALLE] congelado sha256={m['sha256']} → {MANIFEST_PATH}")
+
+
+if __name__ == "__main__":
+    main()
