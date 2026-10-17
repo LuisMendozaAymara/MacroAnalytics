@@ -226,3 +226,33 @@ def test_overview_extra_por_audiencia(same_unit):
     assert overview_pair_extra(rel, "ciudadano") is None
     assert overview_pair_extra(rel, "estudiante") == "scatter_regression"
     assert overview_pair_extra(rel, "profesional") == "lag_correlation"
+
+
+def test_unidad_desconocida_y_etiquetas_repetidas():
+    from app.charts.relation_builder import display_unit, effective_unit
+    from app.charts.relations import compute_pair_relation
+
+    rin = _meta("R", "—")
+    rin = rin.__class__(**{**rin.__dict__, "name_short": "Reservas Internacionales Netas (millones US$)"})
+    assert display_unit(rin) == "millones US$"
+    chile = _meta("C", "—")
+    assert display_unit(chile) == "" and effective_unit(chile) == "grupo g"
+    pts = _raw([100 + i for i in range(30)])
+    # «—» en ambas no cuenta como misma unidad.
+    assert not compute_pair_relation(pts, pts, main_unit="—", compare_unit="—").same_unit
+    assert plan_overview_combined([(pts, "—", "level"), (pts, "—", "level")]) == "index100"
+
+    a, b = _pair()
+    raw = {"A": _raw(a), "B": _raw(b)}
+    metas = (_meta("A", "S/"), _meta("B", "S/"))
+    rel = pair_relation_from_raw(main_code="A", serie_meta=metas[0], compare_code="B",
+                                 compare_meta=metas[1], raw_by_code=raw,
+                                 date_from=DATES[0], date_to=DATES[-1])
+    plans = [p for p in _plans("estudiante", rel, a) if p.chart_type == "difference"]
+    charts = build_all_charts(plans, main_code="A", serie_meta=metas[0], compare_code="B",
+                              compare_meta=metas[1], raw_by_code=raw,
+                              api_names={"A": "TCR bilateral - Chile", "B": "TCR bilateral - Colombia"},
+                              date_from=DATES[0], date_to=DATES[-1], relation=rel)
+    refresh_relation_texts(charts, lambda code: "tipo de cambio")
+    assert "Chile vs Colombia" in charts[0]["title"]
+    assert [s["name"] for s in charts[0]["series"]] == ["Chile", "Colombia"]

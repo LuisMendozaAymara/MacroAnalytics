@@ -572,7 +572,8 @@ def plan_overview_combined(
     clean = [c for c in clean if len(c[0]) >= 2]
     if len(clean) < 2:
         return "line"
-    same_unit = len({unit_key(u, k) for _, u, k in clean}) == 1
+    keys = {unit_key(u, k) for _, u, k in clean}
+    same_unit = len(keys) == 1 and "" not in keys  # unidad desconocida ≠ misma unidad
     ratios = [magnitude_ratio(clean[0][0], vals) for vals, _, _ in clean[1:]]
     comparable = same_unit and all(r is None or r <= MAGNITUDE_RATIO_MAX for r in ratios)
     if comparable:

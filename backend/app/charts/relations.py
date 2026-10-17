@@ -276,10 +276,19 @@ def magnitude_ratio(xs: Sequence[float], ys: Sequence[float]) -> float | None:
     return max(mx, my) / min(mx, my)
 
 
+_UNKNOWN_UNITS = ("", "-", "—", "–", "n.d.", "nd", "s.u.")
+
+
+def is_unknown_unit(unit: str | None) -> bool:
+    return (unit or "").strip().lower() in _UNKNOWN_UNITS
+
+
 def unit_key(unit: str | None, value_kind: str = "level") -> str:
-    """Unidad normalizada para decidir si dos series se miden igual."""
+    """Unidad normalizada para decidir si dos series se miden igual ("" = desconocida)."""
     if value_kind in _PCT_KINDS or "%" in (unit or ""):
         return "%"
+    if is_unknown_unit(unit):
+        return ""
     text = unicodedata.normalize("NFKD", unit or "").encode("ascii", "ignore").decode("ascii")
     return " ".join(text.lower().split())
 
@@ -366,7 +375,8 @@ def compute_pair_relation(
     """Rasgos del par a partir de las series procesadas ({date, value})."""
     aligned = align_series(main, compare)
     n = aligned.n
-    same_unit = unit_key(main_unit, main_kind) == unit_key(compare_unit, compare_kind)
+    key_a, key_b = unit_key(main_unit, main_kind), unit_key(compare_unit, compare_kind)
+    same_unit = bool(key_a) and key_a == key_b  # unidad desconocida ≠ misma unidad
     any_pct = main_kind in _PCT_KINDS or compare_kind in _PCT_KINDS
     if n < 3:
         return PairRelation(n=n, ppy=ppy, same_unit=same_unit, any_pct=any_pct, aligned=aligned)

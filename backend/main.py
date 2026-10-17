@@ -25,8 +25,23 @@ BC_RP_SOURCE = "Banco Central de Reserva del Perú"
 
 from app.bcrp.bcrp_client import BcrpApiError, BcrpNoDataError, fetch_series_async, fetch_series
 from app.catalog.metadata_catalog import get_catalog
-from app.charts.chart_selector import plan_chart_views, plan_overview_view, select_chart_type
+from app.charts.chart_selector import (
+    _MAX_VIEWS,
+    overview_pair_extra,
+    plan_chart_views,
+    plan_overview_combined,
+    plan_overview_view,
+    select_chart_type,
+)
 from app.charts.chart_builder import build_all_charts, build_chart_config
+from app.charts.relation_builder import (
+    build_overview_combined,
+    build_overview_pair_chart,
+    effective_unit,
+    pair_relation_from_raw,
+    refresh_relation_texts,
+    relation_from_points,
+)
 from app.charts.context import plan_seed
 from app.charts.series_traits import traits_from_points
 from app.analysis.economist_analyst import (
@@ -767,6 +782,15 @@ async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
     return payload
 
 
+def _relation_label_for(api_names: dict, cat, level: str, query_text: str):
+    """Etiqueta humanizada por código para redactar las vistas relacionales."""
+    def label_for(code: str) -> str | None:
+        meta = cat.get(code)
+        raw = api_names.get(code) or (meta.name_short if meta else "")
+        return display_label(raw, level=level, meta=meta, query_text=query_text) if raw else None
+    return label_for
+
+
 async def _build_query_response(
     req: NLQueryRequest,
     result: OrchestrationResult,
@@ -901,6 +925,17 @@ async def _build_query_response(
         # La variación calculada desde niveles ya es una tasa en %.
         value_kind="monthly_pct" if result.analysis_type == "variation" else serie_meta.value_kind,
     )
+    # Relación del par principal/comparada (niveles alineados por fecha): decide
+    # las vistas relacionales (brecha, base 100, regresión, rezagos…).
+    relation = (
+        pair_relation_from_raw(
+            main_code=main_code, serie_meta=serie_meta,
+            compare_code=compare_code, compare_meta=compare_meta,
+            raw_by_code=chart_raw, date_from=chart_from, date_to=result.date_to,
+        )
+        if has_comparison and compare_code and compare_meta and result.analysis_type != "point"
+        else None
+    )
     view_plans = plan_chart_views(
         result.analysis_type,
         has_comparison,
@@ -911,6 +946,7 @@ async def _build_query_response(
         audience_level=req.audience_level,
         traits=traits,
         seed=plan_seed(req.query_text, main_code, result.analysis_type),
+        relation=relation,
     )
 
     chart_dicts = build_all_charts(
@@ -923,6 +959,7 @@ async def _build_query_response(
         api_names=api_names,
         date_from=chart_from,
         date_to=result.date_to,
+        relation=relation,
     )
 
     humanize_charts(
@@ -930,6 +967,9 @@ async def _build_query_response(
         level=req.audience_level,
         cat=cat,
         query_text=req.query_text,
+    )
+    refresh_relation_texts(
+        chart_dicts, _relation_label_for(api_names, cat, req.audience_level, req.query_text)
     )
 
     if len(chart_dicts) < 2:
@@ -1153,47 +1193,35 @@ async def _build_overview_response(
         label = api_names.get(code) or meta.name_short
         series_payload.append((code, meta, data, label))
 
-    # Gráfico comparado solo si hay al menos dos series con datos reales.
+    # Gráfico comparado solo si hay al menos dos series con datos reales. Su tipo
+    # sale de los datos: brecha (misma unidad), base 100 o doble eje (unidades o
+    # magnitudes distintas) o líneas superpuestas.
     if len(series_payload) >= 2:
-        combined_series = []
-        for j, (_code, _meta, data, label) in enumerate(series_payload[:6]):
-            pts = [p for p in data if p["value"] is not None]
-            if len(pts) < 2:
-                continue
-            combined_series.append({
-                "name": label,
-                "dates": [p["date"] for p in pts],
-                "values": [p["value"] for p in pts],
-                "color": palette[j % len(palette)],
-            })
-        if len(combined_series) >= 2:
-            chart_dicts.append({
-                "chart_type": "line",
-                "title": f"Comparación conjunta ({date_from} – {date_to})",
-                "x_label": "Período",
-                "y_label": "Valor",
-                "unit": series_payload[0][1].unit,
-                "series": combined_series,
-                "description": (
-                    "Evolución comparada de las series solicitadas en un mismo panel. "
-                    "Revisa unidades distintas antes de interpretar magnitudes absolutas."
-                ),
-                "metadata": {
-                    "series_code": series_payload[0][0],
-                    "series_codes": [c for c, _, _, _ in series_payload],
-                    "api_name": "Comparación",
-                    "category": series_payload[0][1].category,
-                    "category_label": series_payload[0][1].category_label,
-                    "source": BC_RP_SOURCE,
-                    "frequency": series_payload[0][1].frequency,
-                    "n_points": max(len(s["values"]) for s in combined_series),
-                    "chart_reason": "Comparación entre indicadores del panel",
-                    "view_analysis": "comparison",
-                    "section_order": order,
-                    "section_title": "Comparación",
-                },
-            })
+        combined_type = plan_overview_combined(
+            [(data, effective_unit(meta), meta.value_kind) for _c, meta, data, _l in series_payload[:6]]
+        )
+        combined = build_overview_combined(
+            combined_type, series_payload, palette=palette, date_from=date_from, date_to=date_to
+        )
+        if combined:
+            combined["metadata"]["section_order"] = order
+            chart_dicts.append(combined)
             order += 1
+        # Vista analítica del primer par (regresión o rezagos) si cabe sin
+        # desplazar indicadores del límite de vistas; nunca para ciudadanos.
+        if len(series_payload) + 2 <= _MAX_VIEWS:
+            pair_rel = relation_from_points(
+                series_payload[0][2], series_payload[0][1],
+                series_payload[1][2], series_payload[1][1],
+            )
+            extra_type = overview_pair_extra(pair_rel, req.audience_level)
+            extra = (
+                build_overview_pair_chart(extra_type, pair_rel, series_payload, section_order=order)
+                if extra_type else None
+            )
+            if extra:
+                chart_dicts.append(extra)
+                order += 1
 
     for i, (code, meta, data, label) in enumerate(series_payload):
         series_traits = traits_from_points(
@@ -1268,7 +1296,6 @@ async def _build_overview_response(
     # Máximo de vistas por respuesta (chart_selector._MAX_VIEWS = 6): con el gráfico
     # conjunto más 6 series se llegaba a 7; se descartan los individuales sobrantes
     # (sus indicadores siguen en la síntesis).
-    from app.charts.chart_selector import _MAX_VIEWS
     del chart_dicts[_MAX_VIEWS:]
 
     min_required = 1 if len(series_payload) == 1 else 2
@@ -1283,6 +1310,9 @@ async def _build_overview_response(
         level=req.audience_level,
         cat=cat,
         query_text=req.query_text,
+    )
+    refresh_relation_texts(
+        chart_dicts, _relation_label_for(api_names, cat, req.audience_level, req.query_text)
     )
 
     for ind in indicators:

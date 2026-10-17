@@ -8,6 +8,7 @@ título y descripción con las etiquetas finales.
 """
 from __future__ import annotations
 
+import re
 from typing import Callable, Optional, Sequence
 
 from app.bcrp.data_processor import process_series
@@ -20,6 +21,7 @@ from app.charts.relations import (
     PairRelation,
     align_series,
     compute_pair_relation,
+    is_unknown_unit,
     lag_sentence,
     period_word,
     rebase_100,
@@ -40,6 +42,25 @@ _PAIRED = ("difference", "index100", "dual_axis", "scatter_regression")
 
 def is_relation_chart(chart_type: str) -> bool:
     return chart_type in RELATION_TYPES
+
+
+_PAREN_UNIT = re.compile(r"\(([^()]{1,40})\)\s*$")
+
+
+def display_unit(meta: SeriesMeta) -> str:
+    """Unidad legible: la del catálogo o, si falta («—»), la del paréntesis final del nombre."""
+    if not is_unknown_unit(meta.unit):
+        return meta.unit.strip()
+    m = _PAREN_UNIT.search(meta.name_short or meta.name or "")
+    return m.group(1).strip() if m else ""
+
+
+def effective_unit(meta: SeriesMeta) -> str:
+    """Unidad para decidir si dos series se miden igual; sin unidad, el grupo del catálogo."""
+    unit = display_unit(meta)
+    if unit:
+        return unit
+    return f"grupo {meta.group}" if meta.group else ""
 
 
 # ── Datos del par ────────────────────────────────────────────────────────────
@@ -78,8 +99,8 @@ def relation_from_points(
     return compute_pair_relation(
         main,
         other,
-        main_unit=main_meta.unit,
-        compare_unit=other_meta.unit,
+        main_unit=effective_unit(main_meta),
+        compare_unit=effective_unit(other_meta),
         main_kind=main_meta.value_kind,
         compare_kind=other_meta.value_kind,
         ppy=min(ppy_a, ppy_b),
@@ -90,6 +111,17 @@ def relation_from_points(
 
 def _gap_unit(unit: str, kind: str) -> str:
     return "pp" if unit_key(unit, kind) == "%" else unit
+
+
+def _num(v: float, signed: bool = False) -> str:
+    """Número legible: miles con separador y decimales según la magnitud."""
+    a = abs(v)
+    digits = 0 if a >= 1000 else 1 if a >= 100 else 2 if a >= 0.1 or a == 0 else 4
+    return f"{v:{'+' if signed else ''},.{digits}f}"
+
+
+def _u(unit: str) -> str:
+    return f" {unit}" if unit else ""
 
 
 def _series(name: str, dates: list[str], values: list, color: str) -> dict:
@@ -109,14 +141,15 @@ def build_relation_payload(
         return None
     a_lbl, b_lbl = labels
     ma, mb = metas
+    ua, ub = display_unit(ma), display_unit(mb)
     stats = rel.as_metadata()
     stats.update({
         "labels": [a_lbl, b_lbl],
-        "units": [ma.unit, mb.unit],
+        "units": [ua, ub],
         "value_kinds": [ma.value_kind, mb.value_kind],
         "ppy": rel.ppy,
     })
-    unit, y_label = ma.unit, a_lbl
+    unit, y_label = ua or ma.unit, a_lbl
 
     if chart_type in ("difference", "dual_axis", "scatter_regression"):
         series = [
@@ -124,9 +157,9 @@ def build_relation_payload(
             _series(b_lbl, al.dates, list(al.ys), COLORS[1]),
         ]
         if chart_type == "scatter_regression":
-            unit, y_label = mb.unit, b_lbl
+            unit, y_label = ub or mb.unit, b_lbl
         if chart_type == "dual_axis":
-            y_label = ma.unit
+            y_label = ua or a_lbl
     elif chart_type == "index100":
         stats["index_base_date"] = al.dates[0]
         series = [
@@ -135,8 +168,8 @@ def build_relation_payload(
         ]
         unit = y_label = INDEX_UNIT
     elif chart_type == "spread":
-        unit = _gap_unit(ma.unit, ma.value_kind)
-        y_label = f"Diferencial ({unit})"
+        unit = _gap_unit(ua, ma.value_kind)
+        y_label = f"Diferencial ({unit})" if unit else "Diferencial"
         series = [_series(f"{a_lbl} − {b_lbl}", al.dates, spread(al.xs, al.ys), COLORS[0])]
     elif chart_type == "lag_correlation":
         stats["lags"] = [
@@ -273,7 +306,7 @@ def build_overview_combined(
                 ))
             unit = y_label = INDEX_UNIT
             relations = {"index_base_date": common, "labels": [it[3] for it in items],
-                         "units": [it[1].unit for it in items]}
+                         "units": [display_unit(it[1]) for it in items]}
             if rel is not None:
                 relations = {**rel.as_metadata(), **relations}
 
@@ -416,27 +449,27 @@ def relation_description(cfg: dict) -> str:
         gaps = [(d, x - y) for d, x, y in zip(dates, xs, ys) if x is not None and y is not None]
         if not gaps:
             return ""
-        gu = _gap_unit(units[0], kinds[0])
+        gu = _u(_gap_unit(units[0], kinds[0]))
         above = sum(1 for _, g in gaps if g > 0)
         mean = sum(g for _, g in gaps) / len(gaps)
         last_d, last_g = gaps[-1]
         return (
             f"{a} estuvo por encima de {b} en {above} de {len(gaps)} períodos. "
-            f"Brecha promedio {mean:+.2f} {gu}; brecha más reciente {last_g:+.2f} {gu} ({last_d})."
-            + corr_txt
+            f"Brecha promedio {_num(mean, True)}{gu}; brecha más reciente "
+            f"{_num(last_g, True)}{gu} ({last_d})." + corr_txt
         )
     if ctype == "spread" and series:
         pts = [(d, v) for d, v in zip(series[0]["dates"], series[0]["values"]) if v is not None]
         if not pts:
             return ""
-        unit = cfg.get("unit", "")
+        unit = _u(_gap_unit(units[0], kinds[0]))
         vals = [v for _, v in pts]
         dmin = min(pts, key=lambda p: p[1])
         dmax = max(pts, key=lambda p: p[1])
         return (
-            f"Diferencial {a} − {b}: {pts[-1][1]:+.2f} {unit} en {pts[-1][0]} "
-            f"(promedio {sum(vals) / len(vals):+.2f}; mínimo {dmin[1]:+.2f} en {dmin[0]}, "
-            f"máximo {dmax[1]:+.2f} en {dmax[0]})."
+            f"Diferencial {a} − {b}: {_num(pts[-1][1], True)}{unit} en {pts[-1][0]} "
+            f"(promedio {_num(sum(vals) / len(vals), True)}; mínimo {_num(dmin[1], True)} en "
+            f"{dmin[0]}, máximo {_num(dmax[1], True)} en {dmax[0]})."
         )
     if ctype == "index100" and len(series) >= 2:
         parts = []
@@ -456,18 +489,21 @@ def relation_description(cfg: dict) -> str:
             f"{top} creció más en términos relativos."
         )
     if ctype == "dual_axis":
+        ua = f", {units[0]}" if units[0] else ""
+        ub = f", {units[1]}" if len(units) > 1 and units[1] else ""
         return (
-            f"{a} (eje izquierdo, {units[0]}) y {b} (eje derecho, {units[1]}) se miden en "
-            f"escalas distintas; compara su dirección, no su nivel." + corr_txt
+            f"{a} (eje izquierdo{ua}) y {b} (eje derecho{ub}) se miden en escalas "
+            f"distintas; compara su dirección, no su nivel." + corr_txt
         )
     if ctype == "scatter_regression":
         if r is None:
             return ""
         direction = "positiva" if r > 0 else "negativa"
         slope = rel.get("slope")
+        ub = units[1] if len(units) > 1 else ""
         slope_txt = (
-            f" En promedio, cada unidad adicional de {a} se asocia con {slope:+.3g} "
-            f"{units[1]} de {b}." if slope is not None else ""
+            f" En promedio, cada unidad adicional de {a} se asocia con {_num(slope, True)}"
+            f"{_u(ub)} en {b}." if slope is not None else ""
         )
         return (
             f"r = {_fmt(r)}, R² = {_fmt(rel.get('r2') or 0)}, n = {n}: relación {direction} "
@@ -512,6 +548,14 @@ def _title(cfg: dict) -> str:
     return f"{suffix}: {joiner.join(labels)} ({span})"
 
 
+def _distinguish(labels: list[str]) -> list[str]:
+    """Último tramo tras « - » de cada etiqueta, si así quedan todas distintas."""
+    tails = [lbl.rsplit(" - ", 1)[-1].strip() for lbl in labels]
+    if all(tails) and len(set(tails)) == len(tails) and tails != labels:
+        return tails
+    return labels
+
+
 def refresh_relation_texts(
     charts: list[dict],
     label_for: Callable[[str], str | None] | None = None,
@@ -528,10 +572,13 @@ def refresh_relation_texts(
         codes = cfg["metadata"].get("series_codes") or []
         labels = list(rel.get("labels") or [])
         if label_for:
-            for i, code in enumerate(codes[: len(labels)]):
-                new = label_for(code)
-                if new:
-                    labels[i] = new
+            new_labels = [
+                label_for(code) or labels[i] for i, code in enumerate(codes[: len(labels)])
+            ] + labels[len(codes):]
+            # Si la humanización deja dos series con el mismo nombre («tipo de
+            # cambio vs tipo de cambio») se usan las etiquetas originales, sin el
+            # prefijo común si lo tienen («… - Chile» / «… - Colombia»).
+            labels = new_labels if len(set(new_labels)) == len(new_labels) else _distinguish(labels)
             rel["labels"] = labels
         ctype = cfg.get("chart_type")
         series = cfg.get("series") or []
