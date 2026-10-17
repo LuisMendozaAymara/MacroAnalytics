@@ -65,9 +65,13 @@ export function windowDomain(
 }
 
 /**
- * Filas cuyo período empieza dentro del dominio. Las barras excluyen el borde
- * derecho (es el fin del último período visible). Así la escala y se ajusta a
- * lo que se ve.
+ * Filas visibles en el dominio (ordenadas por fecha, como `toTimeRows`), para
+ * que la escala y se ajuste a lo que se ve.
+ * - Barras: los períodos que empiezan dentro; el borde derecho es el fin del
+ *   último período visible, así que se excluye.
+ * - Líneas: los puntos dentro más el vecino de cada lado, para que el trazo
+ *   llegue a los bordes (el recorte del gráfico oculta lo que sobra) y el
+ *   desplazamiento del zoom sea continuo.
  */
 export function rowsInDomain<T extends PeriodRow>(
   rows: readonly T[],
@@ -76,10 +80,25 @@ export function rowsInDomain<T extends PeriodRow>(
 ): T[] {
   const s = domain[0].getTime()
   const e = domain[1].getTime()
-  return rows.filter(r => {
+  if (includeEnd) {
+    return rows.filter(r => {
+      const t = r.date.getTime()
+      return t >= s && t < e
+    })
+  }
+  // Primer índice con fecha ≥ s y último con fecha ≤ e.
+  let first = rows.length
+  let last = -1
+  rows.forEach((r, i) => {
     const t = r.date.getTime()
-    return t >= s && (includeEnd ? t < e : t <= e)
+    if (t >= s && i < first) first = i
+    if (t <= e) last = i
   })
+  // Sin puntos dentro (first = last + 1) basta el par que rodea la vista.
+  const inside = first <= last
+  const lo = Math.max(0, inside ? first - 1 : last)
+  const hi = Math.min(rows.length - 1, inside ? last + 1 : first)
+  return hi >= lo ? rows.slice(lo, hi + 1) : []
 }
 
 /** ¿La ventana cubre (casi) toda la extensión? Entonces equivale a "sin filtro". */

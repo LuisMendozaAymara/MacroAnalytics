@@ -20,7 +20,7 @@ export default function LinkedStatusBar() {
 
   return (
     <div
-      className="fixed bottom-4 left-1/2 z-40 -translate-x-1/2 flex flex-wrap items-center justify-center gap-2 px-2 max-w-[calc(100vw-1rem)]"
+      className="fixed bottom-20 lg:bottom-5 left-1/2 z-40 -translate-x-1/2 flex flex-wrap items-center justify-center gap-2 px-2 max-w-[calc(100vw-1rem)]"
       role="status"
       aria-live="polite"
     >
