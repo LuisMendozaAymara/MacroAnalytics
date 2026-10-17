@@ -324,7 +324,9 @@ class PairRelation:
         if chart_type == "index100":
             return not self.comparable and self.both_positive and not self.any_pct
         if chart_type == "dual_axis":
-            return not self.comparable
+            # Doble eje solo cuando no cabe la base 100 (tasas o valores ≤ 0):
+            # dos escalas en un gráfico se leen peor que un índice común.
+            return not self.comparable and not self.eligible("index100")
         if chart_type == "scatter_regression":
             return self.n >= SCATTER_MIN_POINTS and self.fit is not None
         if chart_type == "lag_correlation":

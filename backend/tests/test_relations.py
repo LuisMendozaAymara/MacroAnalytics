@@ -138,14 +138,14 @@ def test_compute_pair_relation_elegibilidad():
     md = rel.as_metadata()
     assert set(md) >= {"pearson_r", "r2", "n", "best_lag", "best_lag_r", "slope"}
 
-    # Unidades distintas y magnitudes positivas → base 100 y doble eje.
+    # Unidades distintas y magnitudes positivas → base 100.
     rel2 = compute_pair_relation(
         [{"date": x, "value": v} for x, v in zip(d[:20], a)],
         [{"date": x, "value": v * 1000} for x, v in zip(d[:20], b)],
         main_unit="S/ por US$", compare_unit="Millones US$",
     )
     assert not rel2.comparable
-    assert rel2.eligible_types() == ["index100", "dual_axis"]
+    assert rel2.eligible_types() == ["index100"]  # doble eje solo si no cabe la base 100
     assert rel2.primary_simple_type() == "index100"
 
 

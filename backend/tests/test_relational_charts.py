@@ -114,6 +114,18 @@ def test_audiencias_unidades_distintas(mixed_units):
     assert scores["index100"] > scores.get("line", -99)
 
 
+def test_doble_eje_solo_sin_base_100():
+    pct = [{"date": d, "value": v} for d, v in zip(DATES, [(-1) ** i * 0.5 + 0.1 * i for i in range(N)])]
+    lvl = _raw([1000 + 10 * i for i in range(N)])
+    rel = pair_relation_from_raw(
+        main_code="P", serie_meta=_meta("P", "Var%", "monthly_pct"), compare_code="L",
+        compare_meta=_meta("L", "Millones de S/"), raw_by_code={"P": pct, "L": lvl},
+        date_from=DATES[0], date_to=DATES[-1],
+    )
+    assert rel.eligible("dual_axis") and not rel.eligible("index100")
+    assert rel.primary_simple_type() == "dual_axis"
+
+
 def test_pocas_observaciones_sin_vistas_analiticas(same_unit):
     a, b, _raw_, metas, _rel = same_unit
     raw = {"A": _raw(a[:20], DATES[:20]), "B": _raw(b[:20], DATES[:20])}
