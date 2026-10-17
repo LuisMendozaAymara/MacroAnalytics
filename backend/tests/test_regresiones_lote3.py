@@ -542,8 +542,11 @@ def test_sujeto_de_comparacion_canonico_solo_si_empieza_por_el_indicador():
     assert canonical_for_subject("inflacion anual")["code"] == "PN01273PM"
     assert canonical_for_subject("tasa referencia entre 2021 y 2024")["code"] == "PD04722MM"
     assert canonical_for_subject("reservas internacionales netas, 2020 a 2024")["code"] == "PN00027MM"
-    # «expectativas de inflación» es otro indicador aunque contenga «inflación».
-    assert canonical_for_subject("expectativas inflacion a 12") is None
+    # «expectativas de inflación» es otro indicador aunque contenga «inflación». Antes
+    # (tabla fija) se devolvía None; ahora el catálogo resuelve el indicador propio.
+    expectativa = canonical_for_subject("expectativas inflacion a 12")
+    assert expectativa is not None and expectativa["code"] != "PN01273PM"
+    assert "expectativa" in expectativa["name"].lower()
 
 
 # ---------------------------------------------------------------------------
