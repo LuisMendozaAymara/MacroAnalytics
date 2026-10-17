@@ -1,7 +1,7 @@
 {
   "conjunto": "detalle_v1",
   "archivo": "evaluation/data/detalle_v1.jsonl",
-  "sha256": "b701919daa1d328e055b73e039c0d9f9c1c5ec71b665cba066bdda416029daa2",
+  "sha256": "f3229d0710860d131ce48d8b8e5cdc91a5058bd0a856d02101f9c30d85d391ba",
   "estado": "borrador para revisión del asesor",
   "fecha_congelado_utc": "2026-10-17T23:12:18+00:00",
   "commit_al_congelar": "235777923e6600df69c1560787a957936ce66328",
@@ -39,5 +39,7 @@
     "Ninguna pregunta se ejecutó en el sistema antes de congelar este archivo (sha256 arriba).",
     "relevantes = series que responden la pregunta AL NIVEL DE DETALLE PEDIDO (en N4/N5 la serie agregada no cuenta); principal_aceptable = series válidas como primera serie del plan (medida precisa en N3). N6: relevantes es lista de grupos, uno por concepto.",
     "Frases relativas («últimos seis meses», «desde 2020») resueltas contra la fecha de referencia, con tolerancia_meses declarada por ítem."
-  ]
+  ],
+  "sha256_copia_trabajo_crlf_al_congelar": "b701919daa1d328e055b73e039c0d9f9c1c5ec71b665cba066bdda416029daa2",
+  "sha256_nota": "sha256 canónico: contenido con fin de línea LF (forma almacenada en git, evaluation/data/.gitattributes fija eol=lf). Al congelar, la copia de trabajo de Windows tenía CRLF (sha256_copia_trabajo_crlf_al_congelar); el contenido es idéntico salvo el fin de línea. run_detalle.py y validar_detalle.py comparan el sha256 tras normalizar CRLF→LF."
 }

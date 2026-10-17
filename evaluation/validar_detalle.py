@@ -17,7 +17,7 @@ Comprobaciones (independientes del backend: se lee el CSV del catálogo directam
    umbrales de config.yaml (difflib >= 0,80 o Jaccard de palabras >= 0,70) → error.
 
 ``--congelar`` (solo si no hay errores) escribe ``data/detalle_v1.manifest.json`` con el sha256 del
-archivo. ``run_detalle.py`` se niega a correr si el sha256 actual no coincide con el manifiesto.
+archivo (canónico: fin de línea LF, ver ``data/.gitattributes``). ``run_detalle.py`` se niega a correr si el sha256 actual no coincide con el manifiesto.
 """
 
 from __future__ import annotations
@@ -52,6 +52,24 @@ RE_AAAAMM = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 # ---------------------------------------------------------------------------
 # Utilidades compartidas con run_detalle.py
 # ---------------------------------------------------------------------------
+
+def sha256_canonico(path: Path) -> str:
+    """sha256 del contenido con fin de línea LF (forma almacenada en git; ver data/.gitattributes)."""
+    import hashlib
+
+    return hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def verificar_congelado(path: Path = SET_PATH, manifest: Path = MANIFEST_PATH) -> dict:
+    """Devuelve el manifiesto si el conjunto coincide con el sha256 congelado; si no, lanza error."""
+    if not manifest.is_file():
+        raise RuntimeError(f"No existe el manifiesto {manifest.name}: congele el conjunto primero.")
+    m = json.loads(manifest.read_text(encoding="utf-8"))
+    actual = sha256_canonico(path)
+    if actual != m["sha256"]:
+        raise RuntimeError(f"El conjunto cambió tras congelarse (sha256 {actual} != {m['sha256']}).")
+    return m
+
 
 def cargar_conjunto(path: Path = SET_PATH) -> list[dict]:
     return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
@@ -220,7 +238,7 @@ def validar(items: list[dict]) -> dict:
 
 
 def congelar(informe: dict) -> dict:
-    sha = common.file_sha256(SET_PATH)
+    sha = sha256_canonico(SET_PATH)
     git = common.git_info()
     manifiesto = {
         "conjunto": "detalle_v1",
@@ -267,10 +285,12 @@ def main() -> None:
     if a.congelar:
         if MANIFEST_PATH.exists():
             prev = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-            if prev.get("sha256") != common.file_sha256(SET_PATH):
+            if prev.get("sha256") != sha256_canonico(SET_PATH):
                 print("[DETALLE] Ya existe un manifiesto con otro sha256: el conjunto congelado no se "
                       "reescribe. Cree detalle_v2 si las etiquetas cambian.")
                 sys.exit(2)
+            print(f"[DETALLE] ya congelado (sha256={prev['sha256']}); el manifiesto no se reescribe.")
+            return
         m = congelar(informe)
         print(f"[DETALLE] congelado sha256={m['sha256']} → {MANIFEST_PATH}")
 
