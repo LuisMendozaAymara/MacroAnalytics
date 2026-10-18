@@ -410,6 +410,23 @@ def _catalog_theme_phrases() -> tuple[re.Pattern[str], ...]:
     )
 
 
+_ACRONYM_RE = re.compile(r"\b[A-ZÁÉÍÓÚÑ]{3,7}\b")
+
+
+def _catalog_acronym(query: str) -> bool:
+    """Sigla escrita en mayúsculas que el catálogo usa en sus nombres («TAMN»,
+    «EMBIG», «TIPMN»): nombra un indicador del BCRP aunque no esté en las listas."""
+    acronyms = _ACRONYM_RE.findall(query or "")
+    if not acronyms:
+        return False
+    try:
+        from app.catalog.series_ranker import get_index, stem
+    except Exception:
+        return False
+    postings = get_index().postings
+    return any(stem(normalize_text(a)) in postings for a in acronyms)
+
+
 def assess_domain(query: str) -> DomainAssessment:
     q = normalize_text(query or "")
     topic = _first_match(q, _OUT_OF_SCOPE_PATTERNS)
@@ -420,6 +437,7 @@ def assess_domain(query: str) -> DomainAssessment:
         or any(t in _STRONG_WORDS for t in tokens)
         or any(_token_matches(t, _STRONG_STEMS) for t in tokens if len(t) >= 3)
         or any(p.search(q_words) for p in _catalog_theme_phrases())
+        or _catalog_acronym(query or "")
     )
     weak = any(_token_matches(t, _WEAK_STEMS) for t in tokens if len(t) >= 4)
     return DomainAssessment(
