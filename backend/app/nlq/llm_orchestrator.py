@@ -401,8 +401,8 @@ def _explicit_year_in_query(text: str) -> bool:
 
 def _query_has_relative_period(text: str) -> bool:
     from app.nlq.query_planner import normalize_text
-    q = normalize_text(text)
-    if re.search(r"ultimos?\s+\d+\s*(anos?|meses?)", q):
+    q = _number_words_to_digits(normalize_text(text))
+    if re.search(r"ultim[oa]s?\s+\d+\s*(anos?|meses?)|\b(ultim[oa]|esta|este)\s+(semana|mes)\b", q):
         return True
     if re.search(r"este\s+ano|ano pasado|ano anterior", q):
         return True
@@ -673,7 +673,27 @@ def _finalize_plan_outcome(
     outcome = _dedupe_series(outcome)
     outcome = _enforce_coverage(query_text, outcome)
     outcome.period_explicit = _explicit_period(query_text)
+    _point_if_single_period(query_text, outcome)
     return outcome
+
+
+def _point_if_single_period(query_text: str, outcome: OrchestrationResult) -> None:
+    """Un solo indicador en un solo mes fijado por el usuario («la inflación a diciembre
+    de 2024», «reservas a fines de junio de 2025») es un valor puntual. Si pide datos
+    diarios de ese mes («tipo de cambio diario en marzo») sigue siendo una evolución."""
+    from app.catalog import series_ranker as sr
+    from app.catalog.metadata_catalog import get_catalog
+
+    if len(outcome.series) != 1 or outcome.analysis_type not in ("evolution", "variation"):
+        return
+    if not outcome.period_explicit or outcome.date_from != outcome.date_to:
+        return
+    if _detect_explicit_dates(query_text) != (outcome.date_from, outcome.date_to):
+        return
+    meta = get_catalog().get(outcome.series[0])
+    if (meta and meta.frequency == "diaria") or sr.parse_query(query_text).frequency == "diaria":
+        return
+    outcome.analysis_type = "point"
 
 
 async def plan_query(
@@ -2116,6 +2136,26 @@ _ORDINALS = {
 }
 
 
+_NUMBER_WORDS = {
+    "un": 1, "uno": 1, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6,
+    "siete": 7, "ocho": 8, "nueve": 9, "diez": 10, "once": 11, "doce": 12, "trece": 13,
+    "catorce": 14, "quince": 15, "dieciocho": 18, "veinte": 20, "veinticuatro": 24,
+    "treinta": 30, "treinta y seis": 36,
+}
+_NUMBER_WORDS_RE = re.compile(
+    r"\b(ultim[oa]s?|pasad[oa]s?)\s+("
+    + "|".join(sorted((re.escape(w) for w in _NUMBER_WORDS), key=len, reverse=True))
+    + r")\s+(anos?|meses?|trimestres?)\b"
+)
+
+
+def _number_words_to_digits(q: str) -> str:
+    """«últimos seis meses» → «ultimos 6 meses» (texto ya normalizado)."""
+    return _NUMBER_WORDS_RE.sub(
+        lambda m: f"{m.group(1)} {_NUMBER_WORDS[m.group(2)]} {m.group(3)}", q
+    )
+
+
 def _ordinal_period(n: int, unit: str, year: str) -> tuple[str, str] | None:
     """(desde, hasta) de un trimestre o semestre numerado de un año."""
     if unit == "trimestre":
@@ -2217,8 +2257,21 @@ def _detect_explicit_dates(text: str) -> tuple[str, str] | None:
                 r"(trimestre|semestre|mitad)\s+(?:de\s+|del\s+)?(?:ano\s+)?((?:19|20)\d{2})\b",
                 lambda m: _ordinal_period(_ORDINALS[m.group(1)], m.group(2), m.group(3)),
             ),
-            (r"ultimos?\s+(\d+)\s*anos?", lambda m: (_years_ago(int(m.group(1))), today)),
-            (r"ultimos?\s+(\d+)\s*meses?", lambda m: (_months_ago(int(m.group(1))), today)),
+            # Relativos a hoy, salvo que haya un año escrito («la inflación de los últimos
+            # doce meses a diciembre de 2024» es la de diciembre de 2024).
+            (
+                r"ultim[oa]s?\s+(\d+)\s*anos?",
+                lambda m: None if has_year else (_years_ago(int(m.group(1))), today),
+            ),
+            (
+                r"ultim[oa]s?\s+(\d+)\s*meses?",
+                lambda m: None if has_year else (_months_ago(int(m.group(1))), today),
+            ),
+            # «la última semana», «este mes», «el último mes»: el mes más reciente.
+            (
+                r"\b(?:ultim[oa]|esta|este)\s+(?:semana|mes)\b",
+                lambda m: None if has_year else (_months_ago(1), today),
+            ),
             (
                 r"(?:desde|de)\s+(\d{4})\s+(?:hasta|a)\s+(\d{4})",
                 lambda m: (f"{m.group(1)}-01", f"{m.group(2)}-12"),
@@ -2240,6 +2293,15 @@ def _detect_explicit_dates(text: str) -> tuple[str, str] | None:
                 lambda m: (
                     f"{m.group(2)}-{_MONTHS_ES[m.group(1)]}",
                     f"{m.group(4)}-{_MONTHS_ES[m.group(3)]}",
+                ),
+            ),
+            # Meses de un mismo año: «de enero a junio de 2025».
+            (
+                r"(?:desde|de|entre)\s+(" + "|".join(_MONTHS_ES) + r")\s+(?:hasta|a|al|y)\s+("
+                + "|".join(_MONTHS_ES) + r")\s+(?:de\s+|del\s+)?(\d{4})",
+                lambda m: (
+                    f"{m.group(3)}-{_MONTHS_ES[m.group(1)]}",
+                    f"{m.group(3)}-{_MONTHS_ES[m.group(2)]}",
                 ),
             ),
             # Mes concreto: «diciembre de 2024», «en marzo 2023».
@@ -2280,6 +2342,8 @@ def _detect_explicit_dates(text: str) -> tuple[str, str] | None:
                     return result
         return None
 
+    has_year = bool(re.search(r"(?<!\d)(19|20)\d{2}(?!\d)", q))
+    q = _number_words_to_digits(q)
     for src in (q, text_lower):
         found = _try_patterns(src)
         if found:
