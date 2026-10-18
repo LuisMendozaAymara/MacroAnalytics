@@ -743,6 +743,9 @@ def parse_query(query: str, *, period: Optional[tuple[str, str]] = None) -> Quer
         frequency = None
     if frequency == "mensual" and not wants_annual_pct:
         wants_pct = wants_pct or False
+    # «nivel del índice de precios»: el nivel (índice base), no la variación.
+    if not (wants_pct or wants_annual_pct) and re.search(r"\bnivel(es)?\b", q0):
+        wants_index = True
     return QueryIntent(
         text=query,
         groups=groups,
@@ -780,6 +783,7 @@ def _is_department_word(tok: str, depts: list[str]) -> bool:
 # premia que el concepto aparezca en varios campos a la vez («saliencia»).
 _W_NAME, _W_PAREN, _W_GROUP, _W_CAT, _W_DESC = 1.0, 0.6, 0.8, 0.6, 0.2
 _MAX_SALIENCE = 1.4
+_RATE_CATEGORY = token_set("Tasas de interés")
 CONFIDENT_COVERAGE = 0.6
 
 
@@ -992,6 +996,15 @@ def score_series(
         score -= 0.07
     if f.share and not intent.wants_share:
         score -= 0.08
+    # Variantes de tratamiento o de medida que la consulta no pidió: serie
+    # desestacionalizada; tasa de interés de un producto («crédito hipotecario» pide el
+    # saldo, no su tasa: la categoría «Tasas de interés» es otra lectura).
+    if "desestacionalizad" in f"{f.raw_name} {' '.join(f.group_toks)}".lower() and not (
+        "desestacionaliz" in intent.text.lower()
+    ):
+        score -= 0.15
+    if f.cat_toks == _RATE_CATEGORY and not (query_toks & _RATE_CATEGORY):
+        score -= 0.1
     # «valor de las exportaciones de cobre»: la variante en valores, no precio/volumen.
     if intent.measure and f.measure:
         score += 0.04 if f.measure == intent.measure else -0.05
@@ -1024,7 +1037,7 @@ def score_series(
     elif intent.wants_pct:
         score += 0.1 if is_pct else -0.05
     elif intent.wants_index:
-        score += 0.08 if f.is_base_index else 0.0
+        score += 0.08 if f.is_base_index else (-0.06 if is_pct else 0.0)
     else:
         if f.is_base_index:
             score -= 0.05
