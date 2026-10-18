@@ -353,6 +353,42 @@ env\Scripts\python.exe evaluation/run_detalle.py ejecutar --etiqueta despues --c
 env\Scripts\python.exe evaluation/run_detalle.py comparar results/detalle_v2_antes_20261018-004247_2357779.json results/detalle_v2_despues_<ts>_<commit>.json
 ```
 
+Tras las corridas «después», detalle_v1 y detalle_v2 pasaron a ser conjuntos de **desarrollo**; el
+conjunto de prueba vigente es detalle_v3.
+
+## Nivel de detalle — conjunto de prueba `detalle_v3` (held-out)
+
+`data/detalle_v3.jsonl`: 90 preguntas nuevas (15 por nivel, mismo esquema y definiciones que v1/v2),
+con redacción y temas distintos de ambos (manufactura, demanda interna, AFP, medios de pago, bonos
+soberanos y corporativos, intervención cambiaria, finanzas subnacionales, entorno internacional,
+historia 1896–1930, servicios, hogares; departamentos, puertos, commodities y frecuencias no usados).
+**Conjunto de prueba (held-out) v3, borrador para revisión del asesor.** Mismo protocolo de
+etiquetado (solo catálogo CSV + nomenclatura BCRP; N1 en sentido amplio). `validar_detalle.py
+--conjunto detalle_v3` exige además similitud < 0,70 (difflib y Jaccard) frente a detalle_v1,
+detalle_v2 y el golden set v1 (máximos: 0,69 / 0,571); el golden set v2 no se abrió. Congelado en
+`data/detalle_v3.manifest.json` (sha256 `262daf6a…7eb537`) y confirmado en git (`6548a76`) **antes**
+de cualquier ejecución del sistema. No se comparte con quien modifica la plataforma.
+
+**Subgrupo `periodo_depende_de_conocimiento`** (14 ítems, N1/N3/N4/N5/N6): el periodo se deduce de
+conocimiento del mundo (gobiernos de Kuczynski, Vizcarra, Castillo, Sagasti, Boluarte, Humala y
+Toledo; cuarentena 2020; El Niño costero 2017; guerra en Ucrania; ciclo de alzas del BCRP). Cada ítem
+lleva `fuente_periodo`; en los dos ítems «desde que asumió el actual presidente» las fechas (2025–2026)
+son inciertas y `periodo_esperado` = null (no se adivina). El arnés registra por pregunta
+`conocimiento` (respondida / aclaración / aclaración que pide el periodo / periodo correcto / periodo
+del plan) y agrega `subgrupo_conocimiento` con un control (periodo correcto en el resto de ítems con
+periodo); `comparar` añade la tabla pareada del subgrupo. Las métricas existentes no cambian y las
+corridas de v1/v2 se regeneran byte a byte (prueba en `tests/test_detalle.py`).
+
+Línea base «antes» (sin LLM, backend de `cc8c621`, arnés `ed5da81`):
+`results/detalle_v3_antes_20261018-020123_ed5da81.json`; lectura en `results/detalle_v3_antes_RESUMEN.md`.
+
+```powershell
+$env:PYTHONIOENCODING="utf-8"
+env\Scripts\python.exe evaluation/run_detalle.py ejecutar --etiqueta despues --conjunto detalle_v3
+env\Scripts\python.exe evaluation/run_detalle.py ejecutar --etiqueta despues_llm --modo llm --conjunto detalle_v3
+env\Scripts\python.exe evaluation/run_detalle.py comparar results/detalle_v3_antes_20261018-020123_ed5da81.json results/detalle_v3_despues_<ts>_<commit>.json
+```
+
 ## Costos
 
 - Precios por 1M de tokens en `config.yaml` (gpt-4o-mini 0,15/0,60; gpt-4o 2,50/10,00;
