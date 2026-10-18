@@ -249,3 +249,54 @@ def test_arranque_completa_catalogo_sin_geografia(monkeypatch):
     asyncio.run(cs.bootstrap_metadata_catalog())
     # Upsert (sin vaciar la tabla) y sin reindexar el RAG.
     assert llamadas == [{"replace": False, "reindex": False}]
+
+
+# ---------------------------------------------------------------------------
+# Corte de red al leer series_metadata: el arranque no se cae
+# ---------------------------------------------------------------------------
+
+def test_arranque_usa_csv_si_falla_la_lectura_de_la_bd(monkeypatch):
+    import asyncio
+
+    from app.catalog import catalog_store as cs
+
+    async def filas():
+        return 16922
+
+    async def con_detalle():
+        return 16922
+
+    async def falla():
+        raise ConnectionResetError("pooler cerró la conexión")
+
+    monkeypatch.setattr(cs, "is_db_available", lambda: True)
+    monkeypatch.setattr(cs, "count_metadata_rows", filas)
+    monkeypatch.setattr(cs, "count_rows_with_catalog_details", con_detalle)
+    monkeypatch.setattr(cs, "load_catalog_from_db", falla)
+
+    cat = asyncio.run(cs.bootstrap_metadata_catalog())
+    assert cat.size > 10000
+
+
+def test_lectura_por_paginas_reune_todas_las_filas(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.catalog import catalog_store as cs
+
+    codigos = [f"PN{i:05d}PM" for i in range(5)]
+    vistos: list[str] = []
+
+    async def pagina(after, limit):
+        vistos.append(after)
+        resto = [c for c in codigos if c > after][:limit]
+        return [SimpleNamespace(series_code=c) for c in resto]
+
+    monkeypatch.setattr(cs, "_LOAD_PAGE", 2)
+    monkeypatch.setattr(cs, "_fetch_metadata_page", pagina)
+    monkeypatch.setattr(cs, "_row_to_meta", lambda row: SimpleNamespace(category="x", category_label="X"))
+    monkeypatch.setattr(cs.MetadataCatalog, "from_records", classmethod(lambda cls, recs, **kw: recs))
+
+    recs = asyncio.run(cs.load_catalog_from_db())
+    assert list(recs) == codigos
+    assert vistos == ["", "PN00001PM", "PN00003PM"]

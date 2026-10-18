@@ -1,6 +1,7 @@
 """Importación y carga del catálogo BCRP desde Supabase (PostgreSQL)."""
 from __future__ import annotations
 
+import asyncio
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +24,8 @@ from app.core.runtime_log import debug, warn
 
 _CATALOG: MetadataCatalog | None = None
 _BATCH = 400
+_LOAD_PAGE = 2000
+_LOAD_RETRIES = 3
 
 
 def _utcnow() -> datetime:
@@ -192,12 +195,41 @@ async def _reindex_rag_after_import(*, replace: bool) -> dict[str, Any] | None:
     return stats
 
 
-async def load_catalog_from_db() -> MetadataCatalog:
+async def _fetch_metadata_page(after: str, limit: int) -> list:
+    """Una página de series_metadata ordenada por código (paginación por clave)."""
     from app.core.models import SeriesMetadata
 
-    async with get_session() as session:
-        result = await session.execute(select(SeriesMetadata))
-        db_rows = list(result.scalars().all())
+    stmt = (
+        select(SeriesMetadata)
+        .where(SeriesMetadata.series_code > after)
+        .order_by(SeriesMetadata.series_code)
+        .limit(limit)
+    )
+    last_exc: Exception | None = None
+    for intento in range(_LOAD_RETRIES):
+        try:
+            async with get_session() as session:
+                result = await session.execute(stmt)
+                return list(result.scalars().all())
+        except Exception as exc:  # conexión del pooler cortada a mitad de lectura
+            last_exc = exc
+            warn(f"Lectura de series_metadata interrumpida (intento {intento + 1}/{_LOAD_RETRIES}): {type(exc).__name__}")
+            await asyncio.sleep(1.5 * (intento + 1))
+    assert last_exc is not None
+    raise last_exc
+
+
+async def load_catalog_from_db() -> MetadataCatalog:
+    # Por páginas: una sola consulta de ~17 000 filas (con descripciones) hace que el
+    # pooler de Supabase corte la conexión; cada página se reintenta por separado.
+    db_rows: list = []
+    after = ""
+    while True:
+        page = await _fetch_metadata_page(after, _LOAD_PAGE)
+        db_rows.extend(page)
+        if len(page) < _LOAD_PAGE:
+            break
+        after = page[-1].series_code
 
     records = {row.series_code: _row_to_meta(row) for row in db_rows}
     categories: dict[str, str] = {}
@@ -239,15 +271,23 @@ async def bootstrap_metadata_catalog() -> MetadataCatalog:
             debug(f"Actualizadas {stats['imported']} series en series_metadata")
 
         if count > 0:
-            catalog = await load_catalog_from_db()
-            set_catalog_instance(catalog)
-            debug(f"Catálogo cargado desde Supabase: {catalog.size} series")
-            return catalog
+            try:
+                catalog = await load_catalog_from_db()
+            except Exception as exc:
+                # La API no debe caerse por un corte de red: el CSV local tiene el mismo catálogo.
+                if not csv_path.is_file():
+                    raise
+                warn(f"No se pudo leer series_metadata ({type(exc).__name__}); se usa el CSV local.")
+            else:
+                set_catalog_instance(catalog)
+                debug(f"Catálogo cargado desde Supabase: {catalog.size} series")
+                return catalog
 
-        warn(
-            "PostgreSQL disponible pero series_metadata está vacía y no hay CSV local. "
-            f"Ejecute: python -m scripts.import_metadata_catalog"
-        )
+        if count == 0:
+            warn(
+                "PostgreSQL disponible pero series_metadata está vacía y no hay CSV local. "
+                f"Ejecute: python -m scripts.import_metadata_catalog"
+            )
 
     if csv_path.is_file():
         catalog = MetadataCatalog.from_csv(csv_path)
