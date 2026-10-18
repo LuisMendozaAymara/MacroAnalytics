@@ -328,6 +328,8 @@ def tabla_comparacion(antes: dict, despues: dict, pasada: int = 1) -> str:
         out.append(f"| {e} | {fa} | {fb} | {na} | {nb} |")
     for nombre, doc, rr in (("antes", antes, ra), ("después", despues, rb)):
         pared = [r["pared_s"] for r in rr]
+        if not pared:
+            continue
         linea = (f"- {nombre} ({doc['modo_informe']}): respuesta p50 {_pct(pared, .5):.1f} s · "
                  f"p95 {_pct(pared, .95):.1f} s")
         listos = [r["informe_listo_s"] for r in rr if r.get("informe_listo_s") is not None]
