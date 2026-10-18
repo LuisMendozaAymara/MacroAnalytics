@@ -20,8 +20,13 @@ Dos constructores producen el MISMO tipo:
 """
 from __future__ import annotations
 
+import copy
 import json
+import os
 import re
+import time
+import unicodedata
+from collections import OrderedDict
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any, Optional
@@ -780,9 +785,59 @@ def frame_from_llm_data(query: str, data: dict) -> QueryFrame:
     )
 
 
+# Caché de marcos del LLM por texto normalizado de la pregunta (LRU con caducidad). La
+# misma pregunta repetida (otro usuario, recarga, aclaración que vuelve al original) no
+# paga otra llamada de ~2 s. La clave incluye la fecha de hoy (va en el prompt), el
+# modelo y las categorías del catálogo: si cambia algo del prompt, no hay acierto.
+_FRAME_CACHE_TTL_S = float(os.getenv("FRAME_CACHE_TTL_S", "3600"))
+_FRAME_CACHE_MAX = int(os.getenv("FRAME_CACHE_MAX", "256"))
+_frame_cache: "OrderedDict[tuple, tuple[float, dict]]" = OrderedDict()
+
+
+def normalize_query_key(query: str) -> str:
+    """Texto de la pregunta para claves de caché: NFC, espacios colapsados, minúsculas."""
+    return " ".join(unicodedata.normalize("NFC", query or "").split()).lower()
+
+
+def clear_frame_cache() -> None:
+    _frame_cache.clear()
+
+
+def _frame_cache_get(key: tuple) -> Optional[dict]:
+    entry = _frame_cache.get(key)
+    if entry is None:
+        return None
+    if time.monotonic() >= entry[0]:
+        _frame_cache.pop(key, None)
+        return None
+    _frame_cache.move_to_end(key)
+    return copy.deepcopy(entry[1])
+
+
+def _frame_cache_put(key: tuple, data: dict) -> None:
+    if _FRAME_CACHE_TTL_S <= 0 or _FRAME_CACHE_MAX <= 0:
+        return
+    _frame_cache[key] = (time.monotonic() + _FRAME_CACHE_TTL_S, copy.deepcopy(data))
+    _frame_cache.move_to_end(key)
+    while len(_frame_cache) > _FRAME_CACHE_MAX:
+        _frame_cache.popitem(last=False)
+
+
 async def build_llm_frame(query: str) -> QueryFrame:
-    """Una llamada a gpt-4o-mini con JSON Schema estricto (structured outputs)."""
+    """Una llamada a gpt-4o-mini con JSON Schema estricto (structured outputs).
+
+    Si la misma pregunta (normalizada) ya se interpretó hoy con el mismo modelo, se
+    reutiliza la salida validada del LLM (sin tokens: ``usage`` vacío)."""
     from app.nlq.llm_orchestrator import get_openai_client, openai_model, usage_from_response
+
+    today = date.today().isoformat()
+    cats = catalog_categories_line()
+    key = (normalize_query_key(query), openai_model(), today, cats)
+    cached = _frame_cache_get(key)
+    if cached is not None:
+        frame = frame_from_llm_data(query, cached)
+        frame.usage = {}
+        return frame
 
     client = get_openai_client()
     response = await client.chat.completions.create(
@@ -792,8 +847,8 @@ async def build_llm_frame(query: str) -> QueryFrame:
         messages=[
             {"role": "system", "content": FRAME_SYSTEM},
             {"role": "user", "content": (
-                f"Fecha de hoy: {date.today().isoformat()}\n"
-                + (f"Categorías del catálogo del BCRP: {cats}\n" if (cats := catalog_categories_line()) else "")
+                f"Fecha de hoy: {today}\n"
+                + (f"Categorías del catálogo del BCRP: {cats}\n" if cats else "")
                 + f"Pregunta: {query.strip()}"
             )},
         ],
@@ -806,6 +861,8 @@ async def build_llm_frame(query: str) -> QueryFrame:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise ValueError(f"El LLM devolvió un marco inválido: {raw[:200]}") from exc
+    snapshot = copy.deepcopy(data)  # salida cruda del LLM, antes de cualquier validación
     frame = frame_from_llm_data(query, data)
     frame.usage = usage_from_response(response)
+    _frame_cache_put(key, snapshot)
     return frame
