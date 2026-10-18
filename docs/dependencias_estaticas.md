@@ -88,3 +88,10 @@ asistente). El glosario (`lib/glossary.ts`) y las etiquetas legibles
 
 - `entity_period_cache` (BD) / `backend/data/cache/periodos_entidades.json` (ignorado por
   git): periodos resueltos por el LLM con búsqueda web, con fuentes y fecha de caducidad.
+  Desde la versión 2 del resolvedor (`temporal.RESOLVER_VERSION`, parte de la clave) se
+  hacen dos consultas web independientes en paralelo y se acepta el periodo solo si las
+  fuentes citadas coinciden (± 1 mes, por mayoría), la búsqueda consultó ≥ 2 dominios
+  distintos y ambas consultas coinciden; «desde que…» y «el actual…» tienen el fin
+  abierto (hoy) y un «actual» ya terminado se rechaza. Lo no verificado se recuerda 12 h
+  sin fechas y termina en una pregunta por el rango. Las entradas de la versión anterior
+  no se borran: dejan de leerse y caducan solas.

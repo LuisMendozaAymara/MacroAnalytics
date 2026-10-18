@@ -204,12 +204,13 @@ def usage_from_response(response: Any) -> dict[str, int]:
     }
 
 
-def _add_usage(acc: dict[str, int], usage: dict[str, int] | None) -> None:
-    if not usage:
+def _add_usage(acc: dict[str, int], usage: dict | None) -> None:
+    if not usage or not int(usage.get("total_tokens", 0) or 0):
         return
     for k in ("prompt_tokens", "completion_tokens", "total_tokens"):
         acc[k] = acc.get(k, 0) + int(usage.get(k, 0) or 0)
-    acc["calls"] = acc.get("calls", 0) + 1
+    # La resolución de un periodo hace dos consultas web en paralelo.
+    acc["calls"] = acc.get("calls", 0) + int(usage.get("web_calls", 0) or 1)
 
 
 def _log_openai_error(exc: Exception) -> None:
@@ -443,19 +444,34 @@ async def _resolve_period(frame, query_text: str, llm: bool, tokens: dict, trace
     p = frame.period
     if not p.expression or p.source != "pendiente":
         return
-    resolved, usage = await resolve_entity_period(p.expression, query_text, llm_available=llm)
-    if usage:
-        _add_usage(tokens, usage)
+    resolved, usage = await resolve_entity_period(
+        p.expression, query_text, llm_available=llm, bounds=p.fallback,
+    )
+    _add_usage(tokens, usage)
     if resolved is None:
+        motivo = str((usage or {}).get("motivo") or "")
+        trace["periodo"] = {"expresion": p.expression, "resuelto": False, "motivo": motivo}
+        if p.fallback is not None:
+            # El evento no se verificó, pero el usuario escribió su año: ese es el periodo.
+            p.date_from, p.date_to = p.fallback
+            p.explicit, p.source = True, "reglas"
+            trace["periodo"]["usado"] = "año de la consulta"
+            return
         p.source = "sin_resolver"
+        p.unresolved_reason = motivo
         return
-    p.date_from, p.date_to = resolved.date_from, resolved.date_to
+    df, dt = resolved.date_from, resolved.date_to
+    if p.fallback is not None:
+        # El año que escribió el usuario acota el evento («la pandemia en 2020»).
+        df, dt = max(df, p.fallback[0]), min(dt, p.fallback[1])
+    p.date_from, p.date_to = df, dt
     p.resolved = resolved
     p.explicit = True
     p.source = "cache" if resolved.method == "cache" else "api"
     trace["periodo"] = {
         "expresion": p.expression, "desde": p.date_from, "hasta": p.date_to,
         "etiqueta": resolved.label, "metodo": resolved.method, "fuentes": resolved.sources,
+        "verificacion": resolved.checks,
     }
 
 
@@ -510,7 +526,8 @@ def _period_clarification(frame, outcome: OrchestrationResult) -> ClarificationN
         [option],
         interpretation=(
             f"Para el periodo «{expr}» necesito sus fechas: no las guardo en el sistema y "
-            "ahora no puedo verificarlas con la búsqueda web."
+            "ahora no puedo verificarlas con la búsqueda web"
+            + (f" ({frame.period.unresolved_reason})." if frame.period.unresolved_reason else ".")
         ),
         question=(
             f"¿Qué rango de fechas corresponde a «{expr}»? Escribe tu consulta con el "

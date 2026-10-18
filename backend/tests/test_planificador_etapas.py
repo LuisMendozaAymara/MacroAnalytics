@@ -42,7 +42,8 @@ def _plan(texto: str):
 def _periodo_web(desde="2016-07", hasta="2018-03", en_curso=False, etiqueta="Gobierno de prueba"):
     return {"resoluble": True, "etiqueta": etiqueta, "desde": desde, "hasta": hasta,
             "en_curso": en_curso, "confianza": 0.9,
-            "fuentes": [{"titulo": "Fuente", "url": "https://ejemplo.org/gobierno"}], "nota": ""}
+            "fuentes": [{"titulo": "Fuente", "url": "https://ejemplo.org/gobierno",
+                         "desde": desde, "hasta": hasta}], "nota": ""}
 
 
 # ---------------------------------------------------------------------------
@@ -150,7 +151,9 @@ def test_periodo_de_gobierno_se_resuelve_con_busqueda_web_y_se_cachea(monkeypatc
     assert (r.date_from, r.date_to) == ("2016-07", "2018-03")
     assert r.period_explicit and "ejemplo.org" in (r.period_note or "")
     web = [c for c in fake.calls if c["kind"] == "periodo_entidad_web"]
-    assert len(web) == 1 and web[0]["tools"][0]["type"] == "web_search"
+    # Dos consultas independientes (en paralelo) que deben coincidir.
+    assert len(web) == 2 and all(w["tools"][0]["type"] == "web_search" for w in web)
+    assert all("web_search_call.action.sources" in (w["include"] or []) for w in web)
     assert r.trace["periodo"]["metodo"] == "web"
     guardado = json.loads(cache_temporal.read_text(encoding="utf-8"))
     assert any(v["date_from"] == "2016-07" for v in guardado.values())
@@ -196,7 +199,7 @@ def test_periodo_invalido_del_modelo_se_descarta(monkeypatch, cache_temporal):
     llm_falso.install(monkeypatch, llm_falso.FakeOpenAI(period=_periodo_web(futuro, futuro)))
     periodo, _ = asyncio.run(temporal.resolve_entity_period("durante el próximo gobierno"))
     assert periodo is None
-    assert not cache_temporal.exists()
+    assert llm_falso.sin_fechas_en_cache(cache_temporal)
 
 
 def test_sin_llm_ni_cache_se_pregunta_el_rango(sin_openai, cache_temporal):

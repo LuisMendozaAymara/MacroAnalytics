@@ -70,6 +70,10 @@ class PeriodSpec:
     expression: str = ""  # expresión que depende de una entidad o evento
     resolved: Optional[temporal.ResolvedPeriod] = None
     source: str = "defecto"  # reglas | llm | api | cache | defecto
+    # Año(s) que el usuario escribió DENTRO de la expresión del evento («El Niño costero
+    # de 2017»): acotan la resolución y, si no se puede verificar, son el periodo.
+    fallback: Optional[tuple[str, str]] = None
+    unresolved_reason: str = ""  # por qué no se pudo verificar la expresión
 
     @property
     def needs_resolution(self) -> bool:
@@ -278,9 +282,16 @@ def concept_intent(concept: Concept, period: Optional[tuple[str, str]] = None):
 def _period_from_rules(text: str) -> tuple[PeriodSpec, str]:
     """(periodo, texto sin la expresión de entidad)."""
     explicit = temporal.detect_explicit_dates(text)
+    expression = temporal.find_entity_period_expression(text)
+    bounds = temporal.year_inside_expression(text, expression)
+    if bounds is not None:
+        return (
+            PeriodSpec(bounds[0], bounds[1], explicit=True, expression=expression,
+                       source="pendiente", fallback=bounds),
+            temporal.strip_entity_expression(text),
+        )
     if explicit is not None:
         return PeriodSpec(explicit[0], explicit[1], explicit=True, source="reglas"), text
-    expression = temporal.find_entity_period_expression(text)
     df, dt = temporal.default_range()
     if expression:
         return (
@@ -706,7 +717,13 @@ def frame_from_llm_data(query: str, data: dict) -> QueryFrame:
     # una (preposición + sustantivo de periodo o evento); el LLM a veces marca «del país».
     rule_expr = temporal.find_entity_period_expression(query)
     expression = rule_expr or ""
-    if rule_dates is not None:
+    bounds = temporal.year_inside_expression(query, expression)
+    if bounds is not None:
+        # El año está dentro de la expresión del evento: se resuelve el evento, acotado
+        # por ese año.
+        period = PeriodSpec(bounds[0], bounds[1], explicit=True, expression=expression[:120],
+                            source="pendiente", fallback=bounds)
+    elif rule_dates is not None:
         # Las fechas que fija el idioma son deterministas y mandan sobre el LLM.
         period = PeriodSpec(rule_dates[0], rule_dates[1], explicit=True, source="reglas")
     elif expression:
