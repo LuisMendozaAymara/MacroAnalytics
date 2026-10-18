@@ -3,6 +3,18 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def _sin_cache_de_planes(monkeypatch):
+    """La caché semántica de planes se apaga en las pruebas (las suyas la encienden con un
+    almacén en memoria): ninguna prueba escribe en la BD ni en ``data/cache``."""
+    from app.nlq import plan_cache
+
+    monkeypatch.setenv("PLAN_CACHE", "0")
+    plan_cache.reset()
+    yield
+    plan_cache.reset()
+
+
+@pytest.fixture(autouse=True)
 def _cachés_vacías():
     """Cada prueba empieza sin respuestas en caché (BCRPData y marcos del LLM): varias
     pruebas usan la misma serie o la misma pregunta con respuestas simuladas distintas."""

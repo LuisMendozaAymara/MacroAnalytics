@@ -485,6 +485,42 @@ async def _resolve_period(frame, query_text: str, llm: bool, tokens: dict, trace
     }
 
 
+def speculative_enabled() -> bool:
+    """Recuperación especulativa en paralelo con la comprensión (``SPECULATIVE_RETRIEVAL``,
+    activada por defecto; ``0`` la apaga)."""
+    return os.getenv("SPECULATIVE_RETRIEVAL", "1").strip().lower() not in ("0", "off", "no", "false")
+
+
+async def _await_speculative(task, trace: dict):
+    """Resultado de la recuperación especulativa (None si falló: la etapa 2 busca sola)."""
+    if task is None:
+        return None
+    try:
+        return await task
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        trace["especulativa_error"] = type(exc).__name__
+        warn(f"Recuperación especulativa no disponible ({type(exc).__name__}): {exc}")
+        return None
+
+
+async def _apply_plan_cache(query_text: str, frame, concepts, spec, trace: dict) -> None:
+    """Planes validados similares (caché semántica) como señal de la recuperación."""
+    from app.nlq import plan_cache
+
+    if not plan_cache.read_enabled() or not frame.concepts:
+        return
+    lookup = getattr(spec, "plan_lookup", None) if spec is not None else None
+    if lookup is None:
+        lookup = await plan_cache.search(query_text)
+    hints = plan_cache.hints_for(frame, lookup)
+    if hints:
+        plan_cache.apply_hints(concepts, hints)
+    if lookup.entries or lookup.error:
+        trace["cache_planes"] = lookup.trace()
+
+
 def _concept_clarification(frame, concepts, *, used_llm: bool,
                            llm_selection: bool = False) -> ClarificationNeeded | None:
     """Aclaración si el (único) concepto es ambiguo, no existe por departamento o si
@@ -582,10 +618,21 @@ async def plan_query(
     tokens: dict[str, int] = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "calls": 0}
     trace: dict[str, Any] = {"etapas_ms": {}}
 
+    # Recuperación especulativa en paralelo con la comprensión: embeddings y búsquedas de
+    # la pregunta cruda (y de las menciones que extraen las reglas), contexto del glosario
+    # y consulta a la caché de planes. Se reutiliza en la etapa 2 si los conceptos coinciden.
+    spec_task = None
+    if llm and speculative_enabled():
+        from app.nlq.retrieval_plan import speculate
+
+        spec_task = asyncio.create_task(speculate(query_text))
+
     # Etapa 1 — comprensión (+ resolución del periodo por la API si hace falta).
     t = time.monotonic()
     frame = await _understand(query_text, llm, tokens, trace)
     if isinstance(frame, OutOfDomain):
+        if spec_task is not None:
+            spec_task.cancel()
         return frame
     trace["etapas_ms"]["comprension"] = _ms(t)
     t = time.monotonic()
@@ -594,10 +641,14 @@ async def plan_query(
 
     # Etapa 2 — recuperación por concepto.
     t = time.monotonic()
-    retrieval = await retrieve_candidates(frame, with_context=llm and frame.source == "llm")
+    spec = await _await_speculative(spec_task, trace)
+    retrieval = await retrieve_candidates(
+        frame, with_context=llm and frame.source == "llm", speculative=spec,
+    )
+    concepts = retrieval.concepts
+    await _apply_plan_cache(query_text, frame, concepts, spec, trace)
     trace["etapas_ms"]["recuperacion"] = _ms(t)
     trace["recuperacion"] = retrieval.metrics
-    concepts = retrieval.concepts
 
     used_llm = frame.source == "llm"
     llm_selection = llm and is_openai_available() and frame.source == "llm"
@@ -606,9 +657,22 @@ async def plan_query(
         clar.openai_tokens = tokens
         return clar
 
-    # Etapa 3 — selección (solo entre candidatas).
+    # Etapa 3 — selección (solo entre candidatas). Con un único concepto cuya lectura el
+    # ranker decide con margen (o que coincide con un plan validado casi idéntico), la
+    # llamada al LLM se omite.
     t = time.monotonic()
     selection = None
+    if llm_selection:
+        from app.nlq.selection import decisive_reason, selection_skip_mode
+
+        reason = decisive_reason(frame, concepts)
+        skip_mode = selection_skip_mode()
+        if reason:
+            trace["seleccion_decisiva"] = {"motivo": reason, "margen": concepts[0].margin,
+                                           "modo": skip_mode}
+        if reason and skip_mode == "omitir":
+            selection = select_without_llm(frame, concepts)
+            llm_selection = False
     if llm_selection:
         try:
             selection = await select_with_llm(frame, concepts, context=retrieval.context)
@@ -657,6 +721,11 @@ async def plan_query(
             note += " (fuentes: " + ", ".join(s.get("url", "") for s in r.sources[:2]) + ")"
         outcome.period_note = f"{note}." + (f" {outcome.period_note}" if outcome.period_note else "")
 
+    trace.update(outcome.trace or {})
+    if "seleccion_decisiva" in trace and selection.used_llm:
+        first = selection.codes[0] if selection.codes else []
+        trace["seleccion_decisiva"]["llm_coincide"] = first[:1] == list(concepts[0].pick[:1])
+        trace["seleccion_decisiva"]["llm_eligio"] = first[:1]
     outcome.used_llm = used_llm or selection.used_llm
     outcome.openai_tokens = tokens
     outcome.rag_used = bool(retrieval.rag_docs) or any(

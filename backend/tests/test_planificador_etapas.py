@@ -284,6 +284,8 @@ def test_busqueda_con_mencion_y_reformulacion(monkeypatch):
 
 
 def test_si_la_seleccion_falla_decide_el_ranker(monkeypatch):
+    monkeypatch.setenv("SELECTION_SKIP", "nunca")  # se fuerza la llamada de selección
+
     def rompe(enum, user):
         raise RuntimeError("fallo simulado")
 

@@ -796,6 +796,7 @@ async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
         outcome = _auto_execute_from_clarification(req.query_text, outcome)
 
     result: OrchestrationResult = outcome
+    planned_series = list(dict.fromkeys(result.series))
     from app.nlq.rag_enrichment import enrich_query_with_rag
 
     result = await enrich_query_with_rag(
@@ -814,7 +815,22 @@ async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
         raise
     payload = response.model_dump()
     payload["kind"] = "result"
+    _remember_plan(req, result, planned_series, payload)
     return payload
+
+
+def _remember_plan(req: NLQueryRequest, result: OrchestrationResult, planned: list[str],
+                   payload: dict) -> None:
+    """Caché semántica de planes: solo respuestas validadas (gráficos con datos de TODAS
+    las series planificadas, sin cambios de serie) y nunca respuestas a una aclaración."""
+    from app.nlq import plan_cache
+
+    if req.clarification_answer or not plan_cache.write_enabled() or not payload.get("charts"):
+        return
+    executed = list((payload.get("metadata") or {}).get("series_codes") or [])
+    if list(dict.fromkeys(executed)) != planned or list(dict.fromkeys(result.series)) != planned:
+        return
+    spawn(plan_cache.remember(req.query_text, result, executed))
 
 
 @app.get("/query/{query_id}/report")

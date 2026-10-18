@@ -72,6 +72,10 @@ class ConceptCandidates:
     note: str = ""  # interpretación para el usuario
     question: str = ""  # pregunta si hay que aclarar
     options: list[dict] = field(default_factory=list)  # opciones de aclaración
+    # Ventaja de la elección del ranker sobre la mejor candidata de OTRA lectura
+    # (puntaje); None si no se calculó. Decide si la selección por LLM es necesaria.
+    margin: Optional[float] = None
+    cache_hint: Optional[dict] = None  # serie de un plan validado similar (caché de planes)
 
     @property
     def codes(self) -> list[str]:
@@ -93,7 +97,9 @@ class RetrievalResult:
 
 
 async def hybrid_codes(
-    texts: list[str], *, depth: int = 30, context_query: str = ""
+    texts: list[str], *, depth: int = 30, context_query: str = "",
+    dense_override: Optional[dict[int, list[dict]]] = None,
+    per_text_dense: Optional[list] = None,
 ) -> tuple[list[list[str]], dict, list[dict], list[dict]]:
     """Por cada texto, códigos fusionados (RRF) de BM25 y del ranking denso.
 
@@ -101,11 +107,17 @@ async def hybrid_codes(
     contexto). Con ``context_query`` (consulta completa) se recuperan además glosario y
     metodología con el MISMO lote de embeddings. Sin OpenAI/BD el denso se omite; si BM25
     falla, se sigue sin él.
+
+    ``dense_override``: documentos densos ya recuperados para el texto ``i`` (recuperación
+    especulativa): ese texto no se embebe ni se busca de nuevo, solo BM25 + fusión.
+    ``per_text_dense``: si se pasa una lista, se llena con los documentos densos de cada
+    texto (para reutilizarlos).
     """
     from app.analysis import rag
 
     metrics: dict = {"embed_ms": 0, "search_ms": 0, "bm25_ms": 0}
     context_docs: list[dict] = []
+    override = dense_override or {}
     if not texts and not context_query:
         return [], metrics, [], context_docs
     t0 = time.monotonic()
@@ -117,12 +129,13 @@ async def hybrid_codes(
             warn(f"BM25 por concepto no disponible ({type(exc).__name__}): {exc}")
     metrics["bm25_ms"] = int((time.monotonic() - t0) * 1000)
 
-    dense: list[list[dict]] = [[] for _ in texts]
+    dense: list[list[dict]] = [list(override.get(i, [])) for i in range(len(texts))]
     flat_docs: list[dict] = []
-    if rag.is_rag_available():
+    todo = [i for i in range(len(texts)) if i not in override]
+    if rag.is_rag_available() and (todo or context_query):
         try:
             t1 = time.monotonic()
-            batch = texts + ([context_query] if context_query else [])
+            batch = [texts[i] for i in todo] + ([context_query] if context_query else [])
             vectors = await rag.embed_queries(batch)  # UNA petición para todos los conceptos
             metrics["embed_ms"] = int((time.monotonic() - t1) * 1000)
             t2 = time.monotonic()
@@ -131,21 +144,24 @@ async def hybrid_codes(
             # contexto sumaba esa espera a la latencia de la consulta.
             searches = [
                 rag.retrieve_by_vector(v, k=depth, doc_types=["series"], max_distance=1.0)
-                for v in vectors[: len(texts)]
+                for v in vectors[: len(todo)]
             ]
             if context_query:
                 searches.append(rag.retrieve_by_vector(
                     vectors[-1], k=4, doc_types=["glossary", "methodology"], max_distance=0.76
                 ))
             results = await asyncio.gather(*searches)
-            dense = [docs for docs, _ms in results[: len(texts)]]
+            for j, i in enumerate(todo):
+                dense[i] = results[j][0]
             if context_query:
                 context_docs = results[-1][0]
             metrics["search_ms"] = int((time.monotonic() - t2) * 1000)
-            for docs in dense:
-                flat_docs.extend(docs)
         except Exception as exc:
             warn(f"Ranking denso por concepto no disponible ({type(exc).__name__}): {exc}")
+    for docs in dense:
+        flat_docs.extend(docs)
+    if per_text_dense is not None:
+        per_text_dense.extend(dense)
     out: list[list[str]] = []
     for text, d_docs, b_hits in zip(texts, dense, bm25):
         rows = rag.fuse_series_candidates(
@@ -153,6 +169,77 @@ async def hybrid_codes(
         )
         out.append([str(r["code"]).upper() for r in rows])
     return out, metrics, flat_docs, context_docs
+
+
+# ---------------------------------------------------------------------------
+# Recuperación especulativa (en paralelo con la comprensión del LLM)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class SpeculativeRetrieval:
+    """Recuperación híbrida hecha con la pregunta cruda (y las menciones que extraen las
+    reglas) MIENTRAS el LLM construye el marco. Se reutiliza si los conceptos coinciden."""
+
+    query: str
+    texts: list[str] = field(default_factory=list)
+    codes: dict[str, list[str]] = field(default_factory=dict)  # texto normalizado → códigos
+    dense: dict[str, list[dict]] = field(default_factory=dict)  # texto normalizado → densos
+    context_docs: list[dict] = field(default_factory=list)
+    metrics: dict = field(default_factory=dict)
+    plan_lookup: object = None  # app.nlq.plan_cache.CacheLookup
+    ms: int = 0
+
+    def key(self, text: str) -> str:
+        return sr.norm(text).strip(" ¿?¡!.,;:")
+
+
+def _rule_mentions(query: str, limit: int = 3) -> list[str]:
+    """Menciones de conceptos que extraen las reglas (rápido, sin LLM)."""
+    try:
+        from app.nlq.frame import build_rule_frame
+
+        frame = build_rule_frame(query)
+        out = []
+        for c in frame.concepts:
+            for t in (c.mention, c.text):
+                if t and t not in out and sr.norm(t) != sr.norm(query):
+                    out.append(t)
+        return out[:limit]
+    except Exception:
+        return []
+
+
+async def speculate(query_text: str, *, with_plan_cache: bool = True) -> SpeculativeRetrieval:
+    """Embeddings + búsquedas (series de la pregunta y de sus menciones, glosario y
+    metodología) y consulta a la caché de planes, en paralelo con la etapa 1."""
+    t0 = time.monotonic()
+    spec = SpeculativeRetrieval(query=query_text)
+    mentions = await asyncio.to_thread(_rule_mentions, query_text)
+    texts = [query_text] + [m for m in mentions if spec.key(m) != spec.key(query_text)]
+    spec.texts = texts
+
+    async def _plan_cache():
+        if not with_plan_cache:
+            return None
+        from app.nlq import plan_cache
+
+        if not plan_cache.read_enabled():
+            return None
+        return await plan_cache.search(query_text)
+
+    per_text: list[list[dict]] = []
+    (codes, metrics, _flat, ctx), lookup = await asyncio.gather(
+        hybrid_codes(texts, context_query=query_text, per_text_dense=per_text), _plan_cache(),
+    )
+    for t, c, d in zip(texts, codes, per_text or [[] for _ in texts]):
+        spec.codes[spec.key(t)] = c
+        spec.dense[spec.key(t)] = d
+    spec.context_docs = ctx
+    spec.metrics = metrics
+    spec.plan_lookup = lookup
+    spec.ms = int((time.monotonic() - t0) * 1000)
+    return spec
 
 
 # ---------------------------------------------------------------------------
@@ -205,10 +292,12 @@ def _indicator(cc: ConceptCandidates, frame: QueryFrame, retrieval: list[str]) -
     rankings: list[list[str]] = []
     dominants: list[sr.RankedSeries] = []
     confident: list[sr.RankedSeries] = []
+    views: list[tuple[object, list[sr.RankedSeries]]] = []  # (intención, ranking) por texto
     for text in reversed(_search_texts(c)):  # la mención (si la hay) primero
         intent = concept_intent(replace(c, text=text, component=c.component if text == c.search_text() else ""), period)
         plain = sr.rank(text, limit=MAX_CANDIDATES * 2, intent=intent)
         ranked = sr.rank(text, limit=MAX_CANDIDATES * 2, intent=intent, retrieval=retrieval)
+        views.append((intent, ranked))
         for r in plain + ranked:
             by_code.setdefault(r.code, r)
         rankings.extend([[r.code for r in plain[:3]] + [r.code for r in ranked]])
@@ -231,12 +320,31 @@ def _indicator(cc: ConceptCandidates, frame: QueryFrame, retrieval: list[str]) -
     for ref in dominants:
         if ref.code in order[:4]:
             cc.pick = [ref.code]
+            cc.margin = _reading_margin(ref.code, views)
             return
     for ref in confident:
         if ref.code in order[:4]:
             cc.pick = [ref.code]
+            cc.margin = _reading_margin(ref.code, views)
             return
     cc.status = "none"
+
+
+def _reading_margin(code: str, views: list[tuple[object, list[sr.RankedSeries]]]) -> float:
+    """Ventaja (puntaje) de ``code`` sobre la mejor serie de OTRA lectura del concepto en
+    cada texto de búsqueda (mención y reformulación); se toma la menor. Las variantes de
+    la misma lectura (otra frecuencia, compra/venta…) no cuentan como rivales."""
+    idx = sr.get_index()
+    margins: list[float] = []
+    for intent, ranked in views:
+        own = next((r for r in ranked if r.code == code), None)
+        if own is None:
+            margins.append(0.0)
+            continue
+        qt = sr.query_tokens(idx, intent)
+        rival = next((r for r in ranked if r.code != code and not sr._same_reading(idx, code, r.code, qt)), None)
+        margins.append(own.score - rival.score if rival is not None else 1.0)
+    return round(min(margins), 4) if margins else 0.0
 
 
 def _reading(cc: ConceptCandidates, frame: QueryFrame, retrieval: list[str]) -> None:
@@ -246,6 +354,17 @@ def _reading(cc: ConceptCandidates, frame: QueryFrame, retrieval: list[str]) -> 
     c = cc.concept
     _indicator(cc, frame, retrieval)
     code = cm.reading_series(c.search_text(), c.reading, c.frequency or None)
+    if not code and c.reading == "cotizacion":
+        # Producto sin las dos lecturas en el catálogo (p. ej. con precio de exportación y
+        # cotización internacional): la cotización es la candidata de un cuadro de
+        # cotizaciones (metadatos del grupo o la categoría), no el precio de exportación.
+        quote = _quote_candidate(cc)
+        if quote is not None:
+            if quote != (cc.pick[0] if cc.pick else None):
+                cc.candidates = ([cand for cand in cc.candidates if cand.code == quote]
+                                 + [cand for cand in cc.candidates if cand.code != quote])
+            cc.pick, cc.status = [quote], "ok"
+        return
     if code:
         cc.pick = [code]
         cc.status = "ok"
@@ -256,6 +375,29 @@ def _reading(cc: ConceptCandidates, frame: QueryFrame, retrieval: list[str]) -> 
             f"Cotización internacional del {label} (BCRP)." if c.reading == "cotizacion"
             else f"Producción nacional de {label}."
         )
+
+
+def _quote_candidate(cc: ConceptCandidates) -> Optional[str]:
+    """Primera candidata (en orden de pertinencia) de un cuadro de cotizaciones que
+    nombra el producto del concepto; prefiere la mensual."""
+    idx = sr.get_index()
+    words = set(sr.tokens(cc.concept.search_text())) | set(sr.tokens(cc.concept.mention))
+    quotes = []
+    for cand in cc.candidates:
+        f = idx.features.get(cand.code)
+        if f is None or not ("cotizacion" in f.group_toks or "cotizacion" in f.cat_toks):
+            continue
+        if not (f.name_toks & words):
+            continue
+        quotes.append(f)
+    if not quotes:
+        return None
+    want = cc.concept.frequency
+    best = min(quotes, key=lambda f: (
+        0 if (f.frequency == want if want else f.frequency == "mensual") else 1,
+        [q.code for q in quotes].index(f.code),
+    ))
+    return best.code
 
 
 def _ambiguous_commodity(cc: ConceptCandidates, frame: QueryFrame) -> None:
@@ -710,10 +852,70 @@ def overview_concepts() -> list[Concept]:
     return [Concept(text=t, mention=t) for t in sr.vocabulary().panorama]
 
 
-async def retrieve_candidates(frame: QueryFrame, *, with_context: bool = False) -> RetrievalResult:
+async def _concept_retrieval(
+    concepts: list[Concept], plain: list[int], frame: QueryFrame, with_context: bool,
+    speculative: Optional[SpeculativeRetrieval],
+) -> tuple[dict[int, list[str]], dict, list[dict], list[dict]]:
+    """Códigos híbridos por concepto, reutilizando la recuperación especulativa:
+
+    - un concepto cuyo texto (o mención) ya se buscó especulativamente reutiliza esos
+      códigos;
+    - si la pregunta tiene UN solo concepto, se reutilizan los documentos densos de la
+      pregunta cruda y solo se recalcula BM25 con el texto del concepto (local, ms);
+    - el resto se busca como siempre (en un solo lote de embeddings).
+    El contexto (glosario/metodología) de la pregunta también se reutiliza.
+    """
+    texts = [concepts[i].search_text() for i in plain]
+    if speculative is None:
+        retrieval, metrics, dense_docs, context_docs = await hybrid_codes(
+            texts, context_query=frame.query if with_context else "",
+        )
+        return {i: retrieval[j] for j, i in enumerate(plain)}, metrics, dense_docs, context_docs
+    by_concept: dict[int, list[str]] = {}
+    reused: list[str] = []
+    pending: list[int] = []
+    for j, i in enumerate(plain):
+        c = concepts[i]
+        hit = next((speculative.key(t) for t in (texts[j], c.mention)
+                    if t and speculative.key(t) in speculative.codes), None)
+        if hit is not None:
+            by_concept[i] = speculative.codes[hit]
+            reused.append(texts[j])
+        else:
+            pending.append(j)
+    override: dict[int, list[dict]] = {}
+    if len(plain) == 1 and pending:
+        override = {0: speculative.dense.get(speculative.key(speculative.query), [])}
+    need_context = with_context and speculative.key(frame.query) != speculative.key(speculative.query)
+    pend_texts = [texts[j] for j in pending]
+    metrics: dict = {"embed_ms": 0, "search_ms": 0, "bm25_ms": 0}
+    dense_docs: list[dict] = []
+    context_docs = list(speculative.context_docs) if with_context and not need_context else []
+    if pend_texts or need_context:
+        codes, metrics, dense_docs, ctx = await hybrid_codes(
+            pend_texts, context_query=frame.query if need_context else "", dense_override=override,
+        )
+        for k, j in enumerate(pending):
+            by_concept[plain[j]] = codes[k]
+        if need_context:
+            context_docs = ctx
+    metrics["especulativa"] = {
+        "reutilizados": len(reused), "densos_de_la_pregunta": bool(override),
+        "nuevos": len(pending) - (1 if override else 0), "ms": speculative.ms,
+    }
+    for docs in speculative.dense.values():
+        dense_docs.extend(docs)
+    return by_concept, metrics, dense_docs, context_docs
+
+
+async def retrieve_candidates(
+    frame: QueryFrame, *, with_context: bool = False,
+    speculative: Optional[SpeculativeRetrieval] = None,
+) -> RetrievalResult:
     """Candidatas por concepto, con la elección del ranker de metadatos.
 
     ``with_context``: recupera también glosario y metodología para el LLM de selección.
+    ``speculative``: recuperación hecha en paralelo con la etapa 1 (se reutiliza).
     """
     t0 = time.monotonic()
     concepts = frame.concepts or (overview_concepts() if frame.overview else [])
@@ -721,11 +923,9 @@ async def retrieve_candidates(frame: QueryFrame, *, with_context: bool = False) 
         i for i, c in enumerate(concepts)
         if not (c.is_theme or c.departments or c.regional_breakdown or c.ambiguous)
     ]
-    retrieval, metrics, dense_docs, context_docs = await hybrid_codes(
-        [concepts[i].search_text() for i in plain],
-        context_query=frame.query if with_context else "",
+    by_concept, metrics, dense_docs, context_docs = await _concept_retrieval(
+        concepts, plain, frame, with_context, speculative,
     )
-    by_concept = {i: retrieval[j] for j, i in enumerate(plain)}
     out: list[ConceptCandidates] = []
     for i, c in enumerate(concepts):
         cc = ConceptCandidates(concept=c)
