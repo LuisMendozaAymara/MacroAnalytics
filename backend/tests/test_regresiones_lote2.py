@@ -60,15 +60,19 @@ def test_fix1_planificador_degrada_a_reglas_si_proveedor_cae(proveedor_caido):
     assert not orch.is_openai_available()
 
 
-def test_fix1_plan_with_rag_captura_error_de_embeddings(monkeypatch):
+def test_fix1_recuperacion_por_concepto_sobrevive_a_embeddings_caidos(monkeypatch):
+    """Si los embeddings fallan, la recuperación por concepto sigue solo con BM25."""
     import app.analysis.rag as rag
 
     async def falla(*a, **k):
         raise _connection_error()
 
+    monkeypatch.setattr(orch, "is_openai_available", lambda: False)
     monkeypatch.setattr(rag, "is_rag_available", lambda: True)
-    monkeypatch.setattr(rag, "series_candidates_for_query", falla)
-    assert asyncio.run(orch._plan_with_rag("tipo de cambio 2023")) is None
+    monkeypatch.setattr(rag, "embed_queries", falla)
+    result = asyncio.run(orch.plan_query("tipo de cambio 2023"))
+    assert isinstance(result, orch.OrchestrationResult)
+    assert result.series and result.used_llm is False
 
 
 def test_fix1_plan_query_sobrevive_aunque_todo_lo_semantico_falle(monkeypatch):
@@ -82,7 +86,8 @@ def test_fix1_plan_query_sobrevive_aunque_todo_lo_semantico_falle(monkeypatch):
     monkeypatch.setattr(orch, "is_openai_available", lambda: False)
     monkeypatch.setattr(rag, "is_rag_available", lambda: True)
     monkeypatch.setattr(rag, "series_candidates_for_query", falla)
-    monkeypatch.setattr(orch, "_plan_fallback", falla)
+    monkeypatch.setattr(rag, "embed_queries", falla)
+    monkeypatch.setattr(rag, "bm25_rank_series", falla)
     result = asyncio.run(orch.plan_query("tipo de canbio del dolar 2023"))
     assert result.series and result.used_llm is False
 
@@ -171,22 +176,15 @@ def test_fix2_juicio_del_planificador_y_distancia_rag():
 
 
 def test_fix2_planificador_llm_fuera_de_dominio(monkeypatch):
-    """El LLM responde action=fuera_de_dominio → plan_query devuelve OutOfDomain."""
+    """La comprensión con LLM marca en_dominio=false → plan_query devuelve OutOfDomain."""
+    from tests import llm_falso
 
-    async def fake_json(client, model, messages, **k):
-        return {"action": "fuera_de_dominio", "interpretation": "No es economía.", "series": []}, {
-            "prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
-
-    async def fake_candidates(query, limit=35):
-        return []
-
-    import app.nlq.query_planner as qp
-    monkeypatch.setattr(orch, "is_openai_available", lambda: True)
-    monkeypatch.setattr(orch, "get_openai_client", lambda: object())
-    monkeypatch.setattr(orch, "_request_orchestration_json", fake_json)
-    monkeypatch.setattr(qp, "gather_planner_candidates", fake_candidates)
+    fake = llm_falso.install(monkeypatch, llm_falso.FakeOpenAI(
+        frame=llm_falso.frame_data([], en_dominio=False, interpretacion="No es economía."),
+    ))
     res = asyncio.run(orch.plan_query("¿Quién ganó el mundial de 2014?"))
     assert isinstance(res, orch.OutOfDomain)
+    assert fake.kinds() == ["marco_consulta"]  # no llega a la selección
 
 
 def test_fix2_endpoint_devuelve_kind_out_of_domain(monkeypatch):
@@ -223,7 +221,7 @@ def test_fix3_filtro_de_termino_generico():
         assert not is_generic_short_query(q), q
 
 
-_OPCIONES = [
+_OPCIONES_LEGADO = [
     {"id": "ref", "label": "Tasa de referencia del BCRP", "series": ["PD04722MM"],
      "date_from": "2020-01", "date_to": "2024-12", "analysis_type": "evolution"},
     {"id": "activa", "label": "Tasa activa (préstamos)", "series": ["PN07807NM"],
@@ -233,32 +231,37 @@ _OPCIONES = [
 ]
 
 
-def _planner_clarify():
-    return {"action": "clarify", "confidence": 0.5,
-            "interpretation": "Hay varias tasas de interés.",
-            "clarification_question": "¿Qué tasa te interesa?", "options": _OPCIONES}
+def _fake_tasas(monkeypatch):
+    """LLM simulado: «tasas de interés» es un término genérico y la selección pide
+    aclarar (el concepto abarca indicadores distintos)."""
+    from tests import llm_falso
+
+    def seleccion(enum, user):
+        return {"selecciones": [{"concepto": 0, "codigos": enum[:1], "justificacion": "x"}],
+                "tipo_analisis": "evolution", "explicacion": "Hay varias tasas de interés.",
+                "aclarar": True, "concepto_a_aclarar": 0}
+
+    return llm_falso.install(monkeypatch, llm_falso.FakeOpenAI(
+        frame=llm_falso.frame_data([{"mencion": "tasas de interés", "indicador": "tasas de interés"}]),
+        selection=seleccion,
+    ))
 
 
-def test_fix3_parse_devuelve_aclaracion_solo_si_es_generica():
-    tok = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "calls": 0}
-    out = orch._parse_planner_response(_planner_clarify(), "tasas de interés", tok)
+def test_fix3_seleccion_pide_aclarar_solo_si_es_generica(monkeypatch):
+    _fake_tasas(monkeypatch)
+    out = asyncio.run(orch.plan_query("tasas de interés"))
     assert isinstance(out, orch.ClarificationNeeded) and out.ask_user
-    assert [o.id for o in out.options] == ["ref", "activa", "interbancaria"]
-    assert out.context["options"][0]["series"] == ["PD04722MM"]
-    # Con periodo explícito hay suficiente contexto: se ejecuta como antes.
-    out2 = orch._parse_planner_response(_planner_clarify(), "tasas de interés en 2023", tok)
+    assert len(out.options) >= 2
+    assert out.context["options"][0]["series"] == out.options[0].series
+    # Con periodo explícito hay suficiente contexto: se ejecuta.
+    out2 = asyncio.run(orch.plan_query("tasas de interés en 2023"))
     assert isinstance(out2, orch.OrchestrationResult)
 
 
 def test_fix3_endpoint_pregunta_y_luego_ejecuta_la_opcion_elegida(monkeypatch):
-    import app.nlq.query_planner as qp
     import app.nlq.rag_enrichment as rag_enrichment
 
-    async def fake_json(client, model, messages, **k):
-        return _planner_clarify(), {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
-
-    async def fake_candidates(query, limit=35):
-        return []
+    _fake_tasas(monkeypatch)
 
     async def identity(query, result, **k):
         return result
@@ -273,27 +276,23 @@ def test_fix3_endpoint_pregunta_y_luego_ejecuta_la_opcion_elegida(monkeypatch):
         elegidos.append(list(result.series))
         return _Resp()
 
-    monkeypatch.setattr(orch, "is_openai_available", lambda: True)
-    monkeypatch.setattr(orch, "get_openai_client", lambda: object())
-    monkeypatch.setattr(orch, "_request_orchestration_json", fake_json)
-    monkeypatch.setattr(qp, "gather_planner_candidates", fake_candidates)
     monkeypatch.setattr(rag_enrichment, "enrich_query_with_rag", identity)
     monkeypatch.setattr(main, "_build_query_response", fake_build)
 
     payload = asyncio.run(main.nl_query(
         main.NLQueryRequest(query_text="tasas de interés"), username="test"))
     assert payload["kind"] == "clarification"
-    assert len(payload["options"]) == 3
-    assert payload["options"][1]["series_codes"] == ["PN07807NM"]
+    assert len(payload["options"]) >= 2
+    elegida = payload["options"][1]
     assert elegidos == []  # no se auto-ejecutó
 
     payload2 = asyncio.run(main.nl_query(main.NLQueryRequest(
         query_text=payload["original_query"],
-        clarification_answer="activa",
+        clarification_answer=elegida["id"],
         clarification_context=payload["context"],
     ), username="test"))
     assert payload2["kind"] == "result"
-    assert elegidos == [["PN07807NM"]]
+    assert elegidos == [elegida["series_codes"]]
 
 
 # ---------------------------------------------------------------------------

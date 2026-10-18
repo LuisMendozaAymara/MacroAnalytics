@@ -210,12 +210,25 @@ _BCRP_FOREIGN_TOPICS_RE = re.compile(
     r"libor|reserva federal|fed|fondos federales)\b"
 )
 # Commodities: el precio internacional sí se publica (no la producción de otro país).
-_COMMODITY_PRICE_RE = re.compile(
-    r"\bprecios?\b.{0,30}\b(cobre|oro|plata|zinc|plomo|estano|niquel|petroleo|trigo|"
-    r"maiz|soya|cafe|azucar|arroz|harina de pescado)\b"
-    r"|\b(cobre|oro|plata|zinc|plomo|estano|niquel|petroleo|trigo|maiz|soya|cafe|"
-    r"azucar|arroz|harina de pescado)\b.{0,30}\bprecios?\b"
-)
+# Los productos salen del catálogo (grupos de cotizaciones), no de una lista.
+@lru_cache(maxsize=1)
+def _commodity_price_re() -> re.Pattern[str]:
+    try:
+        from app.catalog.series_ranker import norm, quote_products
+
+        names = {norm(label) for label in quote_products().values()} | set(quote_products())
+    except Exception:
+        names = set()
+    names = {n for n in names if len(n) >= 3}
+    if not names:
+        return re.compile(r"(?!x)x")  # nada que exceptuar
+    alt = "|".join(sorted((re.escape(n) for n in names), key=len, reverse=True))
+    return re.compile(
+        rf"\bprecios?\b.{{0,30}}\b({alt})\b|\b({alt})\b.{{0,30}}\bprecios?\b"
+        rf"|\bcotizac\w*\b.{{0,30}}\b({alt})\b"
+    )
+
+
 # EE. UU.: PBI, inflación, desempleo, tasas y bonos del Tesoro, bolsas.
 _USA_PUBLISHED_RE = re.compile(
     r"\b(pbi|pib|producto bruto|inflac\w*|ipc|desemple\w*|tasas?|bonos?|tesoro|"
@@ -235,13 +248,16 @@ _STRONG_STEMS: tuple[str, ...] = (
     "recaud", "impuest", "tribut", "sunat", "emple", "desemple", "desocup", "salari",
     "remunerac", "sueldo", "miner", "cobre", "zinc", "plata", "plomo", "estano",
     "molibdeno", "hierro", "petrol", "pesca", "pesquer", "anchoveta", "agric",
-    "agropecuar", "construcc", "cemento", "manufactur", "electric", "energia", "turis",
+    "agropecuar", "agro", "construcc", "cemento", "manufactur", "electric", "energ", "turis",
     "hospedaj", "arribo", "bcrp", "encaje", "liquidez", "emision", "circulante",
     "embi", "bono", "canon", "regalia", "afp", "pension", "morosidad", "econom",
     "macroecon", "crecimiento", "consumo", "devaluac", "deprecia", "monetari",
     "bancari", "financier", "cotizac", "commodit", "remesa", "arancel", "presupuest",
     "pobreza", "precios", "produccion", "comercio", "expectativa",
     "recesion", "cambiari",
+    # Temas generales que antes aportaba la lista de temas del vocabulario (eliminada):
+    # «finanzas públicas», «mercado laboral», «sectores productivos», «divisas».
+    "finanz", "laboral", "productiv", "divisa", "inmobiliari", "bursatil",
     # Metodología estadística de las series del BCRP (con_05 se rechazaba).
     "desestacional",
 )
@@ -366,7 +382,7 @@ def foreign_subject(q: str) -> str | None:
     places = {country for pattern, country in _FOREIGN_RE if pattern.search(q)}
     if not places or _PERU_RE.search(q):
         return None
-    if _BCRP_FOREIGN_TOPICS_RE.search(q) or _COMMODITY_PRICE_RE.search(q):
+    if _BCRP_FOREIGN_TOPICS_RE.search(q) or _commodity_price_re().search(q):
         return None
     if places == {_USA} and _USA_PUBLISHED_RE.search(q):
         return None
@@ -380,12 +396,11 @@ _LABEL_STOPWORDS = frozenset({"de", "del", "la", "las", "el", "los", "y", "e", "
 
 @lru_cache(maxsize=1)
 def _catalog_theme_phrases() -> tuple[re.Pattern[str], ...]:
-    """Frases de tema derivadas de los datos (no de listas en el código):
-
-    - etiquetas de «Categoría de serie» del catálogo con ≥ 2 palabras de contenido
-      («Sistema financiero», «Resultado económico», «Mercado de capitales»);
-    - frases de los temas generales de ``data/nlq_vocabulario.json`` («finanzas
-      públicas», «sectores productivos», «mercado laboral»).
+    """Frases de tema derivadas de los datos (no de listas en el código): etiquetas de
+    «Categoría de serie» del catálogo con ≥ 2 palabras de contenido («Sistema
+    financiero», «Resultado económico», «Mercado de capitales», «Mercado inmobiliario»).
+    Los temas generales («mercado laboral», «finanzas públicas») ya no se listan: con LLM
+    los interpreta la etapa de comprensión; sin LLM bastan las palabras débiles.
     """
     phrases: set[str] = set()
     try:
@@ -396,13 +411,6 @@ def _catalog_theme_phrases() -> tuple[re.Pattern[str], ...]:
             words = [w for w in _TOKEN_RE.findall(label) if w not in _LABEL_STOPWORDS]
             if len(words) >= 2 and not any(w.isdigit() for w in words):
                 phrases.add(" ".join(_TOKEN_RE.findall(label)))
-    except Exception:
-        pass
-    try:
-        from app.catalog.series_ranker import vocabulary
-
-        for theme in vocabulary().themes:
-            phrases.update(p for p in theme.phrases if " " in p)
     except Exception:
         pass
     return tuple(

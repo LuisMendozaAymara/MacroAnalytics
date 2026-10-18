@@ -12,8 +12,11 @@ from fastapi import HTTPException
 import main
 from app.bcrp import bcrp_client
 from app.bcrp.bcrp_client import BcrpApiError, BcrpNoDataError
+from app.catalog import series_ranker as sr
 from app.nlq import llm_orchestrator as orch
-from app.nlq.coverage import covers_period, latest_window
+from app.nlq import temporal, validation
+from app.nlq.coverage import covers_period, latest_window, rank_codes
+from tests import llm_falso
 
 
 @pytest.fixture
@@ -26,26 +29,10 @@ def sin_llm(monkeypatch):
 
 @pytest.fixture
 def llm_simulado(monkeypatch):
-    """Clave presente; la respuesta del planificador LLM se fija en cada prueba."""
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-simulado")
-    orch.reset_openai_circuit()
-    orch._build_openai_client.cache_clear()
-    import app.analysis.rag as rag
-
-    async def _sin_rag(_q):
-        raise RuntimeError("RAG desactivado en la prueba")
-
-    monkeypatch.setattr(rag, "fetch_rag_context_for_planner", _sin_rag)
-    monkeypatch.setattr(rag, "is_rag_available", lambda: False)
-    respuestas: list[dict] = []
-
-    async def _fake_json(_client, _model, _messages, **_kw):
-        data = respuestas.pop(0) if respuestas else {"action": "execute", "series": []}
-        return data, {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
-
-    monkeypatch.setattr(orch, "_request_orchestration_json", _fake_json)
-    yield respuestas
-    orch._build_openai_client.cache_clear()
+    """LLM simulado: cada prueba fija el marco; la selección toma la primera candidata."""
+    fake = llm_falso.FakeOpenAI(selection=llm_falso.first_candidates)
+    llm_falso.install(monkeypatch, fake)
+    yield fake
 
 
 # ---------------------------------------------------------------------------
@@ -62,13 +49,11 @@ def test_cobertura_catalogo():
 
 
 def test_candidatos_sin_cobertura_se_descartan_con_periodo_explicito():
-    cands = [{"code": "CD11166DA"}, {"code": "PN01207PM"}, {"code": "RD38153BM"}]
-    ranked = orch._rank_by_query_period("¿A cuánto estuvo el dólar en 2024?", cands)
-    assert [c["code"] for c in ranked] == ["PN01207PM"]
-    # Sin periodo: se descartan las obsoletas (1957), se conservan las recientes.
-    ranked = orch._rank_by_query_period("dólar", cands)
-    assert "CD11166DA" not in [c["code"] for c in ranked]
-    assert ranked[0]["code"] == "PN01207PM"
+    codes = ["CD11166DA", "PN01207PM", "RD38153BM"]
+    assert rank_codes(codes, "2024-01", "2024-12", drop_uncovered=True) == ["PN01207PM"]
+    # El ranker del catálogo relega las series históricas ante una consulta sin periodo.
+    top = sr.rank("dólar", limit=5)
+    assert top[0].code == "PN01207PM" and "CD11166DA" not in [r.code for r in top]
 
 
 @pytest.mark.parametrize("texto, esperado", [
@@ -80,7 +65,7 @@ def test_candidatos_sin_cobertura_se_descartan_con_periodo_explicito():
     ("Tipo de cambio frente a las reservas internacionales netas, 2020 a 2024", ("2020-01", "2024-12")),
 ])
 def test_periodos_detectados(texto, esperado):
-    assert orch._detect_dates_from_text(texto) == esperado
+    assert temporal.detect_dates_from_text(texto) == esperado
 
 
 def test_dolar_resuelve_tipo_de_cambio_interbancario_sin_llm(sin_llm):
@@ -94,7 +79,7 @@ def test_dolar_resuelve_tipo_de_cambio_interbancario_sin_llm(sin_llm):
 def test_llm_fuera_de_dominio_con_vocabulario_fuerte_usa_plan_canonico(llm_simulado):
     # can_04: el LLM declaró «fuera de dominio» y antes se caía a la búsqueda semántica
     # (cotizaciones CD111xx de 1950–1957 → HTTP 502).
-    llm_simulado.append({"action": "fuera_de_dominio", "series": [], "interpretation": "x"})
+    llm_simulado.frame = llm_falso.frame_data([], en_dominio=False, interpretacion="x")
     r = asyncio.run(orch.plan_query("¿A cuánto estuvo el dólar en 2024?"))
     assert isinstance(r, orch.OrchestrationResult)
     assert r.series[0] == "PN01207PM"
@@ -106,9 +91,9 @@ def test_plan_sin_cobertura_cambia_a_candidata_valida():
     out = orch.OrchestrationResult(
         series=["RD38153BM"], date_from="2023-01", date_to="2023-12",
         analysis_type="evolution", confidence=0.8, explanation="",
-        alternatives=["CD11166DA", "PN38714BM"],
+        alternatives=["CD11166DA", "PN38714BM"], period_explicit=True,
     )
-    out = orch._enforce_coverage("esportaciones del peru 2023", out)
+    out = validation.enforce_coverage("esportaciones del peru 2023", out)
     assert out.series == ["PN38714BM"]
     assert out.period_note and "RD38153BM" in out.period_note
 
@@ -118,7 +103,7 @@ def test_plan_sin_cobertura_y_sin_periodo_usa_rango_reciente():
         series=["RD13356DM"], date_from="2021-10", date_to="2026-10",
         analysis_type="evolution", confidence=0.8, explanation="",
     )
-    out = orch._enforce_coverage("turistas en hospedajes del Cusco", out)
+    out = validation.enforce_coverage("turistas en hospedajes del Cusco", out)
     assert out.series == ["RD13356DM"]
     assert (out.date_from, out.date_to) == ("2014-12", "2019-12")
 
@@ -126,9 +111,9 @@ def test_plan_sin_cobertura_y_sin_periodo_usa_rango_reciente():
 def test_plan_quita_solo_las_series_sin_cobertura():
     out = orch.OrchestrationResult(
         series=["CD11166DA", "PN01207PM"], date_from="2024-01", date_to="2024-12",
-        analysis_type="comparison", confidence=0.8, explanation="",
+        analysis_type="comparison", confidence=0.8, explanation="", period_explicit=True,
     )
-    out = orch._enforce_coverage("dólar en 2024", out)
+    out = validation.enforce_coverage("dólar en 2024", out)
     assert out.series == ["PN01207PM"]
     assert out.analysis_type == "evolution"
 
@@ -340,16 +325,13 @@ def test_panorama_general_se_responde_sin_preguntar(sin_llm):
     ("dólar", "PN01207PM"),
 ])
 def test_termino_canonico_suelto_tiene_lectura_dominante(llm_simulado, texto, esperado):
-    # Aunque el LLM pidiera aclarar, la política responde con la lectura dominante
-    # (y no llega a consultarlo).
-    llm_simulado.append({"action": "clarify", "options": [
-        {"id": "a", "label": "A", "series": ["PN00026MM"]},
-        {"id": "b", "label": "B", "series": ["PN01234PM"]},
-    ]})
+    # El LLM reformula el concepto; las candidatas salen del catálogo y la referencia
+    # dominante va primero. Como máximo dos llamadas de planificación.
+    llm_simulado.frame = llm_falso.frame_data([{"mencion": texto, "indicador": texto}])
     r = asyncio.run(orch.plan_query(texto))
     assert isinstance(r, orch.OrchestrationResult)
     assert r.series == [esperado]
-    assert len(llm_simulado) == 1  # el LLM no se consultó
+    assert llm_simulado.kinds() == ["marco_consulta", "seleccion_series"]
 
 
 @pytest.mark.parametrize("texto", ["cobre", "oro", "el zinc"])
@@ -466,25 +448,29 @@ def test_errores_quedan_registrados(sin_llm, trazas, monkeypatch):
 
 def test_plan_final_sin_codigos_duplicados():
     # PM05289PA y PM05309PA (anuales) se llevan a la misma mensual PN01234PM.
+    assert validation.prefer_monthly("PM05289PA") == validation.prefer_monthly("PM05309PA")
     out = orch.OrchestrationResult(
-        series=["PN01234PM", "PM05289PA", "PM05309PA"], date_from="2021-01",
+        series=["PN01234PM", "pn01234pm", "PN01234PM"], date_from="2021-01",
         date_to="2024-12", analysis_type="overview", confidence=0.8, explanation="",
         alternatives=["PN01234PM", "PN01207PM", "PN01207PM"],
     )
-    out = orch._finalize_plan_outcome("dólar americano entre 2021 y 2024", out)
+    out = validation.dedupe_series(out)
     assert out.series == ["PN01234PM"]
     assert out.analysis_type == "evolution"
     assert out.alternatives == ["PN01207PM"]
 
 
 def test_respuesta_llm_con_codigos_repetidos_se_deduplica():
-    assert orch._extract_series_codes({"series": ["pn01234pm", "PN01234PM", "PN01207PM"]}) == [
-        "PN01234PM", "PN01207PM",
-    ]
-    opts = orch._parse_clarification_options([
-        {"id": "a", "label": "A", "series": ["PD04722MM", "PD04722MM"]},
-    ])
-    assert opts[0].series == ["PD04722MM"]
+    from app.nlq.frame import Concept
+    from app.nlq.retrieval_plan import Candidate, ConceptCandidates
+    from app.nlq.selection import parse_selection
+
+    cc = ConceptCandidates(concept=Concept(text="dólar"),
+                           candidates=[Candidate("PN01234PM"), Candidate("PN01207PM")],
+                           pick=["PN01207PM"], max_pick=2)
+    sel = parse_selection({"selecciones": [{"concepto": 0, "codigos": [
+        "pn01234pm", "PN01234PM", "PN01207PM"], "justificacion": ""}]}, [cc])
+    assert sel.codes == [["PN01234PM", "PN01207PM"]]
 
 
 # ---------------------------------------------------------------------------
@@ -493,23 +479,26 @@ def test_respuesta_llm_con_codigos_repetidos_se_deduplica():
 
 def test_periodo_explicito_del_texto_prevalece_sobre_el_llm(llm_simulado):
     # can_05: el LLM leyó «fin de periodo de 2022 a 2024» como desde 2022-12.
-    llm_simulado.append({
-        "action": "execute", "series": ["PN01215PM"], "date_from": "2022-12",
-        "date_to": "2024-12", "analysis_type": "evolution", "confidence": 0.9,
-    })
+    llm_simulado.frame = llm_falso.frame_data(
+        [{"mencion": "tipo de cambio interbancario venta a fin de periodo",
+          "indicador": "tipo de cambio interbancario venta fin de periodo"}],
+        desde="2022-12", hasta="2024-12",
+    )
     r = asyncio.run(orch.plan_query(
         "Tipo de cambio interbancario venta a fin de periodo de 2022 a 2024"))
-    assert r.series == ["PN01215PM"]
+    assert "cambio" in sr.get_index().features[r.series[0]].raw_name.lower() or \
+        "cambio" in " ".join(sr.get_index().features[r.series[0]].group_toks)
     assert (r.date_from, r.date_to) == ("2022-01", "2024-12")
 
 
 def test_sin_periodo_en_el_texto_se_usa_el_rango_por_defecto(llm_simulado):
-    llm_simulado.append({
-        "action": "execute", "series": ["PD04722MM"], "date_from": "2010-01",
-        "date_to": "2012-12", "analysis_type": "evolution", "confidence": 0.9,
-    })
+    llm_simulado.frame = llm_falso.frame_data(
+        [{"mencion": "tasa de referencia del bcrp", "indicador": "tasa de referencia"}],
+        desde="2010-01", hasta="2012-12",
+    )
     r = asyncio.run(orch.plan_query("tasa de referensia del bcrp hoy en día"))
-    assert r.date_to == orch._current_month()
+    assert r.date_to == temporal.current_month()
+    assert r.series == ["PD04722MM"]
 
 
 def test_departamento_con_typo_tras_otra_preposicion():
@@ -530,15 +519,24 @@ def test_departamento_con_typo_tras_otra_preposicion():
     ("Compara la inflación anual con la tasa de referencia entre 2021 y 2024",
      ["PN01273PM", "PD04722MM"]),
 ])
-def test_inflacion_anual_es_la_de_12_meses(texto, esperado):
-    from app.nlq.indicators import plan
+def test_inflacion_anual_es_la_de_12_meses(sin_llm, texto, esperado):
+    r = asyncio.run(orch.plan_query(texto))
+    assert r.series == esperado
 
-    assert plan(texto).codes == esperado
+
+def canonical_for_subject(subject: str):
+    """Referencia de un sujeto de comparación según el ranker del catálogo."""
+    from app.catalog.metadata_catalog import get_catalog
+
+    ref = sr.dominant_reading(subject) or sr.reference_series(subject)
+    if ref is None:
+        named = sr.named_concepts(subject)
+        ref = named[0] if len(named) == 1 else None
+    meta = get_catalog().get(ref.code) if ref else None
+    return meta.to_api_dict() if meta else None
 
 
 def test_sujeto_de_comparacion_canonico_solo_si_empieza_por_el_indicador():
-    from app.nlq.indicators import canonical_for_subject
-
     assert canonical_for_subject("inflacion anual")["code"] == "PN01273PM"
     assert canonical_for_subject("tasa referencia entre 2021 y 2024")["code"] == "PD04722MM"
     assert canonical_for_subject("reservas internacionales netas, 2020 a 2024")["code"] == "PN00027MM"
@@ -575,11 +573,14 @@ def test_palabras_correctas_no_se_tocan(texto):
 
 
 def test_candidatos_del_planificador_usan_la_consulta_corregida(sin_llm):
-    from app.nlq.query_planner import gather_planner_candidates
+    from app.nlq.frame import build_rule_frame
+    from app.nlq.retrieval_plan import retrieve_candidates
 
-    cands = asyncio.run(gather_planner_candidates("esportaciones del peru 2023"))
-    sin_typo = asyncio.run(gather_planner_candidates("exportaciones del peru 2023"))
-    assert [c["code"] for c in cands[:10]] == [c["code"] for c in sin_typo[:10]]
+    def codigos(texto):
+        res = asyncio.run(retrieve_candidates(build_rule_frame(texto)))
+        return [c.codes[:10] for c in res.concepts]
+
+    assert codigos("esportaciones del peru 2023") == codigos("exportaciones del peru 2023")
 
 
 # ---------------------------------------------------------------------------
@@ -588,14 +589,10 @@ def test_candidatos_del_planificador_usan_la_consulta_corregida(sin_llm):
 
 def test_preferir_mensual_no_cambia_de_departamento():
     # «Total Exportaciones» de Piura (trimestral) no es la de Amazonas (mensual).
-    out = orch.OrchestrationResult(
-        series=["RD40803BQ"], date_from="2023-01", date_to="2023-12",
-        analysis_type="evolution", confidence=0.8, explanation="",
-    )
-    assert orch._prefer_monthly_series(out).series == ["RD40803BQ"]
+    assert validation.prefer_monthly("RD40803BQ") == "RD40803BQ"
 
 
 def test_reemplazo_elige_la_candidata_mas_afin_al_tema():
     alts = ["PN41806SM", "PN41814SM", "PN38714BM"]  # BCI Perú ×2, exportaciones
-    ranked = orch._rank_alternatives("esportaciones del peru 2023", "RD40803BQ", alts)
+    ranked = validation.rank_alternatives("esportaciones del peru 2023", "RD40803BQ", alts)
     assert ranked[0] == "PN38714BM"

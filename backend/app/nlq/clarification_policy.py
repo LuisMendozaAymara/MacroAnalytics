@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import re
 
-from app.nlq.query_planner import normalize_text
+from app.nlq.temporal import normalize_text
 
 # Máximo de palabras con contenido para considerar la consulta un «término genérico».
 MAX_CONTENT_WORDS = 4
@@ -65,10 +65,11 @@ def is_short_unqualified_query(query: str) -> bool:
     if _YEAR_RE.search(q) or any(w in _PERIOD_HINTS for w in words):
         return False
 
-    from app.nlq.comparison_resolver import wants_comparison
+    from app.nlq.frame import detect_relation
     from app.nlq.geography import detect_departments
 
-    if wants_comparison(query):
+    q_rel = normalize_text(query)
+    if detect_relation(query) == "comparar" or re.search(r"\b(y|e)\s+(el|la|los|las)\b|\bentre (el|la)\b", q_rel):
         return False
     if detect_departments(query):
         return False
@@ -80,11 +81,12 @@ def is_generic_short_query(query: str) -> bool:
     if not is_short_unqualified_query(query):
         return False
 
-    from app.nlq.indicators import detect_indicators
+    from app.catalog import series_ranker as sr
     from app.nlq.query_planner import is_overview_query
 
-    # Indicador canónico con lectura dominante («dólar», «inflación», «reservas»…).
-    if detect_indicators(query):
+    # Indicador con lectura dominante en el catálogo («dólar», «inflación», «reservas»…)
+    # o varios indicadores nombrados.
+    if len(sr.resolve_concepts(query)) >= 2 or sr.dominant_reading(query) is not None:
         return False
     # Panorama general («¿Cómo está la economía?»): la lectura dominante es el panorama.
     if is_overview_query(query):
@@ -92,35 +94,11 @@ def is_generic_short_query(query: str) -> bool:
     return True
 
 
-_COMMODITY_FILLER = frozenset({"mineral", "metal", "minero", "pais", "producto"})
-
-
-def commodity_labels() -> dict[str, str]:
-    """Productos cuyo nombre suelto admite dos lecturas con series distintas en el
-    catálogo: cotización internacional y producción. Se derivan del catálogo
-    (``series_ranker.dual_reading_products``), no de una lista de minerales."""
-    from app.catalog.series_ranker import dual_reading_products
-
-    return {root: label.lower() for root, label in dual_reading_products().items()}
-
-
 def ambiguous_commodity(query: str) -> str | None:
-    """Producto nombrado sin calificador («cobre»): devuelve su raíz normalizada.
+    """Producto nombrado sin calificador («cobre»): ver ``app.nlq.commodities``."""
+    from app.nlq.commodities import ambiguous_commodity as _ambiguous
 
-    Con cualquier calificador («precio del cobre», «producción de cobre», «cobre por
-    regiones», «cobre en 2024») hay lectura dominante y se devuelve None.
-    """
-    from app.catalog.series_ranker import stem
-
-    if not is_short_unqualified_query(query):
-        return None
-    products = commodity_labels()
-    words = [stem(w) for w in content_words(query)]
-    found = [w for w in words if w in products]
-    rest = [w for w in words if w not in products and w not in _COMMODITY_FILLER]
-    if len(found) == 1 and not rest:
-        return found[0]
-    return None
+    return _ambiguous(query)
 
 
 def should_ask_user(query: str, *, planner_action: str, n_options: int) -> bool:

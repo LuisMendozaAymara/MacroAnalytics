@@ -1,0 +1,211 @@
+"""Etapa 3 — Selección de series entre las candidatas recuperadas.
+
+- **Con LLM:** una llamada que recibe el ``QueryFrame`` y, por concepto, la lista de
+  candidatas con sus metadatos (código, nombre, grupo, unidad, frecuencia, cobertura). La
+  salida estructurada restringe los códigos a un ``enum`` con las candidatas y, además,
+  cada código se valida contra la lista DE SU concepto: lo que no está en ella se
+  descarta (y el concepto vuelve a la elección del ranker).
+- **Sin LLM:** la elección del ranker de metadatos (``ConceptCandidates.pick``).
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any, Optional
+
+from app.nlq.frame import ANALYSIS_TYPES, QueryFrame
+from app.nlq.retrieval_plan import ConceptCandidates
+
+
+@dataclass
+class Selection:
+    codes: list[list[str]]  # por concepto, en el orden del marco
+    analysis_type: str = ""
+    explanation: str = ""
+    justifications: list[str] = field(default_factory=list)
+    used_llm: bool = False
+    usage: dict = field(default_factory=dict)
+    clarify_concept: Optional[int] = None  # índice del concepto que el LLM pide aclarar
+    rejected: list[str] = field(default_factory=list)  # códigos del LLM fuera de sus candidatas
+
+
+def select_without_llm(frame: QueryFrame, concepts: list[ConceptCandidates]) -> Selection:
+    return Selection(
+        codes=[list(cc.pick[: max(1, cc.max_pick)]) for cc in concepts],
+        explanation=" ".join(cc.note for cc in concepts if cc.note)[:500],
+    )
+
+
+_SELECTION_SYSTEM = """\
+Eliges series estadísticas del BCRP para responder una pregunta. Para cada concepto \
+recibes una lista de candidatas recuperadas del catálogo (ordenadas por pertinencia según \
+sus metadatos). Reglas:
+- Elige SOLO códigos de la lista de ESE concepto; nunca inventes códigos.
+- La columna rec marca con «*» la serie recomendada por los metadatos del catálogo. \
+Consérvala salvo que contradiga un calificador explícito de la pregunta (moneda, \
+departamento, frecuencia, tipo de valor, componente o entidad). No cambies a una serie \
+trimestral o anual, a otra unidad o a un sub-ítem si la pregunta no lo pide.
+- Elige la serie que mide exactamente lo pedido con sus calificadores (moneda, \
+departamento, frecuencia, tipo de valor, componente). Si no hay calificadores, prefiere la \
+serie agregada de referencia del concepto (nacional, mensual, vigente) y no un sub-ítem.
+- Su cobertura (desde/hasta) debe incluir el periodo pedido.
+- Para un concepto marcado como TEMA elige de 3 a 5 series del Perú que den un panorama del \
+tema (distintos cuadros, sin repetir variantes de la misma serie).
+- No elijas series de otros países salvo que la pregunta los nombre.
+- Respeta el máximo de series por concepto indicado.
+- aclarar=true solo si un concepto es un término genérico que abarca indicadores distintos \
+sin lectura dominante; indica su índice en concepto_a_aclarar (si no, -1).
+- tipo_analisis: evolution, variation (variaciones), comparison (2 series), point (un \
+valor puntual) u overview (3 a 6 series).
+"""
+
+
+def _concept_block(i: int, cc: ConceptCandidates) -> str:
+    c = cc.concept
+    quals = []
+    if c.is_theme:
+        quals.append("TEMA")
+    for label, value in (("moneda", c.currency), ("frecuencia", c.frequency),
+                         ("tipo de valor", c.value_kind), ("componente", c.component),
+                         ("lectura", c.reading)):
+        if value:
+            quals.append(f"{label}={value}")
+    if c.departments:
+        quals.append("departamentos=" + ", ".join(c.departments))
+    if c.regional_breakdown:
+        quals.append("desglose por departamentos")
+    lines = [
+        f"Concepto {i}: «{c.text}» ({'; '.join(quals) or 'sin calificadores'}); "
+        f"máximo {max(1, cc.max_pick)} serie(s).",
+        "codigo|rec|nombre|grupo|categoria|unidad|frecuencia|desde|hasta|geo",
+    ]
+    limit = 15 if c.is_theme or cc.max_pick > 1 else 8
+    for cand in cc.candidates[:limit]:
+        r = cand.row()
+        rec = "*" if cand.code in cc.pick else ""
+        lines.append("|".join([str(r.get("code", "")), rec] + [str(r.get(k, "")) for k in (
+            "name", "group", "category", "unit", "frequency", "start", "end", "geo"
+        )]))
+    return "\n".join(lines)
+
+
+def selection_schema(concepts: list[ConceptCandidates]) -> dict[str, Any]:
+    codes = sorted({
+        c.code for cc in concepts
+        for c in cc.candidates[: 15 if cc.concept.is_theme or cc.max_pick > 1 else 8]
+    })
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {
+            "selecciones": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "properties": {
+                        "concepto": {"type": "integer"},
+                        "codigos": {"type": "array", "items": {"type": "string", "enum": codes}},
+                        "justificacion": {"type": "string"},
+                    },
+                    "required": ["concepto", "codigos", "justificacion"],
+                },
+            },
+            "tipo_analisis": {"type": "string", "enum": ["", *ANALYSIS_TYPES]},
+            "explicacion": {"type": "string"},
+            "aclarar": {"type": "boolean"},
+            "concepto_a_aclarar": {"type": "integer"},
+        },
+        "required": ["selecciones", "tipo_analisis", "explicacion", "aclarar", "concepto_a_aclarar"],
+    }
+
+
+def build_selection_messages(frame: QueryFrame, concepts: list[ConceptCandidates],
+                             context: str = "") -> list[dict[str, str]]:
+    p = frame.period
+    period = f"{p.date_from} a {p.date_to}" + ("" if p.explicit else " (por defecto)")
+    blocks = "\n\n".join(_concept_block(i, cc) for i, cc in enumerate(concepts))
+    user = (
+        f"{context}"
+        f"Fecha de hoy: {date.today().isoformat()}\n"
+        f"Pregunta: {frame.query.strip()}\n"
+        f"Interpretación: {frame.interpretation or '-'}\n"
+        f"Relación pedida: {frame.relation or 'ninguna'}; periodo: {period}\n\n"
+        f"{blocks}"
+    )
+    return [
+        {"role": "system", "content": _SELECTION_SYSTEM},
+        {"role": "user", "content": user},
+    ]
+
+
+def parse_selection(data: dict, concepts: list[ConceptCandidates]) -> Selection:
+    """Valida la respuesta: cada código debe pertenecer a las candidatas de su concepto."""
+    chosen: list[list[str]] = [[] for _ in concepts]
+    justifications = ["" for _ in concepts]
+    rejected: list[str] = []
+    for item in data.get("selecciones") or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            i = int(item.get("concepto"))
+        except (TypeError, ValueError):
+            continue
+        if not 0 <= i < len(concepts):
+            continue
+        allowed = set(concepts[i].codes)
+        for raw in item.get("codigos") or []:
+            code = str(raw).strip().upper()
+            if code in allowed and code not in chosen[i]:
+                chosen[i].append(code)
+            elif code not in allowed:
+                rejected.append(code)
+        chosen[i] = chosen[i][: max(1, concepts[i].max_pick)]
+        justifications[i] = str(item.get("justificacion") or "")[:300]
+    for i, cc in enumerate(concepts):
+        if not chosen[i]:
+            chosen[i] = list(cc.pick[: max(1, cc.max_pick)])
+    clarify = None
+    if data.get("aclarar"):
+        try:
+            k = int(data.get("concepto_a_aclarar"))
+            clarify = k if 0 <= k < len(concepts) else None
+        except (TypeError, ValueError):
+            clarify = None
+    analysis = str(data.get("tipo_analisis") or "")
+    return Selection(
+        codes=chosen,
+        analysis_type=analysis if analysis in ANALYSIS_TYPES else "",
+        explanation=str(data.get("explicacion") or "")[:500],
+        justifications=justifications,
+        used_llm=True,
+        clarify_concept=clarify,
+        rejected=rejected,
+    )
+
+
+async def select_with_llm(frame: QueryFrame, concepts: list[ConceptCandidates],
+                          context: str = "") -> Selection:
+    from app.nlq.llm_orchestrator import get_openai_client, openai_model, usage_from_response
+
+    if not any(cc.candidates for cc in concepts):
+        return select_without_llm(frame, concepts)
+    client = get_openai_client()
+    response = await client.chat.completions.create(
+        model=openai_model(),
+        temperature=0,
+        max_tokens=700,
+        messages=build_selection_messages(frame, concepts, context),
+        response_format={"type": "json_schema", "json_schema": {
+            "name": "seleccion_series", "schema": selection_schema(concepts), "strict": True,
+        }},
+    )
+    raw = response.choices[0].message.content or "{}"
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"El LLM devolvió una selección inválida: {raw[:200]}") from exc
+    selection = parse_selection(data, concepts)
+    selection.usage = usage_from_response(response)
+    return selection

@@ -13,6 +13,8 @@ from app.bcrp import bcrp_client
 from app.catalog import metadata_catalog
 from app.catalog.date_utils import parse_catalog_date
 from app.nlq import llm_orchestrator as orch
+from app.nlq import temporal
+from tests import llm_falso
 from app.nlq.domain_guard import assess_domain, post_planning_refusal, pre_planning_refusal
 
 
@@ -106,35 +108,13 @@ def sin_llm(monkeypatch):
 
 @pytest.fixture
 def llm_simulado(monkeypatch):
-    """Clave presente; la respuesta del planificador LLM se fija en cada prueba.
-
-    Devuelve (respuestas, llamadas): la cola de JSON del modelo y el registro de
-    llamadas, para comprobar que el LLM llegó a consultarse.
-    """
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-simulado")
-    orch.reset_openai_circuit()
-    orch._build_openai_client.cache_clear()
-    import app.analysis.rag as rag
-
-    async def _sin_rag(_q):
-        raise RuntimeError("RAG desactivado en la prueba")
-
-    monkeypatch.setattr(rag, "fetch_rag_context_for_planner", _sin_rag)
-    monkeypatch.setattr(rag, "is_rag_available", lambda: False)
-    respuestas: list[dict] = []
-    llamadas: list[int] = []
-
-    async def _fake_json(_client, _model, _messages, **_kw):
-        llamadas.append(1)
-        data = respuestas.pop(0) if respuestas else {"action": "execute", "series": []}
-        return data, {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
-
-    monkeypatch.setattr(orch, "_request_orchestration_json", _fake_json)
-    yield respuestas, llamadas
-    orch._build_openai_client.cache_clear()
+    """LLM simulado (comprensión + selección). Devuelve (cliente, llamadas)."""
+    fake = llm_falso.FakeOpenAI(selection=llm_falso.first_candidates)
+    llm_falso.install(monkeypatch, fake)
+    yield fake, fake.calls
 
 
-_OOD_LLM = {"action": "fuera_de_dominio", "series": [], "interpretation": "otro país"}
+_OOD_LLM = llm_falso.frame_data([], en_dominio=False, interpretacion="otro país")
 
 ECONOMIA_EXTRANJERA = [
     "¿Cuánto creció el PBI de Bolivia el año pasado?",
@@ -191,8 +171,8 @@ def test_temas_publicados_por_el_bcrp_y_consultas_peruanas_no_dudan(texto):
 
 @pytest.mark.parametrize("texto", ["PBI de Chile", "inflación anual en Uruguay"])
 def test_llm_fuera_de_dominio_en_economia_extranjera_se_respeta(llm_simulado, texto):
-    respuestas, llamadas = llm_simulado
-    respuestas.append(dict(_OOD_LLM))
+    fake, llamadas = llm_simulado
+    fake.frame = dict(_OOD_LLM)
     r = asyncio.run(orch.plan_query(texto))
     assert isinstance(r, orch.OutOfDomain)
     assert r.reason == "economía de otro país"
@@ -201,8 +181,8 @@ def test_llm_fuera_de_dominio_en_economia_extranjera_se_respeta(llm_simulado, te
 
 
 def test_llm_fuera_de_dominio_en_consulta_peruana_se_sigue_sustituyendo(llm_simulado):
-    respuestas, _ = llm_simulado
-    respuestas.append(dict(_OOD_LLM))
+    fake, _ = llm_simulado
+    fake.frame = dict(_OOD_LLM)
     r = asyncio.run(orch.plan_query("¿A cuánto estuvo el dólar en 2024?"))
     assert isinstance(r, orch.OrchestrationResult)
     assert r.series[0] == "PN01207PM"
@@ -257,8 +237,8 @@ def test_tema_ajeno_con_palabra_economica_respeta_al_llm(llm_simulado):
     a = assess_domain(texto)
     assert a.strong_vocab and a.unrelated_topic == "deportes"
     assert pre_planning_refusal(texto, llm_available=True) is None
-    respuestas, _ = llm_simulado
-    respuestas.append(dict(_OOD_LLM))
+    fake, _ = llm_simulado
+    fake.frame = dict(_OOD_LLM)
     r = asyncio.run(orch.plan_query(texto))
     assert isinstance(r, orch.OutOfDomain)
     assert r.reason == "deportes"
@@ -284,9 +264,9 @@ def test_consultas_economicas_cercanas_no_se_rechazan(texto):
 # ---------------------------------------------------------------------------
 
 def test_desde_un_anio_llega_hasta_hoy():
-    inicio, fin = orch._detect_explicit_dates("Compara la inflación y la tasa de referencia desde 2015")
+    inicio, fin = temporal.detect_explicit_dates("Compara la inflación y la tasa de referencia desde 2015")
     assert inicio == "2015-01"
-    assert fin == orch._current_month()
+    assert fin == temporal.current_month()
 
 
 @pytest.mark.parametrize(
@@ -298,4 +278,4 @@ def test_desde_un_anio_llega_hasta_hoy():
     ],
 )
 def test_anio_suelto_y_rangos_no_cambian(texto, esperado):
-    assert orch._detect_explicit_dates(texto) == esperado
+    assert temporal.detect_explicit_dates(texto) == esperado

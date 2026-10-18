@@ -63,11 +63,13 @@ def test_plan_sin_openai_elige_serie_del_catalogo(sin_openai, texto, palabras):
 
 
 def test_plan_con_rag_usa_bm25_y_alternativas(sin_openai):
-    r = asyncio.run(orch._plan_with_rag("liquidez de las empresas bancarias"))
+    r = _plan("liquidez de las empresas bancarias")
     assert isinstance(r, orch.OrchestrationResult)
-    assert r.rag_used is True
     assert "liquidez" in _meta(r.series[0]).name.lower()
     assert r.alternatives and r.series[0] not in r.alternatives
+    # La traza del planificador registra las etapas y que el marco salió de las reglas.
+    assert r.trace["marco"]["source"] == "reglas"
+    assert set(r.trace["etapas_ms"]) >= {"comprension", "recuperacion", "seleccion", "validacion"}
 
 
 def test_dos_conceptos_dan_comparacion(sin_openai):
@@ -79,16 +81,20 @@ def test_dos_conceptos_dan_comparacion(sin_openai):
     assert r.date_from == "2019-01"
 
 
-def test_gobierno_fija_el_periodo_desde_el_archivo_de_datos():
-    from app.nlq.query_planner import detect_presidential_period, presidential_periods
+def test_gobierno_no_se_resuelve_con_datos_estaticos(sin_openai, tmp_path, monkeypatch):
+    """Sin LLM ni caché, el periodo de un gobierno no se adivina: se pregunta el rango."""
+    from app.nlq import temporal
 
-    start, end, nombre = detect_presidential_period("la inflación durante el gobierno de Vizcarra")
-    assert (start, end) == ("2018-03", "2020-11") and "Vizcarra" in nombre
-    # El último gobierno queda abierto hasta el mes actual (no hasta una fecha fija).
-    assert presidential_periods()[-1][1] == orch._current_month()
-    assert orch._detect_explicit_dates("exportaciones durante el gobierno de Humala") == (
-        "2011-07", "2016-07",
-    )
+    monkeypatch.setattr(temporal, "CACHE_FILE", tmp_path / "periodos.json")
+    assert temporal.detect_explicit_dates("exportaciones durante el gobierno de Humala") is None
+    assert temporal.find_entity_period_expression(
+        "exportaciones durante el gobierno de Humala"
+    ) == "durante el gobierno de humala"
+    r = _plan("exportaciones durante el gobierno de Humala")
+    assert isinstance(r, orch.ClarificationNeeded) and r.ask_user
+    assert "gobierno de humala" in r.question.lower()
+    # La opción disponible mientras tanto ya trae las series de exportaciones.
+    assert r.options and "exportac" in _meta(r.options[0].series[0]).name.lower()
 
 
 # ---------------------------------------------------------------------------
@@ -155,16 +161,20 @@ def test_sin_coincidencia_pregunta_en_vez_de_graficar_otra_serie(sin_openai, tex
     assert all("PN01217PM" not in o.series for o in r.options)
 
 
-def test_ultimo_recurso_sin_red_no_devuelve_tipo_de_cambio_fijo():
-    out = orch._orchestrate_fallback("indicador inexistente de prueba xyzw")
+def test_ultimo_recurso_sin_red_no_devuelve_tipo_de_cambio_fijo(sin_openai):
+    out = _plan("estadísticas del índice inexistente de prueba de lealtad bancaria")
     assert isinstance(out, orch.ClarificationNeeded) and out.ask_user
     assert all(o.series != ["PN01217PM"] for o in out.options)
 
 
-def test_prompts_del_llm_sin_codigos_de_serie():
-    assert not _CODE_RE.search(orch._SYSTEM_PROMPT)
-    assert not _CODE_RE.search(orch._planner_system_prompt())
-    assert "<<GOBIERNOS>>" not in orch._planner_system_prompt()
+def test_prompts_del_llm_sin_codigos_ni_entidades():
+    from app.nlq import frame, selection, temporal
+
+    for prompt in (frame.FRAME_SYSTEM, selection._SELECTION_SYSTEM, temporal._PERIOD_SYSTEM):
+        assert not _CODE_RE.search(prompt)
+        # Sin tablas de gobiernos ni de presidentes en los prompts.
+        for nombre in ("Vizcarra", "Humala", "Boluarte", "Castillo", "Jerí", "Fujimori"):
+            assert nombre not in prompt
 
 
 # ---------------------------------------------------------------------------
@@ -174,7 +184,7 @@ def test_prompts_del_llm_sin_codigos_de_serie():
 def test_productos_con_dos_lecturas_salen_del_catalogo():
     productos = sr.dual_reading_products()
     assert {"cobre", "oro", "zinc"} <= set(productos)
-    from app.nlq.query_themes import production_series, quote_series
+    from app.nlq.commodities import production_series, quote_series
 
     q, p = quote_series("plata"), production_series("plata")
     assert q and p and q != p

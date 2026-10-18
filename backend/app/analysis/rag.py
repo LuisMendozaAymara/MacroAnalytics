@@ -45,62 +45,17 @@ def query_wants_regional_breakdown(query: str) -> bool:
 
 
 def extract_commodity_from_query(query: str) -> str | None:
-    """Producto con desagregación departamental mencionado (p. ej. zinc, cobre).
+    """Producto con desagregación departamental mencionado (derivado del catálogo)."""
+    from app.nlq.commodities import regional_product
 
-    Los productos se derivan del catálogo («Producto - Departamento» en series RE).
-    """
-    from app.catalog.series_ranker import regional_products, stem
-
-    try:
-        from app.nlq.geography import normalize_query_tokens
-
-        q = normalize_query_tokens(query)
-    except Exception:
-        q = _norm(query)
-    products = regional_products()
-    for word in re.findall(r"[a-z]+", q):
-        root = stem(word)
-        if root in products:
-            return root
-    return None
+    return regional_product(query)
 
 
 def query_wants_regional_mineral_overview(query: str) -> bool:
     """Consulta que debe resolverse a la producción departamental de un producto."""
-    if not extract_commodity_from_query(query):
-        return False
-    if query_wants_quotes(query) and not query_wants_production_volume(query):
-        return False
-    # Un solo departamento explícito («cobre en Puno») → serie puntual, no panorama regional.
-    try:
-        from app.nlq.geography import detect_departments
+    from app.nlq.commodities import wants_regional_overview
 
-        depts = detect_departments(query)
-        if len(depts) == 1 and not query_wants_regional_breakdown(query):
-            return False
-    except Exception:
-        pass
-    return (
-        query_wants_regional_breakdown(query)
-        or query_suggests_regional_commodity(query)
-        or (query_wants_production_volume(query) and " por " in _norm(query))
-    )
-
-
-def list_regional_mineral_products() -> dict[str, int]:
-    """Productos con desglose departamental en el catálogo (conteo de departamentos)."""
-    from app.catalog.series_ranker import get_index, regional_products
-
-    idx = get_index()
-    products = regional_products()
-    counts: dict[str, int] = {}
-    for key, members in idx.families.items():
-        head = key[1].split(" - ", 1)[0].strip() if " - " in key[1] else ""
-        for root, label in products.items():
-            if _norm(head) == _norm(label):
-                n = len([d for d in members if d])
-                counts[label] = max(counts.get(label, 0), n)
-    return counts
+    return wants_regional_overview(query)
 
 
 def query_suggests_regional_commodity(query: str) -> bool:
@@ -261,67 +216,34 @@ def find_departmental_production_codes(
     *,
     max_regions: int = 6,
 ) -> list[str]:
-    """
-    Series departamentales («Producto - Departamento») del producto nombrado, una por
-    departamento, desde las familias regionales del catálogo; mensual si existe.
-    Si la consulta nombra departamento(s), limita el resultado a esos.
-    """
-    from app.catalog.series_ranker import regional_codes_for, regional_products
+    """Series «Producto - Departamento» del producto nombrado (ver ``app.nlq.commodities``)."""
+    from app.nlq.commodities import departmental_codes
+    from app.nlq.geography import detect_departments
 
-    commodity = extract_commodity_from_query(query)
-    if not commodity:
-        return []
-    dept_filter: list[str] = []
-    try:
-        from app.nlq.geography import detect_departments
-
-        dept_filter = detect_departments(query)
-    except Exception:
-        pass
-    label = regional_products().get(commodity, commodity)
-    text = query if _norm(label) in _norm(query) else f"{query} {label}"
-    return sorted(regional_codes_for(
-        f"produccion {text}", departments=dept_filter or None, max_regions=max_regions
-    ))
-
-
-def should_force_regional_overview(query: str, series: list[str]) -> bool:
-    """True si la consulta pide desglose regional pero el plan devolvió una cotización o
-    una sola serie."""
-    wants = query_wants_regional_mineral_overview(query)
-    if not wants:
-        return False
-    try:
-        from app.nlq.geography import detect_departments
-
-        if len(detect_departments(query)) == 1:
-            return False
-    except Exception:
-        pass
-    dept_count = sum(1 for code in series if _is_regional_member(code) and not _is_quote(code))
-    if dept_count >= 2:
-        return False
-    return True
+    return departmental_codes(query, departments=detect_departments(query) or None,
+                              max_regions=max_regions)
 
 
 def apply_regional_overview_if_needed(query: str, outcome: object) -> object:
-    """Red de seguridad: sustituye cotización/serie única por el panorama departamental."""
+    """Compatibilidad (arnés OE1): si la consulta pide la producción de un producto por
+    departamentos y el plan no la trae, la sustituye por la familia regional. El
+    planificador por etapas ya resuelve este caso con el calificador «desglose
+    regional» del concepto."""
     from app.catalog.series_catalog import validate_codes
+    from app.nlq.geography import detect_departments
 
-    if not should_force_regional_overview(query, outcome.series):
+    if not query_wants_regional_mineral_overview(query) or len(detect_departments(query)) == 1:
         return outcome
-
-    codes = find_departmental_production_codes(query)
-    valid, _ = validate_codes(codes)
+    if sum(1 for c in outcome.series if _is_regional_member(c) and not _is_quote(c)) >= 2:
+        return outcome
+    valid, _ = validate_codes(find_departmental_production_codes(query))
     if len(valid) < 2:
         return outcome
-
-    commodity = extract_commodity_from_query(query) or "indicador"
     outcome.series = valid
     outcome.analysis_type = "overview"
     outcome.explanation = (
-        f"Producción de {commodity} por departamento ({len(valid)} regiones), "
-        "series regionales del BCRP (no cotización internacional)."
+        f"Producción de {extract_commodity_from_query(query) or 'indicador'} por "
+        f"departamento ({len(valid)} regiones), series regionales del BCRP."
     )
     return outcome
 
@@ -385,25 +307,6 @@ def format_rag_context_for_prompt(
     return text[:max_chars] + ("\n\n" if text else "")
 
 
-async def fetch_rag_context_for_planner(query: str) -> tuple[str, list[dict], dict]:
-    """Recupera contexto RAG unificado para el planificador (glosario + series).
-
-    Devuelve (contexto_formateado, documentos, métricas {embed_ms, search_ms}); las
-    métricas se reutilizan al registrar la traza para no guardarlas como 0.
-    """
-    if not is_rag_available():
-        return "", [], {}
-
-    docs, metrics = await retrieve(
-        query,
-        k=8,
-        doc_types=["glossary", "methodology", "series"],
-        max_distance=0.76,
-        return_metrics=True,
-    )
-    return format_rag_context_for_prompt(docs), docs, metrics
-
-
 def _content_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -459,16 +362,35 @@ async def embed_texts(texts: list[str]) -> list[list[float]]:
 
 
 async def embed_query(text: str) -> list[float]:
-    key = _embed_cache_key(text)
+    return (await embed_queries([text]))[0]
+
+
+async def embed_queries(texts: list[str]) -> list[list[float]]:
+    """Embeddings de varias consultas en UNA petición (solo las que no están en caché).
+
+    El planificador embebe a la vez todos los conceptos de una pregunta; los conceptos
+    repetidos entre consultas («inflación», «tipo de cambio») salen de la caché.
+    """
     now = time.time()
-    cached = _embed_cache.get(key)
-    if cached and now - cached[1] <= _EMBED_CACHE_TTL:
-        return cached[0]
-    result = await embed_texts([text])
-    vec = result[0]
-    _embed_cache[key] = (vec, now)
-    _prune_embed_cache()
-    return vec
+    out: list[Optional[list[float]]] = []
+    missing: dict[str, list[int]] = {}
+    for i, text in enumerate(texts):
+        key = _embed_cache_key(text)
+        cached = _embed_cache.get(key)
+        if cached and now - cached[1] <= _EMBED_CACHE_TTL:
+            out.append(cached[0])
+        else:
+            out.append(None)
+            missing.setdefault(text, []).append(i)
+    if missing:
+        pending = list(missing)
+        vectors = await embed_texts(pending)
+        for text, vec in zip(pending, vectors):
+            _embed_cache[_embed_cache_key(text)] = (vec, now)
+            for i in missing[text]:
+                out[i] = vec
+        _prune_embed_cache()
+    return [v or [] for v in out]
 
 
 
@@ -678,13 +600,30 @@ async def retrieve(
     if not is_rag_available():
         return ([], empty_metrics) if return_metrics else []
 
-    from sqlalchemy import select, text
-    from app.core.db import get_session
-    from app.core.models import RagDocument
-
     t_embed = time.monotonic()
     qvec = await embed_query(query)
     embed_ms = int((time.monotonic() - t_embed) * 1000)
+    results, search_ms = await retrieve_by_vector(
+        qvec, k=k, doc_types=doc_types, max_distance=max_distance
+    )
+    if return_metrics:
+        return results, {"embed_ms": embed_ms, "search_ms": search_ms}
+    return results
+
+
+async def retrieve_by_vector(
+    qvec: list[float],
+    *,
+    k: int = 5,
+    doc_types: Optional[list[str]] = None,
+    max_distance: float = 0.75,
+) -> tuple[list[dict], int]:
+    """Documentos más cercanos a un embedding ya calculado → (documentos, search_ms)."""
+    import time
+
+    from sqlalchemy import select, text
+    from app.core.db import get_session
+    from app.core.models import RagDocument
 
     t_search = time.monotonic()
     # Glosario y metodología son ~30 documentos frente a ~17 000 series. El índice
@@ -733,11 +672,7 @@ async def retrieve(
                 "distance": d_val,
                 "similarity": round(1 - d_val, 4) if d_val is not None else None,
             })
-    search_ms = int((time.monotonic() - t_search) * 1000)
-
-    if return_metrics:
-        return results, {"embed_ms": embed_ms, "search_ms": search_ms}
-    return results
+    return results, int((time.monotonic() - t_search) * 1000)
 
 
 # ---------------------------------------------------------------------------
@@ -942,8 +877,7 @@ async def series_candidates_for_query(
 ) -> list[dict]:
     """
     Recupera series BCRP relevantes con búsqueda híbrida (BM25 + embeddings, fusión RRF)
-    y las devuelve en formato de candidato (compatible con gather_catalog_candidates /
-    format_candidates_for_prompt).
+    y las devuelve en formato de candidato (filas del catálogo con ``rag_score``).
 
     Degradación (cada vía es opcional):
     - sin OpenAI/BD, o si los embeddings fallan → solo BM25 (no requiere red);
