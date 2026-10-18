@@ -9,10 +9,17 @@ from app.catalog.metadata_catalog import SeriesMeta
 
 VALID_LEVELS = frozenset({"ciudadano", "estudiante", "profesional"})
 
-_COMMODITIES = (
-    "oro", "cobre", "plata", "zinc", "plomo", "estaño", "molibdeno",
-    "petroleo", "gas natural", "niquel", "aluminio",
-)
+def _commodities() -> tuple[str, ...]:
+    """Productos con cotización o con producción por departamento, derivados del
+    catálogo (antes: lista fija de minerales)."""
+    try:
+        from app.catalog.series_ranker import quote_products, regional_products
+
+        names = {_norm(v) for v in quote_products().values()}
+        names |= {_norm(v) for v in regional_products().values()}
+        return tuple(sorted(n for n in names if n))
+    except Exception:
+        return ()
 
 _MACRO_HINTS: list[tuple[tuple[str, ...], dict[str, str]]] = [
     (("tipo de cambio", "tc venta", "tc compra", "tc interbancario"), {
@@ -79,10 +86,11 @@ def _extract_lme_commodity(text: str) -> Optional[str]:
         text,
         re.IGNORECASE,
     )
-    # Solo se acepta si lo capturado es un producto conocido (no «Interbancario»).
-    if m and _norm(m.group(1).strip()) in {_norm(c) for c in _COMMODITIES}:
+    # Solo se acepta si lo capturado es un producto del catálogo (no «Interbancario»).
+    commodities = _commodities()
+    if m and _norm(m.group(1).strip()) in set(commodities):
         return m.group(1).strip().lower()
-    for c in _COMMODITIES:
+    for c in commodities:
         if re.search(rf"(?<![a-z]){re.escape(c)}(?![a-z])", blob):
             return c
     return None
@@ -95,16 +103,18 @@ def _is_regional_mineral_production(meta: Optional[SeriesMeta], text: str) -> bo
     suffix = name.split(" - ", 1)[1].lower()
     if any(x in suffix for x in ("lme", "lbma", "total", "nacional")):
         return False
-    group_blob = _norm(f"{name} {(meta.group if meta else '')} {(meta.category_label if meta else '')}")
-    return any(
-        k in group_blob
-        for k in (
-            "productos mineros segun departamentos",
-            "produccion de productos mineros",
-            "tm.f",
-            "informacion estadistica regional",
-        )
-    )
+    if meta is None:
+        return False
+    # «Producto - Departamento» de una serie regional (columna Geografía = RE) cuyo
+    # producto tiene desagregación departamental en el catálogo.
+    try:
+        from app.catalog.series_ranker import get_index, regional_products, stem
+
+        f = get_index().features.get(meta.code)
+        head = _norm(name.split(" - ", 1)[0])
+        return bool(f and f.regional and f.departments and stem(head) in regional_products())
+    except Exception:
+        return False
 
 
 def _departmental_label(name: str, level: str) -> str:
@@ -268,6 +278,13 @@ def humanize_chart_dict(
     if raw_api and raw_api != friendly:
         chart["metadata"]["technical_name"] = raw_api
     chart["metadata"]["api_name"] = friendly
+    # Etiqueta legible para CADA perfil: el cliente la usa al cambiar de perfil sin
+    # repetir la consulta (antes mantenía una copia a mano de estas reglas).
+    if raw_api:
+        chart["metadata"]["display_labels"] = {
+            lvl: display_label(raw_api, level=lvl, meta=meta, query_text=query_text)
+            for lvl in sorted(VALID_LEVELS)
+        }
 
     if chart.get("y_label") in (raw_api, meta.name_short if meta else None):
         chart["y_label"] = friendly

@@ -1263,8 +1263,8 @@ def regional_codes_for(
 
 
 @lru_cache(maxsize=4)
-def _products_cache(index_id: int) -> dict[str, str]:
-    idx = next((i for i in _index_cache.values() if id(i) == index_id), None) or get_index()
+def _heads_cache(index_id: int) -> tuple[dict[str, str], frozenset[str]]:
+    idx = get_index()
     quote_heads: dict[str, str] = {}
     production_heads: set[str] = set()
     for f in idx.features.values():
@@ -1276,6 +1276,18 @@ def _products_cache(index_id: int) -> dict[str, str]:
             quote_heads.setdefault(h, f.raw_name.split(" - ", 1)[0].split("(")[0].strip())
         if "produccion" in f.group_toks:
             production_heads.add(h)
+    return quote_heads, frozenset(production_heads)
+
+
+def quote_products() -> dict[str, str]:
+    """Productos con cotización internacional en el catálogo («Cobre - LME», «Níquel
+    - LME», «Petróleo - WTI»…): raíz → nombre del catálogo."""
+    return dict(_heads_cache(id(get_index()))[0])
+
+
+@lru_cache(maxsize=4)
+def _products_cache(index_id: int) -> dict[str, str]:
+    quote_heads, production_heads = _heads_cache(index_id)
     return {h: quote_heads[h] for h in quote_heads if h in production_heads}
 
 
