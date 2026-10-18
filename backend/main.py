@@ -262,6 +262,9 @@ async def lifespan(app: FastAPI):
     from app.catalog.catalog_store import bootstrap_metadata_catalog
 
     await init_db()
+    from app.core.db import warm_pool
+
+    debug(f"Pool de la BD precalentado: {await warm_pool()} conexiones")
 
     cat = await bootstrap_metadata_catalog()
     debug(f"Catálogo cargado: {cat.size} series · {cat.source_label}")

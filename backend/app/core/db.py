@@ -266,6 +266,25 @@ def is_disconnect_error(error: BaseException) -> bool:
     return any(h in msg for h in _DISCONNECT_HINTS)
 
 
+async def warm_pool(n: int | None = None) -> int:
+    """Abre ``n`` conexiones a la vez y las deja en el pool (arranque de la API): la
+    primera consulta con búsquedas en paralelo no paga varias conexiones TLS nuevas."""
+    n = _env_int("DB_POOL_WARM", 4) if n is None else n
+    if n <= 0 or not _db_available or isinstance(engine.pool, NullPool):
+        return 0
+
+    async def _one() -> bool:
+        try:
+            async with engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+            return True
+        except Exception:
+            return False
+
+    ok = await asyncio.gather(*(_one() for _ in range(n)))
+    return sum(ok)
+
+
 T = TypeVar("T")
 
 

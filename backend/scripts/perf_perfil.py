@@ -387,6 +387,8 @@ def main() -> None:
             dbmod._db_available = False  # noqa: SLF001
             arranque["bd_error"] = type(exc).__name__
         arranque["bd_ping_ms"] = round((time.perf_counter() - t) * 1000)
+        if hasattr(dbmod, "warm_pool"):  # mismo arranque que el lifespan de la API
+            arranque["bd_pool_precalentado"] = await dbmod.warm_pool()
         import main as main_mod
         from app.analysis import rag
         from app.catalog.catalog_store import bootstrap_metadata_catalog
