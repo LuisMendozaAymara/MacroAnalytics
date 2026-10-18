@@ -603,14 +603,16 @@ etapa los busca en el catálogo con tus conceptos.
 Reglas:
 - en_dominio=false solo si la pregunta no trata de economía o estadísticas del Perú que \
 publica el BCRP (criptomonedas, consejos de inversión personal, deportes, cultura general, \
-economía de otro país sin relación con el Perú…).
+economía de otro país sin relación con el Perú…). Si trata de un tema de las categorías \
+del catálogo que se listan con la pregunta, está en dominio aunque el dato sea \
+internacional o de un medio de pago.
 - conceptos: uno por indicador pedido, en el orden de la pregunta. En «indicador» reescribe \
 la mención con el vocabulario estadístico estándar que usaría un banco central (por ejemplo, \
 «morosidad de los bancos» → «cartera atrasada sobre colocaciones de las empresas \
 bancarias»; «lo que gana la gente» → «remuneraciones»). Conserva la entidad o el ámbito \
 que nombre la pregunta (empresas bancarias, sistema financiero, gobierno general, \
 gobiernos locales, una empresa concreta…). Pon en los demás campos lo que el usuario \
-precisa: moneda (MN soles, ME dólares), departamentos del Perú (nombre del departamento, \
+precisa (vacío si no lo dice): moneda (MN soles, ME dólares), departamentos del Perú (nombre del departamento, \
 aunque nombre una ciudad), desglose_regional si pide comparar regiones o departamentos, \
 frecuencia (diaria si pide «día a día»), tipo_valor (var_12_meses para «anual», \
 «interanual», «a doce meses»; var_mensual; indice; nivel; acumulado; porcentaje_pbi), \
@@ -641,10 +643,43 @@ def _clean_dept(name: str) -> Optional[str]:
     return canonical_department(name)
 
 
+# La moneda la fija el usuario con palabras del idioma («en soles», «en dólares», «moneda
+# nacional»); el LLM a veces la añade sin que la pregunta la nombre («remesas» → MN) y
+# eso desvía la recuperación hacia series en soles de otro tema.
+_CURRENCY_WORDS_RE = re.compile(
+    r"\b(soles|sol|dolares|dolar|moneda nacional|moneda extranjera|euros?)\b|s/|us\$|\ben (mn|me)\b"
+)
+
+
+def mentions_currency(query: str) -> bool:
+    return bool(_CURRENCY_WORDS_RE.search(temporal.normalize_text(query)))
+
+
+def catalog_categories_line() -> str:
+    """Categorías del catálogo (derivadas al arrancar) para el prompt de comprensión: el
+    LLM sabe así qué temas publica el BCRP (también los internacionales o de pagos)."""
+    global _CATEGORIES_LINE
+    if _CATEGORIES_LINE is None:
+        try:
+            from collections import Counter
+
+            from app.catalog.metadata_catalog import get_catalog
+
+            counts = Counter(m.category_label for m in get_catalog().iter_series() if m.category_label)
+            _CATEGORIES_LINE = "; ".join(label for label, _n in counts.most_common())
+        except Exception:
+            _CATEGORIES_LINE = ""
+    return _CATEGORIES_LINE
+
+
+_CATEGORIES_LINE: Optional[str] = None
+
+
 def frame_from_llm_data(query: str, data: dict) -> QueryFrame:
     """Valida la salida del LLM y la convierte en ``QueryFrame`` (descarta valores
     fuera de los dominios permitidos)."""
     concepts: list[Concept] = []
+    currency_ok = mentions_currency(query)
     for raw in (data.get("conceptos") or [])[:8]:
         if not isinstance(raw, dict):
             continue
@@ -657,7 +692,7 @@ def frame_from_llm_data(query: str, data: dict) -> QueryFrame:
             text=text[:200],
             mention=str(raw.get("mencion") or text)[:200],
             is_theme=bool(raw.get("es_tema")),
-            currency=raw.get("moneda") if raw.get("moneda") in ("MN", "ME") else "",
+            currency=raw.get("moneda") if currency_ok and raw.get("moneda") in ("MN", "ME") else "",
             departments=list(dict.fromkeys(depts)),
             regional_breakdown=bool(raw.get("desglose_regional")),
             frequency=raw.get("frecuencia") if raw.get("frecuencia") in FREQUENCIES else "",
@@ -690,13 +725,17 @@ def frame_from_llm_data(query: str, data: dict) -> QueryFrame:
         period = PeriodSpec(df, dt)
     analysis = str(data.get("tipo_analisis") or "")
     relation = str(data.get("relacion") or "")
+    # Un único indicador concreto no es un panorama aunque el LLM lo marque.
+    overview = bool(data.get("panorama_general")) and not (
+        len(concepts) == 1 and not concepts[0].is_theme
+    )
     return QueryFrame(
         query=query,
         concepts=concepts,
         period=period,
         relation=relation if relation in RELATIONS else "",
         analysis_type=analysis if analysis in ANALYSIS_TYPES else "",
-        overview=bool(data.get("panorama_general")),
+        overview=overview,
         audience=str(data.get("audiencia") or ""),
         in_domain=bool(data.get("en_dominio", True)),
         interpretation=str(data.get("interpretacion") or "")[:600],
@@ -716,7 +755,9 @@ async def build_llm_frame(query: str) -> QueryFrame:
         messages=[
             {"role": "system", "content": FRAME_SYSTEM},
             {"role": "user", "content": (
-                f"Fecha de hoy: {date.today().isoformat()}\nPregunta: {query.strip()}"
+                f"Fecha de hoy: {date.today().isoformat()}\n"
+                + (f"Categorías del catálogo del BCRP: {cats}\n" if (cats := catalog_categories_line()) else "")
+                + f"Pregunta: {query.strip()}"
             )},
         ],
         response_format={"type": "json_schema", "json_schema": {

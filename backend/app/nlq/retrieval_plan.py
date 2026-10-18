@@ -346,6 +346,8 @@ def _geography(cc: ConceptCandidates, frame: QueryFrame) -> None:
         _indicator(cc, frame, [])
         return
     cat = get_catalog()
+    if geo.status != "specific" and _regional_indicator(cc, frame):
+        return
     if geo.status == "specific" and geo.primary_series:
         cc.pick = list(geo.primary_series[:6])
         cc.max_pick = max(1, len(cc.pick))
@@ -385,6 +387,32 @@ def _geography(cc: ConceptCandidates, frame: QueryFrame) -> None:
     cc.max_pick = len(cc.pick)
     cc.analysis = "overview" if len(cc.pick) >= 3 else ("comparison" if len(cc.pick) == 2 else "")
     cc.note = geo.interpretation or geo.note or "Indicadores geográficos relacionados."
+
+
+def _regional_indicator(cc: ConceptCandidates, frame: QueryFrame) -> bool:
+    """Serie RE del departamento que el ranker de metadatos reconoce con confianza en
+    las palabras del usuario (p. ej. el puerto o la ciudad que nombra la serie: «… -
+    Pisco»), cuando el análisis por temas regionales no encontró una serie específica.
+    Así una ciudad que el LLM convirtió en su departamento no termina en «no se publica
+    por departamento»."""
+    from dataclasses import replace
+
+    c = cc.concept
+    idx = sr.get_index()
+    depts = set(c.departments)
+    for text in reversed(_search_texts(c)):  # la mención literal primero
+        probe = ConceptCandidates(concept=replace(c, text=text, component=""))
+        _indicator(probe, frame, [])
+        # La elección del ranker o, sin lectura dominante, su primera candidata (un
+        # indicador nacional en cabeza —«IPC» ante «inflación en Arequipa»— no cuenta:
+        # ese caso sigue en «no se publica por departamento»).
+        top = probe.pick[0] if probe.pick else (probe.codes[0] if probe.codes else None)
+        f = idx.features.get(top) if top else None
+        if f is not None and f.regional and (not depts or f.departments & depts):
+            cc.candidates, cc.pick, cc.status = probe.candidates, [top], "ok"
+            cc.note = "Indicador departamental del BCRP."
+            return True
+    return False
 
 
 def _regional_family(cc: ConceptCandidates, frame: QueryFrame) -> None:

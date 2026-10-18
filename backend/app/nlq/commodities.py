@@ -19,6 +19,7 @@ _QUOTE_HINTS = (
     "cotizacion", "cotizaciones", "precio internacional", "precios internacionales",
     "precio del", "precio de", "precios del", "precios de", "cotiza", "lme", "lbma",
     "mercados internacionales", "mercado internacional", "bolsa de metales",
+    "mercado mundial", "mercados mundiales", "cuesta", "cuestan", "costo del", "costo de",
 )
 _PRODUCTION_HINTS = (
     "produccion", "volumen", "toneladas", "extraccion", "producido", "produjo", "produjeron",
@@ -28,7 +29,10 @@ _REGIONAL_RE = re.compile(
     r"\b(region|regiones|regionez|regioon|departamento|departamentos|regional|regionales|"
     r"departamental|departamentales|desagregad\w*)\b"
 )
-_QUOTE_WORDS = frozenset({"precio", "cotizacion", "cotiza", "lme", "lbma", "internacional", "mercado"})
+_QUOTE_WORDS = frozenset({
+    "precio", "cotizacion", "cotiza", "lme", "lbma", "internacional", "mercado", "mundial",
+    "cuesta", "cuestan", "costo", "vale", "valen",
+})
 _PRODUCTION_WORDS = frozenset({
     "produccion", "volumen", "tonelada", "extraccion", "producido", "nacional", "minera",
     "minero", "mineria", "extraido",

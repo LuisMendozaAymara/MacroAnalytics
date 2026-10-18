@@ -49,13 +49,17 @@ trimestral o anual, a otra unidad o a un sub-ítem si la pregunta no lo pide.
 - Elige la serie que mide exactamente lo pedido con sus calificadores (moneda, \
 departamento, frecuencia, tipo de valor, componente). Si no hay calificadores, prefiere la \
 serie agregada de referencia del concepto (nacional, mensual, vigente) y no un sub-ítem.
+- Si ningún código está marcado con «*», elige tú la candidata que mide el concepto \
+(aunque no sea la primera de la lista). Deja codigos vacío solo si ninguna candidata \
+mide lo pedido (no elijas una serie de otro tema).
 - Su cobertura (desde/hasta) debe incluir el periodo pedido.
 - Para un concepto marcado como TEMA elige de 3 a 5 series del Perú que den un panorama del \
 tema (distintos cuadros, sin repetir variantes de la misma serie).
 - No elijas series de otros países salvo que la pregunta los nombre.
 - Respeta el máximo de series por concepto indicado.
 - aclarar=true solo si un concepto es un término genérico que abarca indicadores distintos \
-sin lectura dominante; indica su índice en concepto_a_aclarar (si no, -1).
+sin lectura dominante; indica su índice en concepto_a_aclarar (si no, -1). Una pregunta que \
+nombra un indicador concreto no se aclara: elige la mejor candidata.
 - tipo_analisis: evolution, variation (variaciones), comparison (2 series), point (un \
 valor puntual) u overview (3 a 6 series).
 """

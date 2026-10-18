@@ -459,9 +459,15 @@ async def _resolve_period(frame, query_text: str, llm: bool, tokens: dict, trace
     }
 
 
-def _concept_clarification(frame, concepts, *, used_llm: bool) -> ClarificationNeeded | None:
+def _concept_clarification(frame, concepts, *, used_llm: bool,
+                           llm_selection: bool = False) -> ClarificationNeeded | None:
     """Aclaración si el (único) concepto es ambiguo, no existe por departamento o si
-    ningún concepto se pudo resolver."""
+    ningún concepto se pudo resolver.
+
+    Con selección por LLM (``llm_selection``), que el ranker de metadatos no tenga una
+    lectura dominante NO basta para preguntar: el LLM elige entre las candidatas
+    recuperadas y solo si no elige ninguna se ofrecen opciones (ver ``plan_query``).
+    """
     p = frame.period
     if len(concepts) == 1 and concepts[0].status in ("ambiguous", "unsupported"):
         cc = concepts[0]
@@ -471,6 +477,8 @@ def _concept_clarification(frame, concepts, *, used_llm: bool) -> ClarificationN
                 frame.query, options, interpretation=cc.note, question=cc.question,
                 used_llm=used_llm,
             )
+    if llm_selection and any(cc.candidates for cc in concepts):
+        return None
     if concepts and all(not cc.pick for cc in concepts):
         cc = concepts[0]
         if not cc.options:
@@ -565,7 +573,8 @@ async def plan_query(
     concepts = retrieval.concepts
 
     used_llm = frame.source == "llm"
-    clar = _concept_clarification(frame, concepts, used_llm=used_llm)
+    llm_selection = llm and is_openai_available() and frame.source == "llm"
+    clar = _concept_clarification(frame, concepts, used_llm=used_llm, llm_selection=llm_selection)
     if clar is not None:
         clar.openai_tokens = tokens
         return clar
@@ -573,7 +582,7 @@ async def plan_query(
     # Etapa 3 — selección (solo entre candidatas).
     t = time.monotonic()
     selection = None
-    if llm and is_openai_available() and frame.source == "llm":
+    if llm_selection:
         try:
             selection = await select_with_llm(frame, concepts, context=retrieval.context)
             _add_usage(tokens, selection.usage)
