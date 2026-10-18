@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 from app.nlq.query_planner import normalize_text
 
@@ -374,14 +375,51 @@ def foreign_subject(q: str) -> str | None:
     return sorted(places)[0]
 
 
+_LABEL_STOPWORDS = frozenset({"de", "del", "la", "las", "el", "los", "y", "e", "a", "en", "por"})
+
+
+@lru_cache(maxsize=1)
+def _catalog_theme_phrases() -> tuple[re.Pattern[str], ...]:
+    """Frases de tema derivadas de los datos (no de listas en el código):
+
+    - etiquetas de «Categoría de serie» del catálogo con ≥ 2 palabras de contenido
+      («Sistema financiero», «Resultado económico», «Mercado de capitales»);
+    - frases de los temas generales de ``data/nlq_vocabulario.json`` («finanzas
+      públicas», «sectores productivos», «mercado laboral»).
+    """
+    phrases: set[str] = set()
+    try:
+        from app.catalog.metadata_catalog import get_catalog
+
+        for row in get_catalog().list_categories():
+            label = normalize_text(str(row.get("label") or row.get("category_label") or ""))
+            words = [w for w in _TOKEN_RE.findall(label) if w not in _LABEL_STOPWORDS]
+            if len(words) >= 2 and not any(w.isdigit() for w in words):
+                phrases.add(" ".join(_TOKEN_RE.findall(label)))
+    except Exception:
+        pass
+    try:
+        from app.catalog.series_ranker import vocabulary
+
+        for theme in vocabulary().themes:
+            phrases.update(p for p in theme.phrases if " " in p)
+    except Exception:
+        pass
+    return tuple(
+        re.compile(rf"\b{re.escape(p)}\b") for p in sorted(phrases, key=len, reverse=True)
+    )
+
+
 def assess_domain(query: str) -> DomainAssessment:
     q = normalize_text(query or "")
     topic = _first_match(q, _OUT_OF_SCOPE_PATTERNS)
     tokens = _TOKEN_RE.findall(q)
+    q_words = " ".join(tokens)
     strong = (
         any(p in q for p in _STRONG_PHRASES)
         or any(t in _STRONG_WORDS for t in tokens)
         or any(_token_matches(t, _STRONG_STEMS) for t in tokens if len(t) >= 3)
+        or any(p.search(q_words) for p in _catalog_theme_phrases())
     )
     weak = any(_token_matches(t, _WEAK_STEMS) for t in tokens if len(t) >= 4)
     return DomainAssessment(

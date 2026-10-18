@@ -49,6 +49,25 @@ def _all_department_aliases() -> list[tuple[str, str]]:
     return out
 
 
+_ARTICLES = frozenset({"la", "el", "los", "las", "de", "del", "y", "en"})
+
+
+def _catalog_words_only(frag: str) -> bool:
+    """True si todas las palabras del fragmento (sin artículos) son palabras del
+    catálogo que no nombran un departamento: un typo de departamento no suele ser una
+    palabra correcta del vocabulario económico («banca», «consumo»)."""
+    try:
+        from app.catalog.series_ranker import get_index, stem
+    except Exception:
+        return False
+    words = [w for w in frag.split() if w not in _ARTICLES]
+    if not words:
+        return False
+    alias_words = {w for alias, _ in _all_department_aliases() for w in alias.split()}
+    postings = get_index().postings
+    return all(w not in alias_words and stem(w) in postings for w in words)
+
+
 def _fuzzy_canonical(fragment: str) -> Optional[str]:
     """Resuelve un fragmento mal escrito al departamento más probable."""
     frag = _norm(fragment)
@@ -58,6 +77,9 @@ def _fuzzy_canonical(fragment: str) -> Optional[str]:
     for alias, canon in _all_department_aliases():
         if len(frag) >= 4 and (alias.startswith(frag) or frag.startswith(alias)):
             return canon
+    if _catalog_words_only(frag):
+        # «de la banca» no es un typo de «Abancay»: son palabras que el catálogo usa.
+        return None
     alias_list = sorted({a for a, _ in _all_department_aliases()})
     matches = get_close_matches(frag, alias_list, n=1, cutoff=0.78)
     if matches:
