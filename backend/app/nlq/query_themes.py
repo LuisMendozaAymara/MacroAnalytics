@@ -23,7 +23,10 @@ _QUOTE_HINTS = (
     "cotizacion", "cotizaciones", "precio internacional", "precios internacionales",
     "precio del", "precio de", "precios del", "precios de", "cotiza", "lme", "lbma",
 )
-_PRODUCTION_HINTS = ("produccion", "volumen", "toneladas", "extraccion", "producido")
+_PRODUCTION_HINTS = (
+    "produccion", "volumen", "toneladas", "extraccion", "producido", "produjo", "produjeron",
+    "produce", "producen",
+)
 _REGIONAL_HINTS = ("region", "regiones", "regionez", "departamento", "departamentos", "regional")
 # Pedidos de varios gráficos de un tema («panorama», «indicadores del sector»…).
 # «sector» a secas no basta: «crédito al sector privado» es una serie concreta.
@@ -55,8 +58,19 @@ def commodity_label(root: str) -> str:
     return sr.dual_reading_products().get(root, root).lower()
 
 
+# Palabras de la lectura «precio» de un producto («precio diario del oro»).
+_QUOTE_WORDS = frozenset({"precio", "cotizacion", "cotiza", "lme", "lbma", "internacional"})
+# Palabras de la lectura «producción» («toneladas de cobre que produjo…»).
+_PRODUCTION_WORDS = frozenset({
+    "produccion", "volumen", "tonelada", "extraccion", "producido", "nacional", "minera",
+    "minero", "mineria",
+})
+
+
 def _wants_quotes(q: str) -> bool:
-    return any(h in q for h in _QUOTE_HINTS)
+    return any(h in q for h in _QUOTE_HINTS) or bool(
+        {sr.stem(w) for w in re.findall(r"[a-z]+", q)} & {"precio", "cotizacion"}
+    )
 
 
 def _wants_production(q: str) -> bool:
@@ -75,8 +89,12 @@ def _wants_comparison(q: str) -> bool:
     return any(k in f" {q} " for k in _COMPARISON_HINTS)
 
 
-def quote_series(root: str) -> str | None:
-    """Cotización internacional de un producto (serie de referencia del catálogo)."""
+def quote_series(root: str, frequency: str | None = None) -> str | None:
+    """Cotización internacional de un producto (serie de referencia del catálogo).
+
+    ``frequency``: frecuencia pedida en la consulta («precio diario del oro»); si el
+    catálogo la tiene, manda sobre la preferencia por la mensual.
+    """
     label = commodity_label(root)
     idx = sr.get_index()
     matches = [
@@ -87,6 +105,8 @@ def quote_series(root: str) -> str | None:
     ]
     if not matches:
         return None
+    if frequency and any(f.frequency == frequency for _r, f in matches):
+        matches = [m for m in matches if m[1].frequency == frequency]
     # Mensual primero (gráficos de varios años); dentro de cada frecuencia, el ranking.
     best = min(matches, key=lambda m: (sr._FREQ_ORDER.get(m[1].frequency, 4), -m[0].score))
     return best[0].code
@@ -194,6 +214,22 @@ def plan_theme_overview(query: str) -> ThematicPlan | None:
     )
 
 
+def _other_concepts(query: str, commodities: list[str]) -> list[str]:
+    """Conceptos del catálogo de la consulta que no son los productos nombrados ni
+    palabras de comparación («exportaciones» en «exportaciones de cobre»)."""
+    idx = sr.get_index()
+    out = []
+    for g in sr.parse_query(query).groups:
+        toks = {t for alt in g.alternatives for t in alt}
+        if (
+            toks & (set(commodities) | _QUOTE_WORDS | _PRODUCTION_WORDS)
+            or not sr._in_catalog(idx, g) or sr._is_marker(g)
+        ):
+            continue
+        out.append(g.text)
+    return out
+
+
 def plan_thematic(query: str) -> ThematicPlan | None:
     """Plan determinista por tema (commodities, panoramas sectoriales) o None."""
     q = normalize_text(query)
@@ -206,10 +242,16 @@ def plan_thematic(query: str) -> ThematicPlan | None:
         pass
 
     commodities = detect_commodities(q)
+    frequency = sr.parse_query(query).frequency
 
-    # --- Cotizaciones internacionales (por defecto si no se pide producción) ---
-    if commodities and (_wants_quotes(q) or (not _wants_production(q) and not _wants_regional(q))):
-        codes = [c for c in (quote_series(r) for r in commodities) if c]
+    # --- Cotizaciones internacionales (por defecto si no se pide producción ni otro
+    # indicador: «exportaciones de cobre» no es la cotización del cobre) ---
+    by_default = (
+        not _wants_production(q) and not _wants_regional(q)
+        and not _other_concepts(query, commodities)
+    )
+    if commodities and (_wants_quotes(q) or by_default):
+        codes = [c for c in (quote_series(r, frequency) for r in commodities) if c]
         if codes:
             names = [commodity_label(r) for r in commodities]
             if len(codes) >= 2:
@@ -227,8 +269,8 @@ def plan_thematic(query: str) -> ThematicPlan | None:
                 interpretation=interp, theme_key=f"quotes_{'_'.join(commodities[:3])}",
             )
 
-    # --- Producción nacional ---
-    if commodities and _wants_production(q):
+    # --- Producción nacional («volumen exportado de oro» no es producción) ---
+    if commodities and _wants_production(q) and not _other_concepts(query, commodities):
         codes = [c for c in (production_series(r) for r in commodities) if c]
         if codes:
             names = [commodity_label(r) for r in commodities]
