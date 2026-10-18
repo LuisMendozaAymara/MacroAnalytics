@@ -163,6 +163,21 @@ def test_periodo_de_gobierno_se_resuelve_con_busqueda_web_y_se_cachea(monkeypatc
     assert r2.trace["periodo"]["metodo"] == "cache"
 
 
+def test_expresion_del_llm_sin_pista_del_idioma_no_dispara_busqueda(monkeypatch, cache_temporal):
+    """Si el LLM marca una «entidad» donde el idioma no ve ninguna («del país»), no se
+    hace la resolución por la web (ni su costo)."""
+    fake = llm_falso.install(monkeypatch, llm_falso.FakeOpenAI(
+        frame=llm_falso.frame_data([{"mencion": "minería", "indicador": "PBI minería"}],
+                                   expresion="minería en el Perú"),
+        selection=llm_falso.first_candidates,
+        period=_periodo_web("2026-01", "2026-10"),
+    ))
+    r = _plan("¿Cómo le va a la minería del país?")
+    assert isinstance(r, orch.OrchestrationResult)
+    assert "periodo_entidad_web" not in fake.kinds()
+    assert r.period_explicit is False
+
+
 def test_periodo_en_curso_llega_hasta_hoy_y_caduca_antes(monkeypatch, cache_temporal):
     fake = llm_falso.FakeOpenAI(period=_periodo_web("2025-10", "", en_curso=True))
     llm_falso.install(monkeypatch, fake)

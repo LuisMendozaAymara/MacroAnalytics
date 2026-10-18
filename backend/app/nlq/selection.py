@@ -46,8 +46,9 @@ sus metadatos). Reglas:
 departamento, frecuencia, tipo de valor, componente). Si no hay calificadores, prefiere la \
 serie agregada de referencia del concepto (nacional, mensual, vigente) y no un sub-ítem.
 - Su cobertura (desde/hasta) debe incluir el periodo pedido.
-- Para un concepto marcado como TEMA elige de 3 a 5 series que den un panorama del tema \
-(distintos cuadros, sin repetir variantes de la misma serie).
+- Para un concepto marcado como TEMA elige de 3 a 5 series del Perú que den un panorama del \
+tema (distintos cuadros, sin repetir variantes de la misma serie).
+- No elijas series de otros países salvo que la pregunta los nombre.
 - Respeta el máximo de series por concepto indicado.
 - aclarar=true solo si un concepto es un término genérico que abarca indicadores distintos \
 sin lectura dominante; indica su índice en concepto_a_aclarar (si no, -1).

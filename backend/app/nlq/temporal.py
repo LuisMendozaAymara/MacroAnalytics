@@ -612,7 +612,7 @@ def _validate_resolution(data: dict, expression: str) -> Optional[ResolvedPeriod
         expression=expression,
         date_from=df,
         date_to=dt,
-        label=str(data.get("etiqueta") or expression)[:160],
+        label="".join(ch for ch in str(data.get("etiqueta") or expression) if ch.isprintable())[:160],
         ongoing=ongoing,
         sources=sources[:3],
         confidence=max(0.0, min(1.0, confidence)),

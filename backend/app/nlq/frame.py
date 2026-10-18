@@ -606,18 +606,23 @@ publica el BCRP (criptomonedas, consejos de inversión personal, deportes, cultu
 economía de otro país sin relación con el Perú…).
 - conceptos: uno por indicador pedido, en el orden de la pregunta. En «indicador» reescribe \
 la mención con el vocabulario estadístico estándar que usaría un banco central (por ejemplo, \
-«morosidad» → «cartera atrasada sobre colocaciones»; «lo que gana la gente» → \
-«remuneraciones»). Pon en los demás campos lo que el usuario precisa: moneda (MN soles, ME \
-dólares), departamentos del Perú (nombre del departamento, aunque nombre una ciudad), \
-desglose_regional si pide comparar regiones o departamentos, frecuencia, tipo_valor \
-(var_12_meses para «anual», «interanual», «a doce meses»; var_mensual; indice; nivel; \
-acumulado; porcentaje_pbi), componente o sector, y lectura para materias primas \
-(cotizacion = precio internacional; produccion = volumen producido).
-- es_tema=true si la pregunta es general sobre un sector o tema («¿cómo le va a la \
-pesca?», «situación del sistema financiero»): el sistema mostrará varios indicadores \
-de ese tema.
-- panorama_general=true si pregunta por la economía en conjunto; entonces lista en \
-conceptos 4 a 6 indicadores macroeconómicos clave.
+«morosidad de los bancos» → «cartera atrasada sobre colocaciones de las empresas \
+bancarias»; «lo que gana la gente» → «remuneraciones»). Conserva la entidad o el ámbito \
+que nombre la pregunta (empresas bancarias, sistema financiero, gobierno general, \
+gobiernos locales, una empresa concreta…). Pon en los demás campos lo que el usuario \
+precisa: moneda (MN soles, ME dólares), departamentos del Perú (nombre del departamento, \
+aunque nombre una ciudad), desglose_regional si pide comparar regiones o departamentos, \
+frecuencia (diaria si pide «día a día»), tipo_valor (var_12_meses para «anual», \
+«interanual», «a doce meses»; var_mensual; indice; nivel; acumulado; porcentaje_pbi), \
+componente o sector, y lectura para materias primas (cotizacion = precio internacional; \
+produccion = volumen producido).
+- Un indicador concreto («la inflación», «el PBI», «el tipo de cambio», «la tasa de \
+referencia») es UN concepto con es_tema=false, aunque la pregunta sea «¿cómo evolucionó…?».
+- Si la pregunta es general sobre un sector o un tema («¿cómo le va a la pesca?», «situación \
+del sistema financiero», «¿cómo está la economía?»), pon panorama_general=true y descompónla \
+en 2 a 5 conceptos con los indicadores que mejor lo describen (por ejemplo, para un sector: \
+su PBI sectorial, su producción y sus exportaciones), con es_tema=false. Usa es_tema=true \
+solo si no puedes nombrar indicadores concretos de ese tema.
 - relacion: comparar, correlacionar (¿se mueven juntos?, ¿influye?) o rezago (¿con qué \
 retraso?). Vacío si no relaciona conceptos.
 - periodo: desde/hasta en AAAA-MM solo si la pregunta da fechas o un periodo relativo a \
@@ -662,7 +667,10 @@ def frame_from_llm_data(query: str, data: dict) -> QueryFrame:
         ))
     p = data.get("periodo") or {}
     rule_dates = temporal.detect_explicit_dates(query)
-    expression = str(p.get("expresion_entidad") or "").strip()
+    # La expresión de entidad se acepta solo si el idioma confirma que la pregunta tiene
+    # una (preposición + sustantivo de periodo o evento); el LLM a veces marca «del país».
+    rule_expr = temporal.find_entity_period_expression(query)
+    expression = rule_expr or ""
     if rule_dates is not None:
         # Las fechas que fija el idioma son deterministas y mandan sobre el LLM.
         period = PeriodSpec(rule_dates[0], rule_dates[1], explicit=True, source="reglas")
