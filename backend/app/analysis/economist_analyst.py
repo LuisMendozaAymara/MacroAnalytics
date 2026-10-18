@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import math
 import os
 import re
@@ -642,23 +643,32 @@ async def _report_documents(query_text: str, charted_series: list[dict]) -> list
     if not is_rag_available():
         return []
 
-    docs: list[dict] = []
     codes = [c.get("code") for c in charted_series if c.get("code")]
-    try:
-        docs.extend(await series_documents_by_code(codes))
-    except Exception as exc:
-        warn(f"Informe: fichas de series no disponibles ({type(exc).__name__}).")
     labels = [c.get("label") for c in charted_series if c.get("label")]
     rag_query = query_text.strip()
     if labels:
         rag_query = f"{rag_query} — {', '.join(labels)}"
-    try:
-        concept_docs = await retrieve(
-            rag_query, k=_REPORT_CONCEPT_K, doc_types=["glossary", "methodology"]
-        )
-        docs.extend(concept_docs or [])
-    except Exception as exc:
-        warn(f"Informe: recuperación de glosario/metodología no disponible ({type(exc).__name__}).")
+
+    async def _series_docs() -> list[dict]:
+        try:
+            return list(await series_documents_by_code(codes))
+        except Exception as exc:
+            warn(f"Informe: fichas de series no disponibles ({type(exc).__name__}).")
+            return []
+
+    async def _concept_docs() -> list[dict]:
+        try:
+            return list(await retrieve(
+                rag_query, k=_REPORT_CONCEPT_K, doc_types=["glossary", "methodology"]
+            ) or [])
+        except Exception as exc:
+            warn(f"Informe: recuperación de glosario/metodología no disponible ({type(exc).__name__}).")
+            return []
+
+    # Las dos lecturas son independientes (cada una es una ida y vuelta a la BD remota):
+    # en paralelo; el orden del resultado es el mismo (fichas primero, luego conceptos).
+    series_docs, concept_docs = await asyncio.gather(_series_docs(), _concept_docs())
+    docs: list[dict] = [*series_docs, *concept_docs]
 
     seen: set[tuple[str, str]] = set()
     out: list[dict] = []
@@ -669,6 +679,15 @@ async def _report_documents(query_text: str, charted_series: list[dict]) -> list
         seen.add(key)
         out.append(d)
     return out
+
+
+async def prefetch_report_documents(query_text: str, charted_series: list[dict]) -> list[dict]:
+    """Documentos del informe recuperados por adelantado (p. ej. en paralelo con el
+    contexto web); se pasan luego a ``generate_economist_report(documents=...)``. Mismo
+    criterio que dentro del informe: solo con OpenAI disponible."""
+    if not is_openai_available():
+        return []
+    return await _report_documents(query_text, charted_series)
 
 
 def _clip(text: str, limit: int) -> str:
@@ -836,6 +855,7 @@ async def generate_economist_report(
     web_context: list | object | None = None,
     series: list[dict] | None = None,
     charted_series: list[dict] | None = None,
+    documents: list[dict] | None = None,
 ) -> EconomistReport:
     """
     Informe del analista con contexto documental (RAG).
@@ -848,6 +868,9 @@ async def generate_economist_report(
     ``[{"code", "label", "unit", "data"}]``. Sus fichas del catálogo se recuperan POR CÓDIGO
     y, en comparaciones, las cifras de las series secundarias se agregan al bloque de datos.
     Si el RAG no está disponible, el prompt y el contexto son idénticos a la versión sin RAG.
+
+    `documents` (opcional): documentos ya recuperados con ``prefetch_report_documents``;
+    si se pasan, no se vuelven a pedir.
     """
     web_block = _web_block_from(web_context)
     charted = list(charted_series or [])
@@ -855,7 +878,9 @@ async def generate_economist_report(
         charted = [{"code": (orchestration.series or [None])[0], "label": main_label, "unit": unit}]
 
     docs: list[dict] = []
-    if is_openai_available():
+    if documents is not None:
+        docs = list(documents)
+    elif is_openai_available():
         docs = await _report_documents(query_text, charted)
     documental = _documental_block(docs)
 

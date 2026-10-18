@@ -6,7 +6,7 @@ import dataclasses
 import os
 import time
 from contextlib import asynccontextmanager
-from typing import Optional
+from typing import Literal, Optional
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
@@ -48,8 +48,11 @@ from app.analysis.economist_analyst import (
     generate_economist_analysis,
     generate_economist_report,
     generate_overview_analysis,
+    prefetch_report_documents,
 )
-from app.analysis.web_context import fetch_web_context
+from app.analysis import report_jobs
+from app.core.background import spawn
+from app.analysis.web_context import WebContextBundle, fetch_web_context
 from app.bcrp.data_processor import process_series
 from app.catalog.series_catalog import get_all_for_api, search_catalog
 from app.nlq.llm_orchestrator import (
@@ -286,6 +289,13 @@ async def lifespan(app: FastAPI):
 
     yield
 
+    # Apagado: cierra el cliente HTTP compartido de BCRPData y el pool de la BD.
+    from app.bcrp.bcrp_client import aclose_shared_client
+    from app.core.db import engine
+
+    await aclose_shared_client()
+    await engine.dispose()
+
 
 
 app = FastAPI(
@@ -321,6 +331,10 @@ class NLQueryRequest(BaseModel):
     clarification_answer: Optional[str] = None
     clarification_context: Optional[dict] = None
     audience_level: str = "ciudadano"
+    # "sync" (por defecto): la respuesta incluye el informe del analista, como siempre.
+    # "deferred": la respuesta sale con gráficos, plan y datos en cuanto están listos y el
+    # informe se recoge después con GET /query/{query_id}/report (metadata.report).
+    report_mode: Literal["sync", "deferred"] = "sync"
 
 
 class ClarificationOptionModel(BaseModel):
@@ -636,7 +650,7 @@ def _track_non_result(
     completion_t = int(tokens.get("completion_tokens", 0) or 0)
     cost = estimate_total_cost(prompt_tokens=prompt_t, completion_tokens=completion_t)
     execution_ms = int((time.monotonic() - t0) * 1000)
-    asyncio.create_task(
+    spawn(
         register_query(
             series_codes=[],
             series_names=[],
@@ -655,7 +669,7 @@ def _track_non_result(
             error_message=error,
         )
     )
-    asyncio.create_task(
+    spawn(
         save_rag_log(
             query_text=req.query_text or (req.clarification_answer or ""),
             source=f"query_{kind}"[:32],
@@ -682,7 +696,7 @@ def _log_report_rag(
     context = report.documental_block
     if report.checks:
         context += "\n\nCHEQUEOS DEL INFORME: " + json.dumps(report.checks, ensure_ascii=False)
-    asyncio.create_task(
+    spawn(
         save_rag_log(
             query_text=req.query_text,
             source="economist_report",
@@ -714,13 +728,14 @@ async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
             clarification_context=req.clarification_context,
         )
     except Exception as exc:
-        await log_event(
+        # Trazas en segundo plano: escribir en la BD remota no debe retrasar la respuesta.
+        spawn(log_event(
             level="error",
             category="query",
             message=f"Error interpretando consulta: {exc}",
             detail={"query_text": req.query_text[:500]},
             username=username,
-        )
+        ))
         _track_non_result(
             req, username=username, kind="error", t0=t0, success=False,
             error=f"HTTP 422: no se pudo interpretar la consulta: {exc}"[:2000],
@@ -728,13 +743,13 @@ async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
         raise HTTPException(status_code=422, detail=f"No se pudo interpretar la consulta: {exc}")
 
     if isinstance(outcome, OutOfDomain):
-        await log_event(
+        spawn(log_event(
             level="info",
             category="query",
             message=f"Consulta fuera de dominio ({outcome.reason})",
             detail={"query_text": req.query_text[:500]},
             username=username,
-        )
+        ))
         _track_non_result(
             req, username=username, kind="out_of_domain", t0=t0,
             message=f"{outcome.reason}: {outcome.message}", tokens=outcome.openai_tokens,
@@ -798,6 +813,30 @@ async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
     payload = response.model_dump()
     payload["kind"] = "result"
     return payload
+
+
+@app.get("/query/{query_id}/report")
+async def query_report(
+    query_id: str,
+    wait: float = Query(0, ge=0, le=30, description="Segundos máximos de espera si aún no está listo"),
+    username: str = Depends(require_auth),
+):
+    """Informe del analista de una consulta hecha con ``report_mode="deferred"``.
+
+    ``status``: ``pending`` (aún se genera), ``ready`` (incluye ``economist_analysis`` y los
+    campos de ``metadata`` del informe: fuentes [n], chequeos, contexto web, uso de OpenAI)
+    o ``error`` (con un mensaje; los gráficos ya entregados siguen siendo válidos). Con
+    ``wait`` > 0 la petición espera hasta ese tiempo a que termine (sondeo largo).
+    """
+    job = report_jobs.get(query_id, owner=username)
+    if job is None:
+        raise HTTPException(
+            status_code=404,
+            detail="El informe no existe o ya expiró. Vuelve a realizar la consulta.",
+        )
+    if job.status == "pending" and wait > 0:
+        await report_jobs.wait(query_id, timeout=wait)
+    return job.public()
 
 
 def _relation_label_for(api_names: dict, cat, level: str, query_text: str):
@@ -1016,18 +1055,10 @@ async def _build_query_response(
         f"{c['title']}: {c['description']}" for c in chart_dicts[:4]
     ]
 
-    web_bundle = await fetch_web_context(
-        req.query_text,
-        analysis_type=result.analysis_type,
-        username=username,
-        session_id=req.session_id,
-        indicator_labels=[main_label] + [
-            api_names.get(c, cat.get(c).name_short if cat.get(c) else c)
-            for c in result.series[1:4]
-        ],
-        date_from=result.date_from,
-        date_to=result.date_to,
-    )
+    web_labels = [main_label] + [
+        api_names.get(c, cat.get(c).name_short if cat.get(c) else c)
+        for c in result.series[1:4]
+    ]
 
     # En consultas puntuales main_data es un solo punto: usar el historial.
     economist_series = trait_data if result.analysis_type == "point" else main_data
@@ -1049,62 +1080,130 @@ async def _build_query_response(
             "unit": compare_meta.unit,
             "data": compare_data,
         })
-    report = await generate_economist_report(
-        query_text=req.query_text,
-        orchestration=result,
-        main_label=main_label,
-        unit=serie_meta.unit,
-        category_label=serie_meta.category_label or serie_meta.category,
-        date_from=result.date_from,
-        date_to=result.date_to,
-        data_summary=data_summary,
-        chart_summaries=chart_summaries,
-        audience_level=req.audience_level,
-        web_context=web_bundle,
-        series=economist_series,
-        charted_series=charted_series,
-    )
-    economist_text, economist_used_llm, economist_tokens = (
-        report.text, report.used_llm, report.usage
-    )
-    _log_report_rag(
-        req, report, username=username, tokens_total=economist_tokens.get("total_tokens")
-    )
 
-    execution_ms = int((time.monotonic() - t0) * 1000)
+    async def produce_report() -> dict:
+        """Contexto web + informe del analista (y su traza RAG). Los documentos del informe
+        se recuperan en paralelo con el contexto web (son independientes)."""
+        web_bundle, documents = await asyncio.gather(
+            fetch_web_context(
+                req.query_text,
+                analysis_type=result.analysis_type,
+                username=username,
+                session_id=req.session_id,
+                indicator_labels=web_labels,
+                date_from=result.date_from,
+                date_to=result.date_to,
+            ),
+            prefetch_report_documents(req.query_text, charted_series),
+        )
+        report = await generate_economist_report(
+            query_text=req.query_text,
+            orchestration=result,
+            main_label=main_label,
+            unit=serie_meta.unit,
+            category_label=serie_meta.category_label or serie_meta.category,
+            date_from=result.date_from,
+            date_to=result.date_to,
+            data_summary=data_summary,
+            chart_summaries=chart_summaries,
+            audience_level=req.audience_level,
+            web_context=web_bundle,
+            series=economist_series,
+            charted_series=charted_series,
+            documents=documents,
+        )
+        _log_report_rag(
+            req, report, username=username, tokens_total=report.usage.get("total_tokens")
+        )
+        return {
+            "economist_analysis": report.text,
+            "economist_used_llm": report.used_llm,
+            "economist_tokens": report.usage,
+            "web_bundle": web_bundle,
+            "report_sources": report.public_sources(),
+            "report_checks": report.checks,
+        }
+
     primary_chart_type = chart_dicts[0]["chart_type"]
-
     orch_tokens = result.openai_tokens or {
         "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "calls": 0,
     }
-    total_openai_tokens = orch_tokens.get("total_tokens", 0) + economist_tokens.get("total_tokens", 0)
-    prompt_t = orch_tokens.get("prompt_tokens", 0) + economist_tokens.get("prompt_tokens", 0)
-    completion_t = orch_tokens.get("completion_tokens", 0) + economist_tokens.get("completion_tokens", 0)
-    estimated_cost = estimate_total_cost(prompt_tokens=prompt_t, completion_tokens=completion_t)
 
-    asyncio.create_task(
-        register_query(
-            series_codes=result.series,
-            series_names=[
-                api_names.get(c, cat.get(c).name_short if cat.get(c) else c)
-                for c in result.series
-            ],
-            date_from=result.date_from,
-            date_to=result.date_to,
-            analysis_type=result.analysis_type,
-            chart_type=primary_chart_type,
-            query_text=req.query_text,
-            session_id=req.session_id,
-            execution_ms=execution_ms,
-            username=username,
-            success=True,
-            rag_used=bool(getattr(result, "rag_used", False)),
-            web_context_used=web_bundle.has_content(),
-            chart_count=len(chart_dicts),
-            tokens_total=total_openai_tokens,
-            estimated_cost_usd=estimated_cost,
+    def track(execution_ms: int, economist_tokens: dict, web_used: bool) -> None:
+        prompt_t = orch_tokens.get("prompt_tokens", 0) + economist_tokens.get("prompt_tokens", 0)
+        completion_t = orch_tokens.get("completion_tokens", 0) + economist_tokens.get("completion_tokens", 0)
+        spawn(
+            register_query(
+                series_codes=result.series,
+                series_names=[
+                    api_names.get(c, cat.get(c).name_short if cat.get(c) else c)
+                    for c in result.series
+                ],
+                date_from=result.date_from,
+                date_to=result.date_to,
+                analysis_type=result.analysis_type,
+                chart_type=primary_chart_type,
+                query_text=req.query_text,
+                session_id=req.session_id,
+                execution_ms=execution_ms,
+                username=username,
+                success=True,
+                rag_used=bool(getattr(result, "rag_used", False)),
+                web_context_used=web_used,
+                chart_count=len(chart_dicts),
+                tokens_total=orch_tokens.get("total_tokens", 0) + economist_tokens.get("total_tokens", 0),
+                estimated_cost_usd=estimate_total_cost(
+                    prompt_tokens=prompt_t, completion_tokens=completion_t
+                ),
+            )
         )
-    )
+
+    def report_metadata(part: dict) -> dict:
+        """Campos de metadata que dependen del informe."""
+        economist_tokens = part["economist_tokens"]
+        return {
+            "economist_used_llm": part["economist_used_llm"],
+            "openai_usage": {
+                "orchestrator": orch_tokens,
+                "economist": economist_tokens,
+                "total_tokens": orch_tokens.get("total_tokens", 0) + economist_tokens.get("total_tokens", 0),
+                "total_calls": orch_tokens.get("calls", 0) + economist_tokens.get("calls", 0),
+            },
+            "web_sources": part["web_bundle"].to_source_dicts(),
+            "web_context_used": part["web_bundle"].has_content(),
+            # Fuentes numeradas [n] del informe (RAG) y chequeo posterior (solo advierte).
+            "report_sources": part["report_sources"],
+            "report_checks": part["report_checks"],
+        }
+
+    deferred = req.report_mode == "deferred"
+    if deferred:
+        # Gráficos y datos ya: el informe se genera en segundo plano y se recoge con
+        # GET /query/{query_id}/report. Sus campos van vacíos hasta entonces.
+        execution_ms = int((time.monotonic() - t0) * 1000)
+
+        async def report_job() -> dict:
+            part = None
+            try:
+                part = await produce_report()
+                return {"economist_analysis": part["economist_analysis"],
+                        "metadata": report_metadata(part)}
+            finally:
+                track(
+                    execution_ms,
+                    part["economist_tokens"] if part else {},
+                    part["web_bundle"].has_content() if part else False,
+                )
+
+        job = report_jobs.submit(report_job(), owner=username)
+        economist_text = ""
+        report_fields = report_metadata(_PENDING_REPORT_PART)
+    else:
+        part = await produce_report()
+        economist_text = part["economist_analysis"]
+        report_fields = report_metadata(part)
+        track(int((time.monotonic() - t0) * 1000), part["economist_tokens"],
+              part["web_bundle"].has_content())
 
     shared_metadata = {
         "series_code": main_code,
@@ -1119,20 +1218,14 @@ async def _build_query_response(
         "orchestrator_used_llm": result.used_llm,
         "confidence": result.confidence,
         "llm_explanation": result.explanation,
-        "economist_used_llm": economist_used_llm,
+        "economist_used_llm": report_fields["economist_used_llm"],
         "chart_count": len(chart_dicts),
         "openai_model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
-        "openai_usage": {
-            "orchestrator": orch_tokens,
-            "economist": economist_tokens,
-            "total_tokens": total_openai_tokens,
-            "total_calls": orch_tokens.get("calls", 0) + economist_tokens.get("calls", 0),
-        },
-        "web_sources": web_bundle.to_source_dicts(),
-        "web_context_used": web_bundle.has_content(),
-        # Fuentes numeradas [n] del informe (RAG) y chequeo posterior (solo advierte).
-        "report_sources": report.public_sources(),
-        "report_checks": report.checks,
+        "openai_usage": report_fields["openai_usage"],
+        "web_sources": report_fields["web_sources"],
+        "web_context_used": report_fields["web_context_used"],
+        "report_sources": report_fields["report_sources"],
+        "report_checks": report_fields["report_checks"],
         "period_note": period_note,
         "date_from": result.date_from,
         "date_to": result.date_to,
@@ -1141,6 +1234,8 @@ async def _build_query_response(
         # Traza del planificador por etapas (marco, latencias, periodo resuelto).
         "planner": result.trace or {},
     }
+    if deferred:
+        shared_metadata["report"] = _deferred_report_info(job)
 
     for chart in chart_dicts:
         chart["metadata"].update({
@@ -1155,6 +1250,26 @@ async def _build_query_response(
         economist_analysis=economist_text,
         metadata=shared_metadata,
     )
+
+
+# Campos del informe mientras se genera en segundo plano (modo diferido).
+_PENDING_REPORT_PART = {
+    "economist_used_llm": False,
+    "economist_tokens": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "calls": 0},
+    "web_bundle": WebContextBundle(),
+    "report_sources": [],
+    "report_checks": {},
+}
+
+
+def _deferred_report_info(job) -> dict:
+    """``metadata.report`` de una respuesta con informe diferido."""
+    return {
+        "mode": "deferred",
+        "status": job.status,
+        "query_id": job.query_id,
+        "url": f"/query/{job.query_id}/report",
+    }
 
 
 async def _build_overview_response(
@@ -1345,24 +1460,27 @@ async def _build_overview_response(
             query_text=req.query_text,
         )
 
-    web_bundle = await fetch_web_context(
-        req.query_text,
-        analysis_type=result.analysis_type,
-        username=username,
-        session_id=req.session_id,
-        indicator_labels=[ind["label"] for ind in indicators[:6]],
-        date_from=date_from,
-        date_to=date_to,
-    )
-
-    economist_text, economist_used_llm, economist_tokens = await generate_overview_analysis(
-        query_text=req.query_text,
-        indicators=indicators,
-        date_from=date_from,
-        date_to=date_to,
-        audience_level=req.audience_level,
-        web_context=web_bundle,
-    )
+    async def produce_report() -> dict:
+        """Contexto web + síntesis del panorama."""
+        web_bundle = await fetch_web_context(
+            req.query_text,
+            analysis_type=result.analysis_type,
+            username=username,
+            session_id=req.session_id,
+            indicator_labels=[ind["label"] for ind in indicators[:6]],
+            date_from=date_from,
+            date_to=date_to,
+        )
+        text_, used_llm_, tokens_ = await generate_overview_analysis(
+            query_text=req.query_text,
+            indicators=indicators,
+            date_from=date_from,
+            date_to=date_to,
+            audience_level=req.audience_level,
+            web_context=web_bundle,
+        )
+        return {"economist_analysis": text_, "economist_used_llm": used_llm_,
+                "economist_tokens": tokens_, "web_bundle": web_bundle}
 
     if main_code:
         main_label = display_label(
@@ -1372,32 +1490,70 @@ async def _build_overview_response(
             query_text=req.query_text,
         )
 
-    execution_ms = int((time.monotonic() - t0) * 1000)
-    ov_tokens = economist_tokens.get("total_tokens", 0)
-    ov_cost = estimate_total_cost(
-        prompt_tokens=economist_tokens.get("prompt_tokens", 0),
-        completion_tokens=economist_tokens.get("completion_tokens", 0),
-    )
-    asyncio.create_task(
-        register_query(
-            series_codes=result.series,
-            series_names=[ind["label"] for ind in indicators],
-            date_from=date_from,
-            date_to=date_to,
-            analysis_type="overview",
-            chart_type="line",
-            query_text=req.query_text,
-            session_id=req.session_id,
-            execution_ms=execution_ms,
-            username=username,
-            success=True,
-            rag_used=bool(getattr(result, "rag_used", False)),
-            web_context_used=web_bundle.has_content(),
-            chart_count=len(chart_dicts),
-            tokens_total=ov_tokens,
-            estimated_cost_usd=ov_cost,
+    def track(execution_ms: int, economist_tokens: dict, web_used: bool) -> None:
+        spawn(
+            register_query(
+                series_codes=result.series,
+                series_names=[ind["label"] for ind in indicators],
+                date_from=date_from,
+                date_to=date_to,
+                analysis_type="overview",
+                chart_type="line",
+                query_text=req.query_text,
+                session_id=req.session_id,
+                execution_ms=execution_ms,
+                username=username,
+                success=True,
+                rag_used=bool(getattr(result, "rag_used", False)),
+                web_context_used=web_used,
+                chart_count=len(chart_dicts),
+                tokens_total=economist_tokens.get("total_tokens", 0),
+                estimated_cost_usd=estimate_total_cost(
+                    prompt_tokens=economist_tokens.get("prompt_tokens", 0),
+                    completion_tokens=economist_tokens.get("completion_tokens", 0),
+                ),
+            )
         )
-    )
+
+    def report_metadata(part: dict) -> dict:
+        economist_tokens = part["economist_tokens"]
+        return {
+            "economist_used_llm": part["economist_used_llm"],
+            "openai_usage": {
+                "economist": economist_tokens,
+                "total_tokens": economist_tokens.get("total_tokens", 0),
+                "total_calls": economist_tokens.get("calls", 0),
+            },
+            "web_sources": part["web_bundle"].to_source_dicts(),
+            "web_context_used": part["web_bundle"].has_content(),
+        }
+
+    deferred = req.report_mode == "deferred"
+    if deferred:
+        execution_ms = int((time.monotonic() - t0) * 1000)
+
+        async def report_job() -> dict:
+            part = None
+            try:
+                part = await produce_report()
+                return {"economist_analysis": part["economist_analysis"],
+                        "metadata": report_metadata(part)}
+            finally:
+                track(
+                    execution_ms,
+                    part["economist_tokens"] if part else {},
+                    part["web_bundle"].has_content() if part else False,
+                )
+
+        job = report_jobs.submit(report_job(), owner=username)
+        economist_text = ""
+        report_fields = report_metadata(_PENDING_REPORT_PART)
+    else:
+        part = await produce_report()
+        economist_text = part["economist_analysis"]
+        report_fields = report_metadata(part)
+        track(int((time.monotonic() - t0) * 1000), part["economist_tokens"],
+              part["web_bundle"].has_content())
 
     shared_metadata = {
         "series_code": main_code,
@@ -1412,17 +1568,13 @@ async def _build_overview_response(
         "orchestrator_used_llm": result.used_llm,
         "confidence": result.confidence,
         "llm_explanation": result.explanation,
-        "economist_used_llm": economist_used_llm,
+        "economist_used_llm": report_fields["economist_used_llm"],
         "chart_count": len(chart_dicts),
         "openai_model": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
-        "openai_usage": {
-            "economist": economist_tokens,
-            "total_tokens": economist_tokens.get("total_tokens", 0),
-            "total_calls": economist_tokens.get("calls", 0),
-        },
+        "openai_usage": report_fields["openai_usage"],
         "overview": True,
-        "web_sources": web_bundle.to_source_dicts(),
-        "web_context_used": web_bundle.has_content(),
+        "web_sources": report_fields["web_sources"],
+        "web_context_used": report_fields["web_context_used"],
         "period_note": period_note,
         "date_from": result.date_from,
         "date_to": result.date_to,
@@ -1431,6 +1583,8 @@ async def _build_overview_response(
         # Traza del planificador por etapas (marco, latencias, periodo resuelto).
         "planner": result.trace or {},
     }
+    if deferred:
+        shared_metadata["report"] = _deferred_report_info(job)
 
     return QueryResponse(
         query_text=req.query_text,
