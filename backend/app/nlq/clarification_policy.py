@@ -92,26 +92,32 @@ def is_generic_short_query(query: str) -> bool:
     return True
 
 
-# Minerales cuyo nombre suelto admite lecturas con series distintas: cotización
-# internacional y producción (nacional o por departamento).
-_COMMODITIES = {
-    "cobre": "cobre", "oro": "oro", "plata": "plata", "zinc": "zinc", "plomo": "plomo",
-    "estano": "estaño", "molibdeno": "molibdeno", "hierro": "hierro",
-}
-_COMMODITY_FILLER = frozenset({"mineral", "metal", "minero", "pais"})
+_COMMODITY_FILLER = frozenset({"mineral", "metal", "minero", "pais", "producto"})
+
+
+def commodity_labels() -> dict[str, str]:
+    """Productos cuyo nombre suelto admite dos lecturas con series distintas en el
+    catálogo: cotización internacional y producción. Se derivan del catálogo
+    (``series_ranker.dual_reading_products``), no de una lista de minerales."""
+    from app.catalog.series_ranker import dual_reading_products
+
+    return {root: label.lower() for root, label in dual_reading_products().items()}
 
 
 def ambiguous_commodity(query: str) -> str | None:
-    """Mineral nombrado sin calificador («cobre»): devuelve su clave normalizada.
+    """Producto nombrado sin calificador («cobre»): devuelve su raíz normalizada.
 
     Con cualquier calificador («precio del cobre», «producción de cobre», «cobre por
     regiones», «cobre en 2024») hay lectura dominante y se devuelve None.
     """
+    from app.catalog.series_ranker import stem
+
     if not is_short_unqualified_query(query):
         return None
-    words = content_words(query)
-    found = [w for w in words if w in _COMMODITIES]
-    rest = [w for w in words if w not in _COMMODITIES and w not in _COMMODITY_FILLER]
+    products = commodity_labels()
+    words = [stem(w) for w in content_words(query)]
+    found = [w for w in words if w in products]
+    rest = [w for w in words if w not in products and w not in _COMMODITY_FILLER]
     if len(found) == 1 and not rest:
         return found[0]
     return None

@@ -126,6 +126,15 @@ async def resolve_comparison_query(query_text: str) -> OrchestrationResult | Non
     """
     if not wants_comparison(query_text):
         return None
+    try:
+        from app.nlq.query_themes import detect_commodities
+
+        # «compara oro y zinc»: varios productos → plan temático (cotizaciones por
+        # defecto, producción si se pide), no un sujeto suelto por producto.
+        if len(detect_commodities(normalize_text(query_text))) >= 2:
+            return None
+    except Exception:
+        pass
 
     from app.catalog.series_catalog import validate_codes
     from app.nlq.llm_orchestrator import _detect_dates_from_text

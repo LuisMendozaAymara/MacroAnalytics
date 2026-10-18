@@ -56,6 +56,8 @@ export interface ChartConfig {
     score?: number
     /** Nombre técnico BCRP cuando `api_name` ya fue humanizado por el backend. */
     technical_name?: string
+    /** Etiqueta legible de la serie para cada perfil (calculada en el backend). */
+    display_labels?: Partial<Record<'ciudadano' | 'estudiante' | 'profesional', string>>
     used_llm?: boolean
     confidence?: number
     llm_explanation?: string

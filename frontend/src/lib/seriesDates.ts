@@ -78,6 +78,14 @@ function currentMonth(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
+/** Últimos `years` años hasta el mes actual (YYYY-MM). El backend ajusta el rango al
+ * último periodo con datos si la serie termina antes. */
+export function lastYearsRange(years = 5): { date_from: string; date_to: string } {
+  const to = currentMonth()
+  const from = `${parseInt(to.slice(0, 4), 10) - years}${to.slice(4)}`
+  return { date_from: from, date_to: to }
+}
+
 function clampToToday(yyyyMm: string): string {
   const today = currentMonth()
   return yyyyMm > today ? today : yyyyMm

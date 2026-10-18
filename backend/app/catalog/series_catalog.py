@@ -46,6 +46,18 @@ async def suggest_series(q: str, limit: int = 8) -> dict:
     except Exception:
         pass
 
+    # Sin embeddings: ranker del catálogo (índice invertido, sin barrer las ~17 000
+    # series); la búsqueda textual clásica queda para códigos y casos sin conceptos.
+    try:
+        from app.catalog.series_ranker import rank
+
+        cat = get_catalog()
+        ranked = [cat.get(r.code) for r in rank(query, limit=limit)]
+        rows = [m.to_api_dict() for m in ranked if m is not None]
+        if rows:
+            return {"source": "text", "suggestions": rows}
+    except Exception:
+        pass
     return {"source": "text", "suggestions": search_catalog(query, limit=limit)}
 
 
@@ -54,20 +66,15 @@ def get_compact_for_llm(query: str, limit: int = 35) -> list[dict]:
     Retorna un subconjunto compacto del catálogo para el prompt del LLM.
     Formato minimalista para reducir tokens al máximo.
 
-    Estrategia:
-      1. Buscar candidatos relevantes al query
-      2. Complementar con las 6 series destacadas si hay pocos resultados
-      3. Devolver lista de dicts compactos
+    Candidatas del ranker del catálogo (cobertura léxica por campo + metadatos). Ya no
+    se rellena con series «destacadas» fijas: si hay pocas, el LLM ve pocas.
     """
+    from app.catalog.series_ranker import rank
+
     cat = get_catalog()
-
-    candidates: list[SeriesMeta] = cat.search(query=query, limit=limit)
-
-    if len(candidates) < 8:
-        seen = {m.code for m in candidates}
-        for featured in cat.list_featured():
-            if featured.code not in seen:
-                candidates.append(featured)
+    candidates: list[SeriesMeta] = [
+        m for m in (cat.get(r.code) for r in rank(query, limit=limit)) if m is not None
+    ]
 
     return [
         {

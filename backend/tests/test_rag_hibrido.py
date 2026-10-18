@@ -138,18 +138,75 @@ def test_series_candidates_degrada_a_denso_si_bm25_falla(rag_simulado, monkeypat
     assert [r["code"] for r in rows] == [a, b]
 
 
-def test_series_candidates_propaga_error_denso_sin_construir_bm25(monkeypatch):
-    """Si los embeddings fallan, el error llega al llamador (que ya lo maneja) y no se
-    construye el índice BM25 en vano."""
+def test_series_candidates_degrada_a_bm25_si_el_denso_falla(monkeypatch):
+    """Antes el error de embeddings se propagaba y BM25 nunca corría solo. Ahora la
+    recuperación de series sigue con BM25 (sin red) y marca el origen."""
+    a, b = _codigos_reales(2)
+
     async def falla(*_a, **_k):
         raise ConnectionError("sin red")
 
-    rag.reset_series_bm25_index()
     monkeypatch.setattr(rag, "is_rag_available", lambda: True)
     monkeypatch.setattr(rag, "retrieve", falla)
+    monkeypatch.setattr(rag, "_bm25_index", rag._SeriesBM25Index([
+        {"ref_id": a, "content": "producto bruto interno pbi"},
+        {"ref_id": b, "content": "tipo de cambio"},
+        {"ref_id": "ZZ0", "content": "credito"},
+        {"ref_id": "ZZ9", "content": "deposito"},
+    ]))
+    try:
+        rows = asyncio.run(rag.series_candidates_for_query("pbi", k=12, max_distance=0.72))
+    finally:
+        rag.reset_series_bm25_index()
+    assert [r["code"] for r in rows] == [a]
+    assert rows[0]["rag_origen"] == "bm25" and "rag_distance" not in rows[0]
+    assert rows[0]["rag_score"] == pytest.approx(1.0)
+
+
+def test_series_candidates_sin_openai_usa_solo_bm25(monkeypatch):
+    """Sin OpenAI (ni BD) la recuperación híbrida funciona con BM25 en memoria."""
+    a, b = _codigos_reales(2)
+
+    async def no_debe_llamarse(*_a, **_k):
+        raise AssertionError("sin OpenAI no se consulta el ranking denso")
+
+    monkeypatch.setattr(rag, "is_rag_available", lambda: False)
+    monkeypatch.setattr(rag, "retrieve", no_debe_llamarse)
+    monkeypatch.setattr(rag, "_bm25_index", rag._SeriesBM25Index([
+        {"ref_id": a, "content": "inflacion anual ipc"},
+        {"ref_id": b, "content": "reservas internacionales"},
+        {"ref_id": "ZZ0", "content": "credito"},
+        {"ref_id": "ZZ9", "content": "deposito"},
+    ]))
+    try:
+        rows = asyncio.run(rag.series_candidates_for_query("inflacion", k=5, max_distance=0.72))
+    finally:
+        rag.reset_series_bm25_index()
+    assert [r["code"] for r in rows] == [a]
+    assert rag.is_series_retrieval_available()
+
+
+def test_series_candidates_propaga_error_si_fallan_ambas_vias(monkeypatch):
+    async def falla(*_a, **_k):
+        raise ConnectionError("sin red")
+
+    async def bm25_falla(*_a, **_k):
+        raise ImportError("rank_bm25 no instalado")
+
+    monkeypatch.setattr(rag, "is_rag_available", lambda: True)
+    monkeypatch.setattr(rag, "retrieve", falla)
+    monkeypatch.setattr(rag, "bm25_rank_series", bm25_falla)
     with pytest.raises(ConnectionError):
         asyncio.run(rag.series_candidates_for_query("pbi", k=12, max_distance=0.72))
-    assert rag._bm25_index is None
+
+
+def test_fuse_sin_ranking_denso_usa_bm25():
+    """Lista densa vacía (sin OpenAI o índice vacío): se conservan los aciertos BM25."""
+    a, b = _codigos_reales(2)
+    rows = rag.fuse_series_candidates("x", [], [(a, 9.0), (b, 3.0)], k=10, regional=False)
+    assert [r["code"] for r in rows] == [a, b]
+    assert rows[0]["rag_score"] == pytest.approx(1.0)
+    assert all(r["rag_origen"] == "bm25" for r in rows)
 
 
 def test_indice_bm25_de_produccion_usa_el_texto_de_series_documents(monkeypatch):

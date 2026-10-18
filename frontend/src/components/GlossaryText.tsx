@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useMemo } from 'react'
-import { GLOSSARY, lookupTerm, type GlossaryTerm } from '@/lib/glossary'
+import { lookupTerm, useGlossary, type GlossaryIndex, type GlossaryTerm } from '@/lib/glossary'
 
 interface Props {
   text: string
@@ -14,14 +14,14 @@ function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-const ALL_KEYS: string[] = (() => {
+function allKeys(index: GlossaryIndex): string[] {
   const keys = new Set<string>()
-  for (const t of GLOSSARY) {
+  for (const t of index.terms) {
     keys.add(t.term)
     for (const a of t.aliases ?? []) keys.add(a)
   }
   return Array.from(keys).sort((a, b) => b.length - a.length)
-})()
+}
 
 function TermChip({
   label,
@@ -57,10 +57,14 @@ function TermChip({
 }
 
 export default function GlossaryText({ text, simplify = false, className = '', accent = '#f0a93a' }: Props) {
+  const glossary = useGlossary()
   const nodes = useMemo(() => {
     if (!text) return null
+    const keys = allKeys(glossary)
+    // Mientras el glosario carga (o si el backend no responde) el texto va sin marcas.
+    if (keys.length === 0) return [<Fragment key={0}>{text}</Fragment>]
     const pattern = new RegExp(
-      `(?<![\\p{L}])(${ALL_KEYS.map(escapeRegex).join('|')})(?![\\p{L}])`,
+      `(?<![\\p{L}])(${keys.map(escapeRegex).join('|')})(?![\\p{L}])`,
       'giu',
     )
 
@@ -72,7 +76,7 @@ export default function GlossaryText({ text, simplify = false, className = '', a
     for (const match of Array.from(text.matchAll(pattern))) {
       const start = match.index ?? 0
       const matched = match[0]
-      const term = lookupTerm(matched)
+      const term = lookupTerm(matched, glossary)
 
       if (start > last) out.push(<Fragment key={key++}>{text.slice(last, start)}</Fragment>)
 
@@ -89,7 +93,7 @@ export default function GlossaryText({ text, simplify = false, className = '', a
 
     if (last < text.length) out.push(<Fragment key={key++}>{text.slice(last)}</Fragment>)
     return out
-  }, [text, simplify, accent])
+  }, [text, simplify, accent, glossary])
 
   return <p className={className}>{nodes}</p>
 }

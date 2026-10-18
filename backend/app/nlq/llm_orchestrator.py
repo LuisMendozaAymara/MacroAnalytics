@@ -426,8 +426,14 @@ def _align_dates_with_query(query_text: str, outcome: OrchestrationResult) -> Or
 
 
 def _explicit_period(text: str) -> bool:
-    """True si el usuario fijó el periodo (año explícito o periodo relativo)."""
-    return _explicit_year_in_query(text) or _query_has_relative_period(text)
+    """True si el usuario fijó el periodo (año explícito, periodo relativo o gobierno)."""
+    from app.nlq.query_planner import detect_presidential_period
+
+    return (
+        _explicit_year_in_query(text)
+        or _query_has_relative_period(text)
+        or detect_presidential_period(text) is not None
+    )
 
 
 # Sin periodo explícito, las series que terminaron hace más de estos años se descartan
@@ -644,55 +650,6 @@ def _auto_execute_from_clarification(
     )
 
 
-def _auto_execute_from_rag_hits(
-    query_text: str,
-    hits: list[dict],
-    *,
-    interpretation: str = "",
-    rag_docs: list[dict] | None = None,
-    rag_metrics: dict | None = None,
-) -> OrchestrationResult:
-    ranked = _rank_by_query_period(
-        query_text,
-        sorted(
-            hits,
-            key=lambda h: float(h.get("rag_score") or (1.0 - float(h.get("rag_distance", 1.0)))),
-            reverse=True,
-        ),
-    )
-    pool = ranked[:6]
-    codes = [str(h["code"]).upper() for h in pool if h.get("code")]
-    valid, _ = validate_codes(codes)
-    if not valid:
-        raise ValueError("Sin series RAG válidas.")
-
-    date_from, date_to = _detect_dates_from_text(query_text)
-    wants_cmp = _wants_comparison_query(query_text)
-    if wants_cmp and len(valid) >= 2:
-        analysis_type = "comparison"
-        valid = valid[:2]
-    elif len(valid) >= 3:
-        analysis_type = "overview"
-    elif len(valid) == 2:
-        analysis_type = "comparison"
-    else:
-        analysis_type = "evolution"
-
-    return OrchestrationResult(
-        series=valid,
-        date_from=date_from,
-        date_to=date_to,
-        analysis_type=analysis_type,
-        confidence=0.8,
-        explanation=interpretation or f"{len(valid)} indicadores relacionados (búsqueda semántica).",
-        used_llm=False,
-        rag_used=True,
-        rag_docs=rag_docs,
-        rag_metrics=rag_metrics,
-        alternatives=[str(h["code"]).upper() for h in ranked[6:] if h.get("code")],
-    )
-
-
 def _finalize_plan_outcome(
     query_text: str,
     outcome: OrchestrationResult | ClarificationNeeded,
@@ -803,11 +760,32 @@ async def plan_query(
         except Exception as exc:
             _log_openai_error(exc)
 
-    # Sin OpenAI: panorama macro explícito o RAG heurístico
+    # Sin OpenAI: panorama macro, tema explícito (commodity/sector) o recuperación
+    # híbrida (BM25 sin red; denso si hay embeddings) + ranker del catálogo.
     if not clarification_answer:
         overview = _plan_overview(query_text)
         if overview is not None:
             return _finalize_plan_outcome(query_text, overview)
+
+        theme = _plan_thematic(query_text)
+        if theme is not None:
+            return _finalize_plan_outcome(query_text, theme)
+
+        # Término genérico sin lectura dominante en el catálogo («tasas de interés»,
+        # «expectativas») y sin LLM que desambigüe: se pregunta con las lecturas del
+        # catálogo en vez de graficar la primera.
+        from app.catalog.series_ranker import parse_query
+        from app.nlq.clarification_policy import is_generic_short_query
+
+        intent = parse_query(query_text)
+        if (
+            len(intent.groups) == 1
+            and not intent.wants_regional_breakdown
+            and is_generic_short_query(query_text)
+        ):
+            clar = _catalog_clarification(query_text, ambiguous=True)
+            if len(clar.options) >= 3:
+                return clar
 
         rag_outcome = await _plan_with_rag(query_text)
         if rag_outcome is not None:
@@ -846,36 +824,26 @@ def _plan_overview(query_text: str) -> OrchestrationResult | None:
 
 
 def _commodity_clarification(query_text: str, commodity: str) -> ClarificationNeeded | None:
-    """«cobre» a secas: ¿cotización internacional o producción (nacional / por región)?"""
-    from app.catalog.metadata_catalog import get_catalog
-    from app.nlq.clarification_policy import _COMMODITIES
-    from app.nlq.query_planner import normalize_text
+    """«cobre» a secas: ¿cotización internacional o producción (nacional / por región)?
 
-    cat = get_catalog()
+    Las series de cada lectura las elige el ranker del catálogo (antes: subcadenas
+    fijas de nombres de grupo).
+    """
+    from app.nlq.clarification_policy import commodity_labels
+    from app.nlq.query_themes import production_series, quote_series
+
     date_from, date_to = _detect_dates_from_text(query_text)
-    label = _COMMODITIES.get(commodity, commodity)
-
-    def _first(group_hint: str, name_test) -> str | None:
-        hits = sorted(
-            m.code for m in cat._by_code.values()  # noqa: SLF001 (catálogo en memoria)
-            if m.frequency == "mensual"
-            and group_hint in normalize_text(m.group or "")
-            and name_test(normalize_text(m.name_short or m.name))
-        )
-        return hits[0] if hits else None
+    label = commodity_labels().get(commodity, commodity)
 
     options: list[ClarificationOption] = []
-    quote = _first("cotizaciones de productos (promedio", lambda n: n.startswith(commodity))
+    quote = quote_series(commodity)
     if quote:
         options.append(ClarificationOption(
             id="cotizacion", label=f"Precio internacional del {label}",
             description="Cotización internacional mensual (US$), referencia de mercado.",
             series=[quote], date_from=date_from, date_to=date_to, analysis_type="evolution",
         ))
-    national = _first(
-        "produccion minera e hidrocarburos",
-        lambda n: re.search(rf"\b{commodity}\b", n) is not None,
-    )
+    national = production_series(commodity)
     if national:
         options.append(ClarificationOption(
             id="produccion", label=f"Producción nacional de {label}",
@@ -930,36 +898,125 @@ def _plan_by_clarification_policy(
     commodity = ambiguous_commodity(query_text)
     if commodity:
         return _commodity_clarification(query_text, commodity)
+    from app.nlq.query_themes import has_clear_thematic_intent
+
+    if has_clear_thematic_intent(query_text):
+        # «indicadores del sector pesquero»: panorama del tema, no una sola serie.
+        theme = _plan_thematic(query_text)
+        if theme is not None:
+            return theme
     canon = _plan_canonical(query_text)
     if canon is not None and len(canon.series) == 1:
         return canon
     return None
 
 
-def _plan_concept(query_text: str) -> OrchestrationResult | None:
-    try:
-        from app.nlq.query_concepts import plan_concept
-    except Exception:
+def _plan_catalog_reference(
+    query_text: str,
+    *,
+    retrieval: list[str] | None = None,
+) -> OrchestrationResult | None:
+    """Serie(s) de referencia del catálogo para los conceptos de la consulta.
+
+    Sustituye a las tablas de conceptos/indicadores escritas a mano: el ranker del
+    catálogo (cobertura léxica por campo + metadatos) elige una serie por concepto
+    («PBI y desempleo» → dos). ``retrieval``: códigos de la recuperación híbrida (BM25 y,
+    si hay OpenAI, densa), que suman como señal. None si nada cubre la consulta con
+    confianza (el llamador debe aclarar en vez de adivinar).
+    """
+    from app.catalog import series_ranker as sr
+    from app.nlq.indicators import _analysis_for_single
+    from app.nlq.typos import correct_query_typos
+
+    date_from, date_to = _detect_dates_from_text(query_text)
+    period = (date_from, date_to) if _explicit_period(query_text) else None
+    text = correct_query_typos(query_text)
+    concepts = sr.resolve_concepts(text, period=period, retrieval=retrieval)
+    if not concepts:
         return None
-    plan = plan_concept(query_text)
-    if plan is None:
-        return None
-    valid, _ = validate_codes(plan.codes)
+    codes = [c.code for c in concepts]
+    valid, _ = validate_codes(codes)
     if not valid:
         return None
-    date_from, date_to = _detect_dates_from_text(query_text)
-    analysis_type = _validate_analysis_type(plan.analysis_type)
-    if analysis_type == "comparison" and len(valid) < 2:
-        analysis_type = "evolution" if len(valid) == 1 else "overview"
+    if len(valid) == 1:
+        analysis_type = _analysis_for_single(query_text)
+    elif len(valid) == 2:
+        analysis_type = "comparison"
+    else:
+        analysis_type = "overview"
+    ranked = sr.rank(text, limit=12, period=period, retrieval=retrieval)
+    alternatives = [r.code for r in ranked if r.code not in valid and r.coverage >= sr.CONFIDENT_COVERAGE]
+    names = ", ".join(_series_label(c) for c in valid[:3])
     return OrchestrationResult(
         series=valid[:6],
         date_from=date_from,
         date_to=date_to,
         analysis_type=analysis_type,
-        confidence=0.96,
-        explanation=plan.interpretation,
+        confidence=round(min(0.95, 0.6 + 0.35 * min(c.coverage for c in concepts)), 2),
+        explanation=f"Serie(s) del catálogo BCRP que mejor responden a tu consulta: {names}.",
         used_llm=False,
+        alternatives=alternatives,
     )
+
+
+def _catalog_clarification(query_text: str, *, ambiguous: bool = False) -> ClarificationNeeded:
+    """Se pregunta con opciones del catálogo en lugar de graficar una serie que no se
+    pidió: ninguna serie cubre la consulta con confianza (opciones cercanas o, si no hay,
+    el panorama de referencia) o, con ``ambiguous``, el término abarca varias lecturas
+    (una opción por grupo del catálogo)."""
+    from app.catalog import series_ranker as sr
+    from app.catalog.metadata_catalog import get_catalog
+
+    cat = get_catalog()
+    date_from, date_to = _detect_dates_from_text(query_text)
+    min_cov = sr.CONFIDENT_COVERAGE if ambiguous else 0.25
+    picks = [r.code for r in sr.diversified(sr.rank(query_text, limit=60), limit=4, min_coverage=min_cov)]
+    if ambiguous:
+        interpretation = (
+            f"«{query_text.strip()}» abarca varios indicadores distintos del catálogo del BCRP."
+        )
+        options = [
+            ClarificationOption(
+                id=f"cat{i + 1}", label=cat.get(c).name_short[:100],
+                description=f"{cat.get(c).group} · {cat.get(c).frequency}"[:280],
+                series=[c], date_from=date_from, date_to=date_to, analysis_type="evolution",
+            )
+            for i, c in enumerate(picks) if cat.get(c)
+        ]
+        clar = _build_user_clarification(
+            query_text, options, interpretation=interpretation,
+            question="¿Cuál de estos indicadores quieres ver?",
+        )
+        clar.used_llm = False
+        return clar
+    from_panorama = not picks
+    if from_panorama:
+        picks = sr.panorama_series(limit=4)
+    options: list[ClarificationOption] = []
+    for i, code in enumerate(picks):
+        meta = cat.get(code)
+        if not meta:
+            continue
+        options.append(ClarificationOption(
+            id=f"cat{i + 1}",
+            label=meta.name_short[:100],
+            description=f"{meta.category_label} · {meta.frequency} · {meta.date_start}–{meta.date_end}"[:280],
+            series=[code],
+            date_from=date_from,
+            date_to=date_to,
+            analysis_type="evolution",
+        ))
+    interpretation = (
+        f"No encontré en el catálogo del BCRP una serie que responda con claridad a "
+        f"«{query_text.strip()}»."
+    )
+    question = (
+        "¿Te sirve alguno de estos indicadores principales?" if from_panorama
+        else "¿Te refieres a alguno de estos indicadores?"
+    )
+    clar = _build_user_clarification(query_text, options, interpretation=interpretation, question=question)
+    clar.used_llm = False
+    return clar
 
 
 def _plan_regional(query_text: str) -> OrchestrationResult | None:
@@ -1024,128 +1081,84 @@ async def _plan_with_rag(
     query_text: str,
 ) -> OrchestrationResult | ClarificationNeeded | None:
     """
-    Planifica usando recuperación semántica (RAG) sobre series BCRP indexadas.
-    Sin OpenAI: agrupa series regionales o ofrece menú rankeado; no auto-ejecuta LME.
+    Planifica con la recuperación híbrida de series (BM25 en memoria siempre; denso con
+    pgvector si hay OpenAI y BD) y el ranker del catálogo. Funciona SIN OpenAI: BM25 +
+    metadatos bastan para elegir la serie de referencia. Las consultas por región se
+    resuelven con las familias regionales del catálogo (Geografía = RE).
+    Devuelve None si nada cubre la consulta con confianza (el llamador aclara).
     """
     try:
         from app.analysis.rag import (
+            find_departmental_production_codes,
             is_rag_available,
+            is_series_retrieval_available,
+            query_suggests_regional_commodity,
             query_wants_production_volume,
             query_wants_regional_breakdown,
             retrieve,
             series_candidates_for_query,
-            series_looks_departmental,
-            series_looks_like_lme_quote,
         )
+        from app.catalog import series_ranker as sr
         from app.nlq.query_planner import normalize_text
+        from app.nlq.typos import correct_query_typos
     except Exception:
         return None
 
-    if not is_rag_available():
+    if not is_series_retrieval_available():
         return None
 
     try:
-        from app.nlq.typos import correct_query_typos
-
         hits = await series_candidates_for_query(
             correct_query_typos(query_text), k=12, max_distance=0.72
         )
     except Exception as exc:
-        # Embeddings caídos (sin red, timeout, cuota): se sigue con el plan por reglas.
-        warn(f"RAG no disponible para planificar ({type(exc).__name__}): {exc}")
-        return None
-    if not hits:
+        # Ni BM25 ni embeddings disponibles: se sigue con el plan por reglas.
+        warn(f"Recuperación de series no disponible para planificar ({type(exc).__name__}): {exc}")
         return None
     hits = _rank_by_query_period(query_text, hits)
 
     rag_docs: list[dict] = []
     rag_metrics: dict = {}
-    try:
-        from app.admin.rag_log import save_rag_log
+    if is_rag_available():
+        try:
+            from app.admin.rag_log import save_rag_log
 
-        docs, metrics = await retrieve(
-            query_text, k=12, doc_types=["series"], max_distance=0.72, return_metrics=True
-        )
-        rag_docs = docs
-        rag_metrics = metrics
-        await save_rag_log(
-            query_text=query_text,
-            source="nlq_planner",
-            docs=docs,
-            embed_ms=metrics.get("embed_ms"),
-            search_ms=metrics.get("search_ms"),
-        )
-    except Exception:
-        pass
+            docs, metrics = await retrieve(
+                query_text, k=12, doc_types=["series"], max_distance=0.72, return_metrics=True
+            )
+            rag_docs = docs
+            rag_metrics = metrics
+            await save_rag_log(
+                query_text=query_text,
+                source="nlq_planner",
+                docs=docs,
+                embed_ms=metrics.get("embed_ms"),
+                search_ms=metrics.get("search_ms"),
+            )
+        except Exception:
+            pass
 
     q = normalize_text(query_text)
     date_from, date_to = _detect_dates_from_text(query_text)
-    wants_regional = query_wants_regional_breakdown(query_text) or (
-        query_wants_production_volume(query_text) and " por " in q
+    wants_regional = (
+        query_wants_regional_breakdown(query_text)
+        or (query_wants_production_volume(query_text) and " por " in q)
+        or query_suggests_regional_commodity(query_text)
     )
-    from app.analysis.rag import query_suggests_regional_commodity
-
-    wants_regional = wants_regional or query_suggests_regional_commodity(query_text)
-
-    def _score(h: dict) -> float:
-        return float(h.get("rag_score") or (1.0 - float(h.get("rag_distance", 1.0))))
-
     if wants_regional:
-        dept_hits = [
-            h for h in hits
-            if series_looks_departmental(h.get("name_short") or h.get("name", ""))
-            and not series_looks_like_lme_quote(
-                h.get("name_short") or h.get("name", ""),
-                h.get("group") or "",
-            )
-        ]
-        by_product: dict[str, list[dict]] = {}
-        for h in dept_hits:
-            name = h.get("name_short") or h.get("name", "")
-            product = name.split(" - ", 1)[0].strip().lower()
-            by_product.setdefault(product, []).append(h)
-
-        best_group: list[dict] = []
-        for group in by_product.values():
-            if len(group) > len(best_group):
-                best_group = group
-
-        if len(best_group) >= 2:
-            best_group.sort(key=_score, reverse=True)
-            codes = [h["code"] for h in best_group[:6]]
-            valid, _ = validate_codes(codes)
-            if len(valid) >= 2:
-                product = (best_group[0].get("name_short") or "").split(" - ")[0]
-                return OrchestrationResult(
-                    series=valid,
-                    date_from=date_from,
-                    date_to=date_to,
-                    analysis_type="overview",
-                    confidence=0.87,
-                    explanation=(
-                        f"Comparación regional de {product} entre {len(valid)} "
-                        "departamentos (series BCRP)."
-                    ),
-                    used_llm=False,
-                    rag_used=True,
-                    rag_docs=rag_docs or None,
-                rag_metrics=rag_metrics or None,
-                )
-
-        from app.analysis.rag import find_departmental_production_codes
-
-        catalog_codes = find_departmental_production_codes(query_text)
-        valid, _ = validate_codes(catalog_codes)
+        codes = find_departmental_production_codes(query_text) or sr.regional_codes_for(query_text)
+        valid, _ = validate_codes(codes)
         if len(valid) >= 2:
+            label = _series_label(valid[0]).split(" - ")[0].strip("«")
             return OrchestrationResult(
                 series=valid,
                 date_from=date_from,
                 date_to=date_to,
                 analysis_type="overview",
-                confidence=0.9,
+                confidence=0.88,
                 explanation=(
-                    f"Producción minera departamental ({len(valid)} regiones) "
-                    "según catálogo BCRP."
+                    f"Comparación regional de {label} entre {len(valid)} departamentos "
+                    "(series BCRP por departamento)."
                 ),
                 used_llm=False,
                 rag_used=True,
@@ -1153,42 +1166,17 @@ async def _plan_with_rag(
                 rag_metrics=rag_metrics or None,
             )
 
-    good = [h for h in hits if _score(h) >= 0.35]
-    if len(good) < 2:
+    retrieval = [str(h["code"]).upper() for h in hits if h.get("code")]
+    outcome = _plan_catalog_reference(query_text, retrieval=retrieval)
+    if outcome is None:
         return None
-
-    pool = sorted(good, key=_score, reverse=True)[:5]
-    options: list[ClarificationOption] = []
-    for i, c in enumerate(pool):
-        codes = [c["code"]]
-        valid, _ = validate_codes(codes)
-        if not valid:
-            continue
-        options.append(
-            ClarificationOption(
-                id=f"rag{i + 1}",
-                label=(c.get("name_short") or c.get("name", c["code"]))[:100],
-                description=(
-                    f"{c.get('category_label', c.get('category', ''))} · "
-                    f"{c.get('frequency', '')}"
-                )[:280],
-                series=valid,
-                date_from=date_from,
-                date_to=date_to,
-                analysis_type="evolution",
-            )
-        )
-
-    if len(options) >= 2:
-        return _auto_execute_from_rag_hits(
-            query_text,
-            good,
-            interpretation="Encontré varios indicadores relacionados; los mostramos juntos.",
-            rag_docs=rag_docs or None,
-            rag_metrics=rag_metrics or None,
-        )
-
-    return None
+    outcome.rag_used = bool(retrieval)
+    outcome.rag_docs = rag_docs or None
+    outcome.rag_metrics = rag_metrics or None
+    outcome.alternatives = list(dict.fromkeys(
+        (outcome.alternatives or []) + [c for c in retrieval if c not in outcome.series]
+    ))
+    return outcome
 
 
 def _plan_canonical(query_text: str) -> OrchestrationResult | None:
@@ -1365,11 +1353,10 @@ Reglas estrictas:
 - Contexto Peru (interpreta fechas aunque no estén en metadatos):
   * "pandemia" / "covid" / "cuarentena" → date_from 2020-03, date_to 2021-12
   * "pospandemia" / "post pandemia" → date_from 2022-01, date_to 2023-12
-- Prefiere series macro agregadas de referencia (si están en el catálogo):
-  * inflación mensual / IPC variación: PN01271PM
-  * índice IPC Lima: PN01270PM
-  * tipo de cambio (precio del dólar): PN01207PM
-  * tasa de referencia BCRP: PD04722MM
+- Elige SOLO entre los códigos del catálogo adjunto (vienen ordenados por pertinencia).
+- Prefiere la serie agregada de referencia del concepto (p. ej. la variación del IPC \
+de Lima para inflación, el tipo de cambio interbancario promedio para «el dólar», la \
+tasa de referencia de la política monetaria para «tasa del BCRP»)
 - NO elijas subseries sectoriales salvo que el usuario las pida explícitamente
 - Prefiere series mensuales para consultas sin frecuencia explícita
 - Si el usuario pide "comparar": usa "comparison" y selecciona 2 series distintas
@@ -1434,49 +1421,49 @@ Reglas:
 
 Desambiguación producción vs precio — CRÍTICO:
 - Si piden "producción", "extracción", "toneladas" o "por región/departamento": elige series \
-  departamentales de volumen (formato «Mineral - Departamento»). NUNCA cotización LME/internacional.
-- Si piden "cotización", "precio internacional" o "LME": entonces sí series PN016xxXM u equivalentes.
+  departamentales de volumen (formato «Producto - Departamento», geo=RE). NUNCA cotizaciones.
+- Si piden "cotización", "precio internacional" o "LME": entonces sí series de cotizaciones \
+  (categoría o grupo «Cotizaciones…» del catálogo adjunto).
 - Si piden "por región" sin nombrar un departamento: action="execute" con 3-6 series del mismo \
   producto en distintos departamentos y analysis_type="overview".
 
 Contexto Perú — gobiernos (si el usuario los menciona):
-- Ollanta Humala: 2011-07 a 2016-07
-- PPK / Kuczynski: 2016-07 a 2018-03
-- Vizcarra: 2018-03 a 2020-11
-- Castillo: 2021-07 a 2022-12
-- Boluarte: 2022-12 en adelante
-- Alan García (2006-2011), Toledo (2001-2006), Fujimori (1990-2000)
+<<GOBIERNOS>>
 
 Otros contextos:
 - pandemia/covid → 2020-03 a 2021-12
 - últimos N años → calcular desde HOY (fecha actual del servidor)
 - Si piden comparar dos conceptos (oro/zinc, desempleo/pobreza): analysis_type="comparison" \
   y dos series distintas en "series"
-- IPC variación mensual: PN01271PM; tasa referencia: PD04722MM
-- Tipo de cambio / precio del dólar («¿a cuánto está el dólar?»): PN01207PM (interbancario \
-  promedio); compra/venta interbancario: PN01205PM/PN01206PM. Es una consulta económica, \
-  nunca "fuera_de_dominio".
+- El tipo de cambio / precio del dólar («¿a cuánto está el dólar?») es una consulta \
+  económica, nunca "fuera_de_dominio".
 - Elige SOLO series cuya cobertura (columnas desde/hasta del catálogo) incluya el periodo \
   pedido; descarta series históricas que terminaron antes.
-- PBI agregado mensual: PN01728AM
-- Cotizaciones internacionales LME (mensual): cobre PN01652XM, oro PN01654XM, zinc PN01657XM
-- Producción minera nacional: cobre PN01873AM, oro PN01876AM
 - Prefiere series mensuales salvo que la pregunta pida anual/trimestral
+- Prefiere la serie agregada de referencia del concepto (la candidata que lo nombra sin \
+  sub-ítems); NUNCA uses códigos que no estén en el catálogo adjunto.
 - action="clarify" SOLO si ninguna serie del catálogo adjunto encaja claramente; \
   las options DEBEN ser específicas al tema de la consulta (mismo sector/commodity), \
   NUNCA repitas siempre las mismas series genéricas si la pregunta es distinta
 
 Desagregación geográfica (por departamento) — IMPORTANTE:
-- El BCRP SÍ publica por departamento: producción minera, electricidad, crédito y \
-depósitos del sistema financiero, turismo (arribos a hospedajes), recaudación SUNAT, \
-exportaciones, gasto e inversión de gobiernos, afiliados al SPP y desembarque de anchoveta.
-- El BCRP NO desagrega por departamento: inflación/IPC (solo Lima Metropolitana), \
-tipo de cambio, tasa de referencia ni el PBI mensual agregado (todos nacionales).
-- Si piden un indicador por departamento que NO existe a ese nivel, usa action="clarify" \
-y explícalo en "interpretation"; NO devuelvas la serie nacional como si fuera departamental.
+- La columna "geo" del catálogo adjunto indica RE (serie departamental/regional) o PE/vacío \
+  (nacional). Solo las series RE están desagregadas por departamento.
+- Si piden un indicador por departamento y entre las candidatas NO hay ninguna serie RE de ese \
+  indicador (p. ej. inflación/IPC, que el BCRP publica para Lima Metropolitana), usa \
+  action="clarify" y explícalo en "interpretation"; NO devuelvas la serie nacional como si \
+  fuera departamental.
 - Si el catálogo adjunto incluye series con el nombre del departamento, prefiérelas cuando \
 la pregunta mencione ese departamento.
 """
+
+
+def _planner_system_prompt() -> str:
+    """Prompt del planificador con los periodos presidenciales del archivo de datos
+    (``data/gobiernos_peru.json``; el gobierno en curso queda abierto hasta hoy)."""
+    from app.nlq.query_planner import presidential_periods_for_prompt
+
+    return _SYSTEM_PLANNER_PROMPT.replace("<<GOBIERNOS>>", presidential_periods_for_prompt())
 
 
 async def _plan_with_openai(
@@ -1513,7 +1500,7 @@ async def _plan_with_openai(
         pass
 
     messages: list[dict[str, str]] = [
-        {"role": "system", "content": _SYSTEM_PLANNER_PROMPT},
+        {"role": "system", "content": _planner_system_prompt()},
         {
             "role": "user",
             "content": (
@@ -1554,8 +1541,8 @@ async def _plan_with_openai(
         # resto de reglas.
         deterministic = (
             _plan_canonical(query_text)
-            or _plan_concept(query_text)
             or _plan_thematic(query_text)
+            or _plan_catalog_reference(query_text)
         )
         if deterministic is not None:
             debug(f"LLM declaró fuera de dominio; plan determinista: {deterministic.series}")
@@ -1766,84 +1753,10 @@ def _resolve_clarification_answer(
 
 
 async def _plan_fallback(query_text: str) -> OrchestrationResult | ClarificationNeeded:
-    from app.nlq.query_planner import (
-        detect_presidential_period,
-        extract_sector_terms,
-        gather_catalog_candidates_enriched,
-        is_complex_query,
-    )
-
-    # RAG primero; temas deterministas solo como último recurso
+    """Sin plan del LLM: recuperación híbrida + catálogo; si nada encaja, aclarar."""
     rag = await _plan_with_rag(query_text)
     if rag is not None:
         return rag
-
-    theme = _plan_thematic(query_text)
-    if theme is not None:
-        return theme
-
-    if is_complex_query(query_text):
-        period = detect_presidential_period(query_text)
-        candidates = await gather_catalog_candidates_enriched(query_text, limit=20)
-        sector_terms = extract_sector_terms(query_text)
-
-        monthly = [c for c in candidates if c.get("frequency") == "mensual"]
-        pool = monthly[:12] if monthly else candidates[:12]
-
-        from app.nlq.query_planner import _matches_sector
-        from app.catalog.metadata_catalog import get_catalog as _gc
-        cat = _gc()
-        if sector_terms:
-            filtered = []
-            for c in pool:
-                meta = cat.get(c["code"])
-                if meta and _matches_sector(query_text, meta):
-                    filtered.append(c)
-            if len(filtered) >= 2:
-                pool = filtered
-
-        if len(pool) >= 2:
-            date_from, date_to = _detect_dates_from_text(query_text)
-            if period:
-                date_from, date_to = period[0], period[1]
-                period_label = period[2]
-            else:
-                period_label = None
-
-            options: list[ClarificationOption] = []
-            for i, c in enumerate(pool[:5]):
-                codes = [c["code"]]
-                options.append(
-                    ClarificationOption(
-                        id=f"opt{i + 1}",
-                        label=(c.get("name_short") or c.get("name", c["code"]))[:100],
-                        description=(
-                            f"{c.get('category_label', c.get('category', ''))} · "
-                            f"{c.get('unit', '')} · {c.get('frequency', '')}"
-                        )[:280],
-                        series=codes,
-                        date_from=date_from,
-                        date_to=date_to,
-                        analysis_type="evolution",
-                    )
-                )
-
-            interp = "Tu pregunta admite varios indicadores del BCRP relacionados con lo que pediste."
-            if sector_terms:
-                interp = (
-                    f"Hay varios indicadores del BCRP sobre {', '.join(sector_terms[:3])}. "
-                    "Elige el que mejor represente lo que buscas."
-                )
-            if period_label:
-                interp = (
-                    f"Entiendo que te interesa el periodo del gobierno de {period_label} "
-                    f"({date_from[:4]}–{date_to[:4]}). Hay varios indicadores posibles."
-                )
-            if sector_terms:
-                interp += f" Tema detectado: {', '.join(sector_terms[:3])}."
-
-            return _auto_execute_from_options(query_text, options, interpretation=interp)
-
     return _orchestrate_fallback(query_text)
 
 
@@ -2197,6 +2110,14 @@ def _detect_explicit_dates(text: str) -> tuple[str, str] | None:
     today = _current_month()
     current_year = date.today().year
 
+    # «durante el gobierno de Humala»: periodo del archivo de gobiernos (sin año explícito).
+    if not re.search(r"(?<!\d)(19|20)\d{2}(?!\d)", q):
+        from app.nlq.query_planner import detect_presidential_period
+
+        period = detect_presidential_period(text)
+        if period:
+            return period[0], period[1]
+
     def _try_patterns(source: str) -> tuple[str, str] | None:
         patterns = [
             (
@@ -2286,14 +2207,14 @@ def _detect_analysis_type(text: str, n_series: int) -> str:
     return "evolution"
 
 
-def _orchestrate_fallback(query_text: str) -> OrchestrationResult:
-    """Sin LLM: catálogo + heurísticas."""
-    from app.catalog.metadata_catalog import get_catalog
+def _orchestrate_fallback(query_text: str) -> OrchestrationResult | ClarificationNeeded:
+    """Último recurso sin LLM ni recuperación: catálogo en memoria (sin red).
 
-    # Red de seguridad: concepto fiscal, regional, canónico o temático.
-    concept = _plan_concept(query_text)
-    if concept is not None:
-        return concept
+    Orden: grupo regional, lectura dominante, tema (commodity/sector) y serie de
+    referencia del catálogo. Si nada cubre la consulta con confianza se devuelve una
+    aclaración con opciones del catálogo: ya no se grafica una serie fija (antes el
+    tipo de cambio PN01217PM) ni las «destacadas» cuando la consulta no encaja.
+    """
     regional = _plan_regional(query_text)
     if regional is not None:
         return regional
@@ -2303,64 +2224,10 @@ def _orchestrate_fallback(query_text: str) -> OrchestrationResult:
     theme = _plan_thematic(query_text)
     if theme is not None:
         return theme
-
-    cat = get_catalog()
-    query_lower = query_text.lower()
-
-    # ¿Quiere comparar dos series?
-    wants_comparison = any(
-        kw in query_lower
-        for kw in ("comparar", "vs ", "versus", "frente a", "diferencia entre", "contra")
-    )
-
-    # Buscar series relevantes — pedir más para poder filtrar por frecuencia
-    search_limit = 12 if wants_comparison else 6
-    candidates_all = cat.search(query=query_text, limit=search_limit)
-
-    # Preferir series mensuales (más compatibles con la API BCRP)
-    monthly = [m for m in candidates_all if m.frequency == "mensual"]
-    candidates = monthly if monthly else candidates_all
-    # Primero las series con datos en el periodo pedido (y sin series obsoletas).
-    by_code = {m.code: m for m in candidates}
-    candidates = [
-        by_code[c["code"]]
-        for c in _rank_by_query_period(query_text, [{"code": m.code} for m in candidates])
-    ]
-    # Si todas son históricas (p. ej. precios de 1942–1947 ante «¿cómo vamos con los
-    # precios?»), es mejor recurrir a los indicadores destacados.
-    from app.nlq.coverage import covers_period
-
-    if candidates and all(
-        covers_period(m.code, _years_ago(_STALE_SERIES_YEARS), _current_month()) is False
-        for m in candidates
-    ):
-        candidates = []
-
-    if not candidates:
-        candidates = cat.list_featured()
-
-    if wants_comparison and len(candidates) >= 2:
-        series_codes = [candidates[0].code, candidates[1].code]
-    else:
-        series_codes = [candidates[0].code] if candidates else ["PN01217PM"]
-
-    date_from, date_to = _detect_dates_from_text(query_text)
-    analysis_type = _detect_analysis_type(query_text, len(series_codes))
-
-    explanation = (
-        f"Indicador «{candidates[0].name_short if candidates else 'Tipo de cambio'}» "
-        f"relacionado con tu consulta."
-    )
-
-    return OrchestrationResult(
-        series=series_codes,
-        date_from=date_from,
-        date_to=date_to,
-        analysis_type=analysis_type,
-        confidence=0.55,
-        explanation=explanation,
-        used_llm=False,
-    )
+    reference = _plan_catalog_reference(query_text)
+    if reference is not None:
+        return reference
+    return _catalog_clarification(query_text)
 
 
 def _validate_analysis_type(raw: str) -> str:

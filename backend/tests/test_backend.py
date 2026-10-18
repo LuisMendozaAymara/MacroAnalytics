@@ -95,7 +95,7 @@ def test_data_processor():
 
 
 def test_metadata_catalog():
-    from app.catalog.metadata_catalog import get_catalog, FEATURED_CODES
+    from app.catalog.metadata_catalog import get_catalog, FEATURED_COUNT
 
     cat = get_catalog()
     passed = 0
@@ -119,7 +119,8 @@ def test_metadata_catalog():
     passed += ok
     total += 1
 
-    ok = len(cat.list_featured()) == len(FEATURED_CODES)
+    # Destacadas derivadas del catálogo (panorama de referencia), ya no una lista fija.
+    ok = 3 <= len(cat.list_featured()) <= FEATURED_COUNT
     print(f"  [{'OK' if ok else 'FAIL'}] Series destacadas: {len(cat.list_featured())}")
     passed += ok
     total += 1

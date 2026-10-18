@@ -144,6 +144,9 @@ class SeriesMetadata(Base):
     date_start: Mapped[str] = mapped_column(String(32), nullable=False, default="")
     date_end: Mapped[str] = mapped_column(String(32), nullable=False, default="")
     source: Mapped[str] = mapped_column(Text, nullable=False, default="BCRP")
+    geography: Mapped[str] = mapped_column(String(8), nullable=False, default="")
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    catalog_updated: Mapped[str] = mapped_column(String(32), nullable=False, default="")
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP, server_default=func.now(), nullable=False
     )

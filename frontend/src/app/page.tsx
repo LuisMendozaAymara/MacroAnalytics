@@ -48,6 +48,7 @@ import LibraryPanel from '@/components/LibraryPanel'
 import ProfileSelector from '@/components/ProfileSelector'
 import ConceptAssistant from '@/components/ConceptAssistant'
 import { friendlyApiError, SERVICE_UNAVAILABLE } from '@/lib/userText'
+import { lastYearsRange } from '@/lib/seriesDates'
 
 function makeNlSaved(response: QueryResponse): SavedQuery {
   const base = {
@@ -232,8 +233,14 @@ export default function Home() {
     if (prev !== null && prev !== level) rerunForLevel.current(level)
   }, [level, profileReady])
 
-  function handlePopularClick(queryText: string) {
-    executeNL(queryText)
+  // Consulta ESTRUCTURADA por código: antes se reenviaba el nombre como texto libre
+  // («Evolución de … en los últimos 5 años») y el planificador podía graficar otra serie.
+  function handlePopularClick(item: PopularSeries) {
+    executeStructured({
+      series_code: item.series_code,
+      ...lastYearsRange(5),
+      analysis_type: 'evolution',
+    })
   }
 
   function runSaved(saved: SavedQuery) {
