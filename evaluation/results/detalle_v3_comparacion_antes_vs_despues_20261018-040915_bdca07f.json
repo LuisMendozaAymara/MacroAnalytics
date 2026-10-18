@@ -1,0 +1,1207 @@
+{
+  "procedencia": {
+    "fecha_utc": "2026-10-18T04:09:15+00:00",
+    "git": {
+      "commit": "bdca07fb350c6cf8d28056dd1ef9280a279e6a28",
+      "commit_corto": "bdca07f",
+      "rama": "mejora-rag",
+      "codigo_produccion_modificado": false
+    },
+    "modelos": {
+      "generador": "gpt-4o-mini",
+      "juez": "gpt-4o",
+      "embeddings": "text-embedding-3-small",
+      "dimension_embeddings": 1024
+    },
+    "corpus": {
+      "nota": "comparación de resultados guardados"
+    },
+    "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+    "config_sha256": "7cdbb2cbde5bf6cd6ebc94ea8a0ac28459668825e13a6f54c11c855f32385756",
+    "golden_set_sha256": "7aa1b4d7eb89269623cc9ca98b5fdf8c3d24cd853223502d4cf29fb330ae857c",
+    "semilla": 42,
+    "python": "3.11.0",
+    "plataforma": "Windows-10-10.0.26300-SP0",
+    "fase": "detalle_v3_comparacion",
+    "a": {
+      "archivo": "detalle_v3_antes_20261018-020123_ed5da81.json",
+      "etiqueta": "antes",
+      "commit": "ed5da81adf17c1d50fb76d8a73cdcf2c3fbdc50c",
+      "instrumento": 2
+    },
+    "b": {
+      "archivo": "detalle_v3_despues_20261018-033620_bdca07f.json",
+      "etiqueta": "despues",
+      "commit": "bdca07fb350c6cf8d28056dd1ef9280a279e6a28",
+      "instrumento": 2
+    },
+    "instrumento": {
+      "version": 2,
+      "cambios": [
+        "No verificable: cifra graficada con api nula o ranura de descripción con api_recalculado nulo (incluye plantillas no reconocidas) → se cuenta aparte y no entra al denominador.",
+        "Heatmap: la descripción se recalcula sobre las celdas mostradas (periodo de la consulta), no sobre los años calendario completos (run_oe4, corrección 5).",
+        "Series diarias: el rango del histograma y de la cascada compara AAAA-MM, de modo que la verdad diaria (descargada con el formato de periodo diario AAAA-M-D) entra (run_oe4, corrección 6)."
+      ],
+      "commit_instrumento": "bdca07fb350c6cf8d28056dd1ef9280a279e6a28",
+      "sha256_archivos": {
+        "run_detalle.py": "3a6e6eec4a4b0da6e959e480b37a84a31faf892844fe626f17119981f49b82a0",
+        "run_oe4.py": "f0f435442fcd9b859bab9228e3ff9c2521d588f8410b2f6dada04d1d64a5aa3c",
+        "cifras.py": "93adb8a580b57b4cc2e2aff0d433de90c446d3f2b280bb6527bc10deb9fa3acf",
+        "common.py": "3f28949bdef8a24f525bcb41afa5831f8beee19914d2dd39b13f097e843093ac",
+        "metrics.py": "0b271b4f95e7735a9c9f1151ad497e98bf73a33e45a148d625d4238856f153f1",
+        "validar_detalle.py": "d6fedac0a977d4070898b67e784293b1b965085d64aeb254e54011407a5b29ba"
+      }
+    }
+  },
+  "resultados": {
+    "a": {
+      "archivo": "detalle_v3_antes_20261018-020123_ed5da81.json",
+      "etiqueta": "antes",
+      "commit": "ed5da81adf17c1d50fb76d8a73cdcf2c3fbdc50c",
+      "instrumento": 2
+    },
+    "b": {
+      "archivo": "detalle_v3_despues_20261018-033620_bdca07f.json",
+      "etiqueta": "despues",
+      "commit": "bdca07fb350c6cf8d28056dd1ef9280a279e6a28",
+      "instrumento": 2
+    },
+    "conjunto": "detalle_v3",
+    "n_pares": 90,
+    "avisos": [],
+    "binarias": {
+      "Global": {
+        "respondida": {
+          "n_pares": 90,
+          "a": 74,
+          "b": 64,
+          "empeora": 13,
+          "mejora": 3,
+          "p_mcnemar_exacto": 0.021270751953125,
+          "ids_mejora": [
+            "h1_01",
+            "h1_09",
+            "h2_02"
+          ],
+          "ids_empeora": [
+            "h1_06",
+            "h1_11",
+            "h1_14",
+            "h1_15",
+            "h3_13",
+            "h3_14",
+            "h4_14",
+            "h4_15",
+            "h5_14",
+            "h5_15",
+            "h6_11",
+            "h6_14",
+            "h6_15"
+          ],
+          "p_holm": 0.170166015625
+        },
+        "acierto_serie": {
+          "n_pares": 90,
+          "a": 55,
+          "b": 48,
+          "empeora": 12,
+          "mejora": 5,
+          "p_mcnemar_exacto": 0.143463134765625,
+          "ids_mejora": [
+            "h1_09",
+            "h1_13",
+            "h2_02",
+            "h3_15",
+            "h5_02"
+          ],
+          "ids_empeora": [
+            "h1_06",
+            "h1_11",
+            "h1_14",
+            "h1_15",
+            "h3_13",
+            "h3_14",
+            "h4_14",
+            "h4_15",
+            "h5_14",
+            "h6_11",
+            "h6_14",
+            "h6_15"
+          ],
+          "p_holm": 0.5738525390625
+        },
+        "acierto_principal": {
+          "n_pares": 90,
+          "a": 46,
+          "b": 40,
+          "empeora": 11,
+          "mejora": 5,
+          "p_mcnemar_exacto": 0.210113525390625,
+          "ids_mejora": [
+            "h1_13",
+            "h2_02",
+            "h3_15",
+            "h5_02",
+            "h6_01"
+          ],
+          "ids_empeora": [
+            "h1_11",
+            "h1_14",
+            "h1_15",
+            "h3_13",
+            "h3_14",
+            "h4_14",
+            "h4_15",
+            "h5_14",
+            "h6_11",
+            "h6_14",
+            "h6_15"
+          ],
+          "p_holm": 0.630340576171875
+        },
+        "cobertura_multiserie": {
+          "n_pares": 15,
+          "a": 6,
+          "b": 4,
+          "empeora": 2,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.5,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h6_11",
+            "h6_15"
+          ],
+          "p_holm": 1.0
+        },
+        "series_suficientes": {
+          "n_pares": 30,
+          "a": 6,
+          "b": 5,
+          "empeora": 2,
+          "mejora": 1,
+          "p_mcnemar_exacto": 1.0,
+          "ids_mejora": [
+            "h1_09"
+          ],
+          "ids_empeora": [
+            "h6_11",
+            "h6_15"
+          ],
+          "p_holm": 1.0
+        },
+        "periodo_correcto": {
+          "n_pares": 26,
+          "a": 18,
+          "b": 12,
+          "empeora": 6,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.03125,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h1_14",
+            "h3_13",
+            "h4_14",
+            "h4_15",
+            "h5_14",
+            "h6_15"
+          ],
+          "p_holm": 0.1875
+        },
+        "tipo_correcto": {
+          "n_pares": 75,
+          "a": 53,
+          "b": 45,
+          "empeora": 11,
+          "mejora": 3,
+          "p_mcnemar_exacto": 0.057373046875,
+          "ids_mejora": [
+            "h2_02",
+            "h2_05",
+            "h3_09"
+          ],
+          "ids_empeora": [
+            "h3_13",
+            "h3_14",
+            "h4_14",
+            "h4_15",
+            "h5_01",
+            "h5_13",
+            "h5_14",
+            "h5_15",
+            "h6_01",
+            "h6_11",
+            "h6_15"
+          ],
+          "p_holm": 0.286865234375
+        },
+        "vistas_3_6": {
+          "n_pares": 90,
+          "a": 74,
+          "b": 64,
+          "empeora": 13,
+          "mejora": 3,
+          "p_mcnemar_exacto": 0.021270751953125,
+          "ids_mejora": [
+            "h1_01",
+            "h1_09",
+            "h2_02"
+          ],
+          "ids_empeora": [
+            "h1_06",
+            "h1_11",
+            "h1_14",
+            "h1_15",
+            "h3_13",
+            "h3_14",
+            "h4_14",
+            "h4_15",
+            "h5_14",
+            "h5_15",
+            "h6_11",
+            "h6_14",
+            "h6_15"
+          ],
+          "p_holm": 0.170166015625
+        },
+        "relacionales_si_2_series": {
+          "n_pares": 14,
+          "a": 14,
+          "b": 14,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": [],
+          "p_holm": null
+        },
+        "sin_errores_numericos": {
+          "n_pares": 61,
+          "a": 61,
+          "b": 61,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": [],
+          "p_holm": null
+        }
+      },
+      "N1": {
+        "respondida": {
+          "n_pares": 15,
+          "a": 11,
+          "b": 9,
+          "empeora": 4,
+          "mejora": 2,
+          "p_mcnemar_exacto": 0.6875,
+          "ids_mejora": [
+            "h1_01",
+            "h1_09"
+          ],
+          "ids_empeora": [
+            "h1_06",
+            "h1_11",
+            "h1_14",
+            "h1_15"
+          ]
+        },
+        "acierto_serie": {
+          "n_pares": 15,
+          "a": 6,
+          "b": 4,
+          "empeora": 4,
+          "mejora": 2,
+          "p_mcnemar_exacto": 0.6875,
+          "ids_mejora": [
+            "h1_09",
+            "h1_13"
+          ],
+          "ids_empeora": [
+            "h1_06",
+            "h1_11",
+            "h1_14",
+            "h1_15"
+          ]
+        },
+        "acierto_principal": {
+          "n_pares": 15,
+          "a": 4,
+          "b": 2,
+          "empeora": 3,
+          "mejora": 1,
+          "p_mcnemar_exacto": 0.625,
+          "ids_mejora": [
+            "h1_13"
+          ],
+          "ids_empeora": [
+            "h1_11",
+            "h1_14",
+            "h1_15"
+          ]
+        },
+        "cobertura_multiserie": {
+          "n_pares": 0,
+          "a": 0,
+          "b": 0,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "series_suficientes": {
+          "n_pares": 15,
+          "a": 0,
+          "b": 1,
+          "empeora": 0,
+          "mejora": 1,
+          "p_mcnemar_exacto": 1.0,
+          "ids_mejora": [
+            "h1_09"
+          ],
+          "ids_empeora": []
+        },
+        "periodo_correcto": {
+          "n_pares": 2,
+          "a": 1,
+          "b": 0,
+          "empeora": 1,
+          "mejora": 0,
+          "p_mcnemar_exacto": 1.0,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h1_14"
+          ]
+        },
+        "tipo_correcto": {
+          "n_pares": 0,
+          "a": 0,
+          "b": 0,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "vistas_3_6": {
+          "n_pares": 15,
+          "a": 11,
+          "b": 9,
+          "empeora": 4,
+          "mejora": 2,
+          "p_mcnemar_exacto": 0.6875,
+          "ids_mejora": [
+            "h1_01",
+            "h1_09"
+          ],
+          "ids_empeora": [
+            "h1_06",
+            "h1_11",
+            "h1_14",
+            "h1_15"
+          ]
+        },
+        "relacionales_si_2_series": {
+          "n_pares": 2,
+          "a": 2,
+          "b": 2,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "sin_errores_numericos": {
+          "n_pares": 7,
+          "a": 7,
+          "b": 7,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        }
+      },
+      "N2": {
+        "respondida": {
+          "n_pares": 15,
+          "a": 11,
+          "b": 12,
+          "empeora": 0,
+          "mejora": 1,
+          "p_mcnemar_exacto": 1.0,
+          "ids_mejora": [
+            "h2_02"
+          ],
+          "ids_empeora": []
+        },
+        "acierto_serie": {
+          "n_pares": 15,
+          "a": 9,
+          "b": 10,
+          "empeora": 0,
+          "mejora": 1,
+          "p_mcnemar_exacto": 1.0,
+          "ids_mejora": [
+            "h2_02"
+          ],
+          "ids_empeora": []
+        },
+        "acierto_principal": {
+          "n_pares": 15,
+          "a": 7,
+          "b": 8,
+          "empeora": 0,
+          "mejora": 1,
+          "p_mcnemar_exacto": 1.0,
+          "ids_mejora": [
+            "h2_02"
+          ],
+          "ids_empeora": []
+        },
+        "cobertura_multiserie": {
+          "n_pares": 0,
+          "a": 0,
+          "b": 0,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "series_suficientes": {
+          "n_pares": 0,
+          "a": 0,
+          "b": 0,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "periodo_correcto": {
+          "n_pares": 0,
+          "a": 0,
+          "b": 0,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "tipo_correcto": {
+          "n_pares": 15,
+          "a": 9,
+          "b": 11,
+          "empeora": 0,
+          "mejora": 2,
+          "p_mcnemar_exacto": 0.5,
+          "ids_mejora": [
+            "h2_02",
+            "h2_05"
+          ],
+          "ids_empeora": []
+        },
+        "vistas_3_6": {
+          "n_pares": 15,
+          "a": 11,
+          "b": 12,
+          "empeora": 0,
+          "mejora": 1,
+          "p_mcnemar_exacto": 1.0,
+          "ids_mejora": [
+            "h2_02"
+          ],
+          "ids_empeora": []
+        },
+        "relacionales_si_2_series": {
+          "n_pares": 1,
+          "a": 1,
+          "b": 1,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "sin_errores_numericos": {
+          "n_pares": 11,
+          "a": 11,
+          "b": 11,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        }
+      },
+      "N3": {
+        "respondida": {
+          "n_pares": 15,
+          "a": 12,
+          "b": 10,
+          "empeora": 2,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.5,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h3_13",
+            "h3_14"
+          ]
+        },
+        "acierto_serie": {
+          "n_pares": 15,
+          "a": 8,
+          "b": 7,
+          "empeora": 2,
+          "mejora": 1,
+          "p_mcnemar_exacto": 1.0,
+          "ids_mejora": [
+            "h3_15"
+          ],
+          "ids_empeora": [
+            "h3_13",
+            "h3_14"
+          ]
+        },
+        "acierto_principal": {
+          "n_pares": 15,
+          "a": 8,
+          "b": 7,
+          "empeora": 2,
+          "mejora": 1,
+          "p_mcnemar_exacto": 1.0,
+          "ids_mejora": [
+            "h3_15"
+          ],
+          "ids_empeora": [
+            "h3_13",
+            "h3_14"
+          ]
+        },
+        "cobertura_multiserie": {
+          "n_pares": 0,
+          "a": 0,
+          "b": 0,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "series_suficientes": {
+          "n_pares": 0,
+          "a": 0,
+          "b": 0,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "periodo_correcto": {
+          "n_pares": 15,
+          "a": 11,
+          "b": 10,
+          "empeora": 1,
+          "mejora": 0,
+          "p_mcnemar_exacto": 1.0,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h3_13"
+          ]
+        },
+        "tipo_correcto": {
+          "n_pares": 15,
+          "a": 10,
+          "b": 9,
+          "empeora": 2,
+          "mejora": 1,
+          "p_mcnemar_exacto": 1.0,
+          "ids_mejora": [
+            "h3_09"
+          ],
+          "ids_empeora": [
+            "h3_13",
+            "h3_14"
+          ]
+        },
+        "vistas_3_6": {
+          "n_pares": 15,
+          "a": 12,
+          "b": 10,
+          "empeora": 2,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.5,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h3_13",
+            "h3_14"
+          ]
+        },
+        "relacionales_si_2_series": {
+          "n_pares": 1,
+          "a": 1,
+          "b": 1,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "sin_errores_numericos": {
+          "n_pares": 10,
+          "a": 10,
+          "b": 10,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        }
+      },
+      "N4": {
+        "respondida": {
+          "n_pares": 15,
+          "a": 11,
+          "b": 9,
+          "empeora": 2,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.5,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h4_14",
+            "h4_15"
+          ]
+        },
+        "acierto_serie": {
+          "n_pares": 15,
+          "a": 9,
+          "b": 7,
+          "empeora": 2,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.5,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h4_14",
+            "h4_15"
+          ]
+        },
+        "acierto_principal": {
+          "n_pares": 15,
+          "a": 9,
+          "b": 7,
+          "empeora": 2,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.5,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h4_14",
+            "h4_15"
+          ]
+        },
+        "cobertura_multiserie": {
+          "n_pares": 0,
+          "a": 0,
+          "b": 0,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "series_suficientes": {
+          "n_pares": 0,
+          "a": 0,
+          "b": 0,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "periodo_correcto": {
+          "n_pares": 2,
+          "a": 2,
+          "b": 0,
+          "empeora": 2,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.5,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h4_14",
+            "h4_15"
+          ]
+        },
+        "tipo_correcto": {
+          "n_pares": 15,
+          "a": 10,
+          "b": 8,
+          "empeora": 2,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.5,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h4_14",
+            "h4_15"
+          ]
+        },
+        "vistas_3_6": {
+          "n_pares": 15,
+          "a": 11,
+          "b": 9,
+          "empeora": 2,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.5,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h4_14",
+            "h4_15"
+          ]
+        },
+        "relacionales_si_2_series": {
+          "n_pares": 1,
+          "a": 1,
+          "b": 1,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "sin_errores_numericos": {
+          "n_pares": 9,
+          "a": 9,
+          "b": 9,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        }
+      },
+      "N5": {
+        "respondida": {
+          "n_pares": 15,
+          "a": 14,
+          "b": 12,
+          "empeora": 2,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.5,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h5_14",
+            "h5_15"
+          ]
+        },
+        "acierto_serie": {
+          "n_pares": 15,
+          "a": 10,
+          "b": 10,
+          "empeora": 1,
+          "mejora": 1,
+          "p_mcnemar_exacto": 1.0,
+          "ids_mejora": [
+            "h5_02"
+          ],
+          "ids_empeora": [
+            "h5_14"
+          ]
+        },
+        "acierto_principal": {
+          "n_pares": 15,
+          "a": 8,
+          "b": 8,
+          "empeora": 1,
+          "mejora": 1,
+          "p_mcnemar_exacto": 1.0,
+          "ids_mejora": [
+            "h5_02"
+          ],
+          "ids_empeora": [
+            "h5_14"
+          ]
+        },
+        "cobertura_multiserie": {
+          "n_pares": 0,
+          "a": 0,
+          "b": 0,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "series_suficientes": {
+          "n_pares": 0,
+          "a": 0,
+          "b": 0,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "periodo_correcto": {
+          "n_pares": 3,
+          "a": 3,
+          "b": 2,
+          "empeora": 1,
+          "mejora": 0,
+          "p_mcnemar_exacto": 1.0,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h5_14"
+          ]
+        },
+        "tipo_correcto": {
+          "n_pares": 15,
+          "a": 13,
+          "b": 9,
+          "empeora": 4,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.125,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h5_01",
+            "h5_13",
+            "h5_14",
+            "h5_15"
+          ]
+        },
+        "vistas_3_6": {
+          "n_pares": 15,
+          "a": 14,
+          "b": 12,
+          "empeora": 2,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.5,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h5_14",
+            "h5_15"
+          ]
+        },
+        "relacionales_si_2_series": {
+          "n_pares": 1,
+          "a": 1,
+          "b": 1,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "sin_errores_numericos": {
+          "n_pares": 12,
+          "a": 12,
+          "b": 12,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        }
+      },
+      "N6": {
+        "respondida": {
+          "n_pares": 15,
+          "a": 15,
+          "b": 12,
+          "empeora": 3,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.25,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h6_11",
+            "h6_14",
+            "h6_15"
+          ]
+        },
+        "acierto_serie": {
+          "n_pares": 15,
+          "a": 13,
+          "b": 10,
+          "empeora": 3,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.25,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h6_11",
+            "h6_14",
+            "h6_15"
+          ]
+        },
+        "acierto_principal": {
+          "n_pares": 15,
+          "a": 10,
+          "b": 8,
+          "empeora": 3,
+          "mejora": 1,
+          "p_mcnemar_exacto": 0.625,
+          "ids_mejora": [
+            "h6_01"
+          ],
+          "ids_empeora": [
+            "h6_11",
+            "h6_14",
+            "h6_15"
+          ]
+        },
+        "cobertura_multiserie": {
+          "n_pares": 15,
+          "a": 6,
+          "b": 4,
+          "empeora": 2,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.5,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h6_11",
+            "h6_15"
+          ]
+        },
+        "series_suficientes": {
+          "n_pares": 15,
+          "a": 6,
+          "b": 4,
+          "empeora": 2,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.5,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h6_11",
+            "h6_15"
+          ]
+        },
+        "periodo_correcto": {
+          "n_pares": 4,
+          "a": 1,
+          "b": 0,
+          "empeora": 1,
+          "mejora": 0,
+          "p_mcnemar_exacto": 1.0,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h6_15"
+          ]
+        },
+        "tipo_correcto": {
+          "n_pares": 15,
+          "a": 11,
+          "b": 8,
+          "empeora": 3,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.25,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h6_01",
+            "h6_11",
+            "h6_15"
+          ]
+        },
+        "vistas_3_6": {
+          "n_pares": 15,
+          "a": 15,
+          "b": 12,
+          "empeora": 3,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.25,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h6_11",
+            "h6_14",
+            "h6_15"
+          ]
+        },
+        "relacionales_si_2_series": {
+          "n_pares": 8,
+          "a": 8,
+          "b": 8,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        },
+        "sin_errores_numericos": {
+          "n_pares": 12,
+          "a": 12,
+          "b": 12,
+          "empeora": 0,
+          "mejora": 0,
+          "p_mcnemar_exacto": null,
+          "ids_mejora": [],
+          "ids_empeora": []
+        }
+      }
+    },
+    "latencia_s": {
+      "a": {
+        "p50": 0.5854999999999999,
+        "p95": 1.1854999999999998
+      },
+      "b": {
+        "p50": 0.6174999999999999,
+        "p95": 1.9928
+      }
+    },
+    "exactitud_numerica": {
+      "a": {
+        "cifras_graficadas": {
+          "incorrectas": 0,
+          "total": 11200,
+          "tasa_error": 0.0,
+          "ic95": [
+            0.0,
+            0.0
+          ],
+          "preguntas_verificadas": 74,
+          "no_verificables": 0
+        },
+        "ranuras_descripcion": {
+          "incorrectas": 0,
+          "total": 1606,
+          "tasa_error": 0.0,
+          "ic95": [
+            0.0,
+            0.0
+          ],
+          "preguntas_verificadas": 74,
+          "no_verificables": 0
+        }
+      },
+      "b": {
+        "cifras_graficadas": {
+          "incorrectas": 0,
+          "total": 14718,
+          "tasa_error": 0.0,
+          "ic95": [
+            0.0,
+            0.0
+          ],
+          "preguntas_verificadas": 64,
+          "no_verificables": 0
+        },
+        "ranuras_descripcion": {
+          "incorrectas": 1,
+          "total": 1375,
+          "tasa_error": 0.0007272727272727272,
+          "ic95": [
+            0.0,
+            0.002343795812157935
+          ],
+          "preguntas_verificadas": 64,
+          "no_verificables": 0
+        }
+      }
+    },
+    "metodo": "McNemar exacto (binomial bilateral sobre pares discordantes); Holm entre las 10 métricas binarias del nivel Global; por nivel, p sin ajustar.",
+    "subgrupo_conocimiento": {
+      "n": 14,
+      "ids": [
+        "h1_14",
+        "h1_15",
+        "h3_12",
+        "h3_13",
+        "h3_14",
+        "h4_14",
+        "h4_15",
+        "h5_14",
+        "h5_15",
+        "h6_11",
+        "h6_12",
+        "h6_13",
+        "h6_14",
+        "h6_15"
+      ],
+      "binarias": {
+        "respondida": {
+          "n_pares": 14,
+          "a": 13,
+          "b": 2,
+          "empeora": 11,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.0009765625,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h1_14",
+            "h1_15",
+            "h3_13",
+            "h3_14",
+            "h4_14",
+            "h4_15",
+            "h5_14",
+            "h5_15",
+            "h6_11",
+            "h6_14",
+            "h6_15"
+          ]
+        },
+        "aclaracion": {
+          "n_pares": 14,
+          "a": 1,
+          "b": 12,
+          "empeora": 0,
+          "mejora": 11,
+          "p_mcnemar_exacto": 0.0009765625,
+          "ids_mejora": [
+            "h1_14",
+            "h1_15",
+            "h3_13",
+            "h3_14",
+            "h4_14",
+            "h4_15",
+            "h5_14",
+            "h5_15",
+            "h6_11",
+            "h6_14",
+            "h6_15"
+          ],
+          "ids_empeora": []
+        },
+        "aclaracion_pide_fechas": {
+          "n_pares": 14,
+          "a": 0,
+          "b": 12,
+          "empeora": 0,
+          "mejora": 12,
+          "p_mcnemar_exacto": 0.00048828125,
+          "ids_mejora": [
+            "h1_14",
+            "h1_15",
+            "h3_12",
+            "h3_13",
+            "h3_14",
+            "h4_14",
+            "h4_15",
+            "h5_14",
+            "h5_15",
+            "h6_11",
+            "h6_14",
+            "h6_15"
+          ],
+          "ids_empeora": []
+        },
+        "periodo_correcto": {
+          "n_pares": 12,
+          "a": 6,
+          "b": 0,
+          "empeora": 6,
+          "mejora": 0,
+          "p_mcnemar_exacto": 0.03125,
+          "ids_mejora": [],
+          "ids_empeora": [
+            "h1_14",
+            "h3_13",
+            "h4_14",
+            "h4_15",
+            "h5_14",
+            "h6_15"
+          ]
+        }
+      },
+      "nota": "Descriptivo (p sin ajustar). En «aclaracion» y «aclaracion_pide_fechas» un cambio a ✘ no es necesariamente un empeoramiento: depende de si la respuesta acertó el periodo."
+    }
+  }
+}
