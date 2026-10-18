@@ -1,8 +1,10 @@
-"""Validador y congelamiento del conjunto «nivel de detalle» (``data/detalle_v1.jsonl``).
+"""Validador y congelamiento de los conjuntos «nivel de detalle» (``data/detalle_v1.jsonl`` y
+``data/detalle_v2.jsonl``, este último de prueba held-out).
 
 Uso (desde la raíz del repositorio):
-    env\\Scripts\\python.exe evaluation/validar_detalle.py             # solo valida
-    env\\Scripts\\python.exe evaluation/validar_detalle.py --congelar  # valida y escribe el manifiesto
+    env\\Scripts\\python.exe evaluation/validar_detalle.py             # solo valida (detalle_v1)
+    env\\Scripts\\python.exe evaluation/validar_detalle.py --conjunto detalle_v2
+    env\\Scripts\\python.exe evaluation/validar_detalle.py --conjunto detalle_v2 --congelar
 
 Comprobaciones (independientes del backend: se lee el CSV del catálogo directamente):
 1. Esquema de cada ítem (campos, nivel N1–N6, tipos de análisis válidos, periodo AAAA-MM).
@@ -14,7 +16,8 @@ Comprobaciones (independientes del backend: se lee el CSV del catálogo directam
      fin registrado en el catálogo (instantánea del CSV), se informa como ADVERTENCIA, no error;
    - sin periodo: al menos una serie principal sigue vigente (fin >= 2025-06), si no, advertencia.
 5. Casi duplicados frente a las preguntas del golden set v1 (``data/golden_set.jsonl``) con los
-   umbrales de config.yaml (difflib >= 0,80 o Jaccard de palabras >= 0,70) → error.
+   umbrales de config.yaml (difflib >= 0,80 o Jaccard de palabras >= 0,70) → error. Para un
+   conjunto distinto de detalle_v1 (p. ej. el held-out detalle_v2) también frente a detalle_v1.
 
 ``--congelar`` (solo si no hay errores) escribe ``data/detalle_v1.manifest.json`` con el sha256 del
 archivo (canónico: fin de línea LF, ver ``data/.gitattributes``). ``run_detalle.py`` se niega a correr si el sha256 actual no coincide con el manifiesto.
@@ -36,8 +39,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import common  # noqa: E402
 
-SET_PATH = common.eval_path("data", "detalle_v1.jsonl")
-MANIFEST_PATH = common.eval_path("data", "detalle_v1.manifest.json")
+CONJUNTO_DEFECTO = "detalle_v1"
+ESTADOS = {
+    "detalle_v1": "borrador para revisión del asesor",
+    "detalle_v2": "conjunto de prueba (held-out), borrador para revisión del asesor",
+}
+
+
+def rutas_conjunto(nombre: str = CONJUNTO_DEFECTO) -> tuple[Path, Path]:
+    """(ruta del .jsonl, ruta del manifiesto) del conjunto ``nombre``."""
+    return common.eval_path("data", f"{nombre}.jsonl"), common.eval_path("data", f"{nombre}.manifest.json")
+
+
+SET_PATH, MANIFEST_PATH = rutas_conjunto(CONJUNTO_DEFECTO)
 FECHA_REFERENCIA = "2026-10-17"   # fecha con que se resolvieron las frases relativas
 NIVELES = ("N1", "N2", "N3", "N4", "N5", "N6")
 TIPOS = ("evolution", "variation", "point", "comparison", "overview")
@@ -148,7 +162,7 @@ def _palabras(t: str) -> set[str]:
 # Validación
 # ---------------------------------------------------------------------------
 
-def validar(items: list[dict]) -> dict:
+def validar(items: list[dict], conjunto: str = CONJUNTO_DEFECTO) -> dict:
     cat = leer_catalogo()
     errores: list[str] = []
     advertencias: list[str] = []
@@ -229,6 +243,23 @@ def validar(items: list[dict]) -> dict:
                 errores.append(f"{it['id']}: casi duplicado de {g['id']} del golden set v1 "
                                f"(ratio={r:.2f}, jaccard={j:.2f})")
 
+    # Held-out: además, distinto del conjunto de desarrollo detalle_v1.
+    if conjunto != CONJUNTO_DEFECTO:
+        max_sim["ratio_detalle_v1"] = 0.0
+        max_sim["jaccard_detalle_v1"] = 0.0
+        previos = cargar_conjunto(SET_PATH)
+        for it in items:
+            a, pa = _texto(it["pregunta"]), _palabras(it["pregunta"])
+            for g in previos:
+                b, pb = _texto(g["pregunta"]), _palabras(g["pregunta"])
+                r = difflib.SequenceMatcher(None, a, b).ratio()
+                j = len(pa & pb) / len(pa | pb) if pa | pb else 0.0
+                max_sim["ratio_detalle_v1"] = max(max_sim["ratio_detalle_v1"], r)
+                max_sim["jaccard_detalle_v1"] = max(max_sim["jaccard_detalle_v1"], j)
+                if r >= u_ratio or j >= u_jac:
+                    errores.append(f"{it['id']}: casi duplicado de {g['id']} de detalle_v1 "
+                                   f"(ratio={r:.2f}, jaccard={j:.2f})")
+
     por_nivel = {n: sum(1 for i in items if i.get("nivel") == n) for n in NIVELES}
     codigos = sorted({c for i in items for c in relevantes_planos(i)})
     return {"n_items": len(items), "por_nivel": por_nivel, "n_codigos_distintos": len(codigos),
@@ -237,14 +268,27 @@ def validar(items: list[dict]) -> dict:
             "umbrales_similitud": {"ratio": u_ratio, "jaccard": u_jac}}
 
 
-def congelar(informe: dict) -> dict:
-    sha = sha256_canonico(SET_PATH)
+def congelar(informe: dict, conjunto: str = CONJUNTO_DEFECTO) -> dict:
+    set_path, manifest_path = rutas_conjunto(conjunto)
+    sha = sha256_canonico(set_path)
     git = common.git_info()
+    protocolo_extra: list[str] = []
+    if conjunto != CONJUNTO_DEFECTO:
+        protocolo_extra = [
+            "Conjunto de PRUEBA (held-out): redactado después de las corridas de detalle_v1, con "
+            "redacción y temas distintos (indicadores, regiones, commodities y periodos no usados en "
+            "detalle_v1); similitud con detalle_v1 y con el golden set v1 por debajo de los umbrales.",
+            "Para no contaminarlo: no se abrieron golden_set_v2 ni resultados *v2test*, no se comparte "
+            "con quien modifica la plataforma, y se congela y confirma en git ANTES de cualquier "
+            "ejecución del sistema sobre él.",
+            "N1 (tema general): relevantes = series de referencia principales del tema (etiquetado "
+            "amplio); principal_aceptable = las más representativas del tema.",
+        ]
     manifiesto = {
-        "conjunto": "detalle_v1",
-        "archivo": "evaluation/data/detalle_v1.jsonl",
+        "conjunto": conjunto,
+        "archivo": f"evaluation/data/{conjunto}.jsonl",
         "sha256": sha,
-        "estado": "borrador para revisión del asesor",
+        "estado": ESTADOS.get(conjunto, "borrador para revisión del asesor"),
         "fecha_congelado_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "commit_al_congelar": git.get("commit"),
         "rama": git.get("rama"),
@@ -267,32 +311,34 @@ def congelar(informe: dict) -> dict:
             "(medida precisa en N3). N6: relevantes es lista de grupos, uno por concepto.",
             "Frases relativas («últimos seis meses», «desde 2020») resueltas contra la fecha de "
             "referencia, con tolerancia_meses declarada por ítem.",
-        ],
+        ] + protocolo_extra,
     }
-    MANIFEST_PATH.write_text(json.dumps(manifiesto, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    manifest_path.write_text(json.dumps(manifiesto, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifiesto
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--congelar", action="store_true", help="escribe el manifiesto si no hay errores")
+    ap.add_argument("--conjunto", default=CONJUNTO_DEFECTO, help="detalle_v1 (defecto) o detalle_v2")
     a = ap.parse_args()
-    informe = validar(cargar_conjunto())
+    set_path, manifest_path = rutas_conjunto(a.conjunto)
+    informe = validar(cargar_conjunto(set_path), a.conjunto)
     print(json.dumps({k: v for k, v in informe.items()}, ensure_ascii=False, indent=1))
     if informe["errores"]:
         print(f"[DETALLE] {len(informe['errores'])} errores: NO se congela.")
         sys.exit(1)
     if a.congelar:
-        if MANIFEST_PATH.exists():
-            prev = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-            if prev.get("sha256") != sha256_canonico(SET_PATH):
+        if manifest_path.exists():
+            prev = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if prev.get("sha256") != sha256_canonico(set_path):
                 print("[DETALLE] Ya existe un manifiesto con otro sha256: el conjunto congelado no se "
-                      "reescribe. Cree detalle_v2 si las etiquetas cambian.")
+                      "reescribe. Cree un conjunto nuevo si las etiquetas cambian.")
                 sys.exit(2)
             print(f"[DETALLE] ya congelado (sha256={prev['sha256']}); el manifiesto no se reescribe.")
             return
-        m = congelar(informe)
-        print(f"[DETALLE] congelado sha256={m['sha256']} → {MANIFEST_PATH}")
+        m = congelar(informe, a.conjunto)
+        print(f"[DETALLE] congelado sha256={m['sha256']} → {manifest_path}")
 
 
 if __name__ == "__main__":

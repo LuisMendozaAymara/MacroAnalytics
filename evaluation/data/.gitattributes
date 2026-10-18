@@ -1,3 +1,5 @@
 # Conjunto «nivel de detalle»: fin de línea LF fijo para que el sha256 del manifiesto sea estable.
 detalle_v1.jsonl text eol=lf
 detalle_v1.manifest.json text eol=lf
+detalle_v2.jsonl text eol=lf
+detalle_v2.manifest.json text eol=lf

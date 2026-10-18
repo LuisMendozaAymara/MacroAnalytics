@@ -598,8 +598,36 @@ def _rango_vista(resp: dict, code: str, desde: str, hasta: str) -> tuple[str, st
     return ini, fin
 
 
-def verificar_graficos(resp: dict, verdad: Verdad, rel: float) -> tuple[list[dict], list[dict]]:
-    """Devuelve (cifras_graficadas, cifras_descripciones) con su veredicto."""
+def en_rango_mes(fecha: str, ini: str, fin: str, por_mes: bool) -> bool:
+    """¿``fecha`` cae en [ini, fin] (AAAA-MM)? Con ``por_mes`` se compara solo AAAA-MM, de modo que
+    las claves diarias (AAAA-MM-DD) entran. Sin ``por_mes`` (instrumento 1) se compara la cadena
+    completa: «2025-03-14» > «2025-03» y los días del último mes quedaban fuera."""
+    return ini <= (fecha[:7] if por_mes else fecha) <= fin
+
+
+def celdas_heatmap(hm: dict) -> list[str]:
+    """Claves AAAA-MM de las celdas del heatmap con valor, en orden cronológico."""
+    out = []
+    for yi, y in enumerate(hm.get("y") or []):
+        for mi, z in enumerate((hm.get("z") or [])[yi]):
+            if z is not None:
+                out.append(f"{y}-{mi + 1:02d}")
+    return out
+
+
+def verificar_graficos(resp: dict, verdad: Verdad, rel: float,
+                       instrumento: int = 1) -> tuple[list[dict], list[dict]]:
+    """Devuelve (cifras_graficadas, cifras_descripciones) con su veredicto.
+
+    ``instrumento`` = 1 reproduce el instrumento de OE4 tal como se usó en sus corridas.
+    ``instrumento`` >= 2 (run_detalle) agrega dos correcciones de instrumento:
+      (5) heatmap: la descripción se recalcula sobre las celdas MOSTRADAS (con valor), no sobre los
+          años calendario completos: el backend describe el periodo de la consulta (p. ej.
+          2021-10→2026-09) y las celdas fuera de él van vacías;
+      (6) histograma y cascada de series diarias: el filtro de rango compara AAAA-MM (las claves
+          diarias AAAA-MM-DD quedaban fuera del último mes y la verdad salía vacía).
+    """
+    v2 = instrumento >= 2
     desde, hasta = _rango_respuesta(resp)
     meta_g = resp.get("metadata") or {}
     graf: list[dict] = []
@@ -652,18 +680,21 @@ def verificar_graficos(resp: dict, verdad: Verdad, rel: float) -> tuple[list[dic
                         continue
                     f = f"{y}-{mi + 1:02d}"
                     reg_valor(ci, ch, main, f, z, main_t.get(f), "celda_heatmap", vista_v=vista)
-            datos_desc = [v for f, v in main_t.items()
-                          if v is not None and f[:4] in set(hm.get("y") or [])]
+            if v2:
+                datos_desc = [main_t.get(f) for f in celdas_heatmap(hm)]
+            else:
+                datos_desc = [v for f, v in main_t.items()
+                              if v is not None and f[:4] in set(hm.get("y") or [])]
         elif ctype == "histogram":
             vals = (ch.get("series") or [{}])[0].get("values") or []
             vk = verdad.value_kind(main)
             ini, fin = _rango_vista(resp, main, desde, hasta)
             if vk in PCT_KINDS:
                 semantico = [v for f, v in verdad.niveles(main, desde, hasta).items()
-                             if ini <= f <= fin and v is not None]
+                             if en_rango_mes(f, ini, fin, v2) and v is not None]
             else:
                 var = {f: v for f, v in variacion_independiente(verdad.niveles(main, desde, hasta)).items()
-                       if ini <= f <= fin}
+                       if en_rango_mes(f, ini, fin, v2)}
                 vlist = list(var.values())
                 # El primer punto del rango no tiene previo dentro del rango en el backend.
                 semantico = [v for v in vlist[1:] if v is not None]
@@ -700,7 +731,7 @@ def verificar_graficos(resp: dict, verdad: Verdad, rel: float) -> tuple[list[dic
                 reg_valor(ci, ch, main, f, v, esp, "cascada", vista_v=vista)
             # La descripción de la cascada usa las 12 últimas observaciones crudas (niveles).
             ini, fin = _rango_vista(resp, main, desde, hasta)
-            crudo = [v for f, v in verdad.niveles(main, desde, hasta).items() if ini <= f <= fin]
+            crudo = [v for f, v in verdad.niveles(main, desde, hasta).items() if en_rango_mes(f, ini, fin, v2)]
             datos_desc = crudo[-12:]
         else:
             for si, s in enumerate(ch.get("series") or []):

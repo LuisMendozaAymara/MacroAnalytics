@@ -74,3 +74,41 @@ def test_holm_a_mano():
     assert adj["c"] == pytest.approx(0.04)
     assert adj["a"] == pytest.approx(0.04)
     assert adj["d"] is None
+
+
+# --- Instrumento 2: «no verificable» ----------------------------------------------------------
+
+from run_detalle import clasificar_cifras  # noqa: E402
+
+
+def _g(correcta, api):
+    return {"correcta": correcta, "api": api, "chart_type": "line", "codigo": "X", "fecha": "2024-01",
+            "origen": "valor_graficado", "mostrado": 1.0, "causa_probable": None}
+
+
+def _d(correcta, api, ranura="first"):
+    return {"correcta": correcta, "api_recalculado": api, "ranura": ranura, "chart_type": "line",
+            "codigo": "X", "plantilla": "evolucion", "mostrado": "1.00"}
+
+
+def test_sin_verdad_es_no_verificable_en_instrumento_2():
+    graf = [_g(True, 1.0), _g(False, 2.0), _g(False, None), _g(False, None)]
+    descs = [_d(True, 1.0), _d(False, None), _d(False, None, "no_reconocida")]
+    v1 = clasificar_cifras(graf, descs, instrumento=1)
+    assert v1["cifras_graficadas"] == {"n": 4, "incorrectas": 3}
+    assert v1["ranuras_descripcion"] == {"n": 3, "incorrectas": 2, "no_reconocidas": 1}
+    v2 = clasificar_cifras(graf, descs, instrumento=2)
+    assert v2["cifras_graficadas"] == {"n": 2, "incorrectas": 1, "no_verificables": 2, "n_mostradas": 4}
+    assert v2["ranuras_descripcion"] == {"n": 1, "incorrectas": 0, "no_verificables": 2,
+                                         "no_reconocidas": 1, "n_mostradas": 3}
+    motivos = [e["motivo"] for e in v2["ejemplos_no_verificables"]]
+    assert motivos == ["sin_dato_api", "sin_dato_api", "sin_verdad_api", "plantilla_no_reconocida"]
+
+
+def test_solo_no_verificables_no_aplica():
+    rec = {"resultado": "respondida", "plan_ejecutado": {"series": ["A1"]}, "n_vistas": 3,
+           "respuesta_meta": {"series_codes": ["A1"]},
+           "verificacion": {"estado": "ok", **clasificar_cifras([_g(False, None)], [], instrumento=2)}}
+    f = evaluar_item(_item(nivel="N5", relevantes=["A1"], principal_aceptable=["A1"], n_series_min=1,
+                           tipo_esperado=None), rec)
+    assert f["sin_errores_numericos"] is None     # 0 verificables: ni acierto ni error

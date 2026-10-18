@@ -311,6 +311,41 @@ exactitud numérica con el instrumento OE4 (vistas relacionales excluidas) y lat
 bootstrap (10 000 réplicas, semilla 42). Línea base y lectura:
 `results/detalle_v1_antes_RESUMEN.md`.
 
+**Instrumento numérico, versión 2** (`VERSION_INSTRUMENTO` en `run_detalle.py`; las corridas
+originales usaron la versión 1). (a) Una cifra graficada con `api` nula o una ranura de descripción
+con `api_recalculado` nulo (incluida una plantilla no reconocida) es **no verificable**: se informa
+aparte y no entra al denominador ni a las incorrectas. (b) Heatmap: la descripción se recalcula sobre
+las celdas mostradas (periodo de la consulta), no sobre los años calendario completos — en d4_01
+(PN01278PM) el backend describe 2021-10→2026-09 («de 0.42 a 0.14») y la versión 1 comparaba con
+enero de 2021 (0.149): error del instrumento, no de la plataforma. (c) Series diarias: el rango del
+histograma y de la cascada compara AAAA-MM; antes las claves AAAA-MM-DD quedaban fuera y la verdad
+salía vacía (d5_04, PD04637PD). La verdad diaria ya se descargaba con el formato de periodo diario
+`AAAA-M-D` (corrección 1 de OE4). `run_oe4.verificar_graficos(..., instrumento=1)` sigue siendo el
+de OE4.
+
+`reverificar` vuelve a puntuar una corrida guardada desde su `_crudo.json.gz`, sin ejecutar el
+sistema, con la misma caché de la verdad de la corrida; como control recalcula con la versión 1 y
+exige que reproduzca la verificación guardada. Escribe `detalle_v1_<etiqueta>_reverificado_*` (nunca
+sobrescribe los originales):
+
+```powershell
+env\Scripts\python.exe evaluation/run_detalle.py reverificar results/detalle_v1_antes_20261017-232537_02d9fcf.json
+env\Scripts\python.exe evaluation/run_detalle.py reverificar results/detalle_v1_despues_20261018-001840_eb051b5.json
+```
+
+## Nivel de detalle — conjunto de prueba `detalle_v2` (held-out)
+
+`data/detalle_v2.jsonl`: 60 preguntas nuevas (10 por nivel, mismas definiciones y esquema que v1),
+con redacción y temas distintos de v1. **Conjunto de prueba (held-out), borrador para revisión del
+asesor.** Mismo protocolo de etiquetado (solo catálogo CSV + nomenclatura BCRP; en N1 se etiquetan
+en sentido amplio las series de referencia principales del tema), validado con
+`validar_detalle.py --conjunto detalle_v2` (que además exige no ser casi duplicado de detalle_v1) y
+congelado en `data/detalle_v2.manifest.json` y en git **antes** de cualquier ejecución del sistema.
+No se comparte con quien modifica la plataforma. Corridas: `ejecutar --conjunto detalle_v2`; los
+archivos salen como `results/detalle_v2_<etiqueta>_*`. La línea base «antes» se midió con el código
+de `2357779` (antes del refactor) en un worktree temporal con el arnés actual
+(`--commit-instrumento` registra el commit del instrumento).
+
 ## Costos
 
 - Precios por 1M de tokens en `config.yaml` (gpt-4o-mini 0,15/0,60; gpt-4o 2,50/10,00;

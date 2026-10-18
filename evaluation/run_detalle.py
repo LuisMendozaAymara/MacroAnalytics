@@ -6,9 +6,19 @@ Uso (desde la raíz del repositorio):
     env\\Scripts\\python.exe evaluation/run_detalle.py ejecutar --etiqueta antes_llm --modo llm
     env\\Scripts\\python.exe evaluation/run_detalle.py resumen results/detalle_v1_antes_<ts>.json
     env\\Scripts\\python.exe evaluation/run_detalle.py comparar results/A.json results/B.json
+    env\\Scripts\\python.exe evaluation/run_detalle.py ejecutar --etiqueta antes --conjunto detalle_v2
+    env\\Scripts\\python.exe evaluation/run_detalle.py reverificar results/detalle_v1_antes_<ts>.json
 
-Conjunto: ``data/detalle_v1.jsonl`` (60 preguntas, niveles N1–N6), congelado en
-``data/detalle_v1.manifest.json``; el arnés se niega a correr si el sha256 no coincide.
+Conjuntos: ``data/detalle_v1.jsonl`` (desarrollo) y ``data/detalle_v2.jsonl`` (prueba held-out),
+60 preguntas cada uno (N1–N6), congelados en ``data/<conjunto>.manifest.json``; el arnés se niega a
+correr si el sha256 no coincide.
+
+``reverificar``: vuelve a puntuar la exactitud numérica de una corrida guardada a partir de su
+``_crudo.json.gz`` (respuestas completas) SIN volver a ejecutar el sistema, con la versión actual
+del instrumento y la misma caché de la verdad (API BCRPData) de la corrida original. Como control,
+recalcula también con el instrumento 1 y comprueba que reproduce exactamente la verificación
+guardada. Escribe archivos nuevos ``<conjunto>_<etiqueta>_reverificado_<ts>_<commit>``; nunca
+sobrescribe los originales.
 
 Ejecución (en proceso, misma función del endpoint ``POST /query``)
 ------------------------------------------------------------------
@@ -50,6 +60,10 @@ plan cuentan como fallo (la plataforma no llegó a ese nivel de detalle).
   errores/total agregado (IC bootstrap por conglomerados = preguntas). Las vistas relacionales
   (brecha, base 100, doble eje, regresión, rezagos, correlación móvil) quedan FUERA del
   instrumento (transforman los valores) y se cuentan aparte.
+  Instrumento 2 (``VERSION_INSTRUMENTO``): una cifra o ranura cuya verdad no existe (``api`` /
+  ``api_recalculado`` nulo, o plantilla de descripción no reconocida) se cuenta como «no
+  verificable» y queda fuera del denominador, en vez de contarse como incorrecta; además
+  corrige la ventana del heatmap y el rango de las series diarias (ver ``CAMBIOS_INSTRUMENTO``).
 - Latencia p50/p95 (tiempo de pared de ``nl_query``; no incluye la verificación).
 
 ``comparar``: pares por id de pregunta; prueba exacta de McNemar (binomial bilateral sobre los
@@ -90,6 +104,30 @@ METRICAS_BINARIAS = [
     ("relacionales_si_2_series", "Vistas relacionales cuando hay >= 2 series"),
     ("sin_errores_numericos", "Sin cifras incorrectas (gráficos + descripciones)"),
 ]
+
+# Versión del instrumento de exactitud numérica. 1 = el de las corridas originales de detalle_v1.
+VERSION_INSTRUMENTO = 2
+CAMBIOS_INSTRUMENTO = {
+    1: ["run_oe4.verificar_graficos tal como en OE4; toda cifra sin verdad cuenta como incorrecta."],
+    2: [
+        "No verificable: cifra graficada con api nula o ranura de descripción con api_recalculado nulo "
+        "(incluye plantillas no reconocidas) → se cuenta aparte y no entra al denominador.",
+        "Heatmap: la descripción se recalcula sobre las celdas mostradas (periodo de la consulta), no "
+        "sobre los años calendario completos (run_oe4, corrección 5).",
+        "Series diarias: el rango del histograma y de la cascada compara AAAA-MM, de modo que la verdad "
+        "diaria (descargada con el formato de periodo diario AAAA-M-D) entra (run_oe4, corrección 6).",
+    ],
+}
+ARCHIVOS_INSTRUMENTO = ("run_detalle.py", "run_oe4.py", "cifras.py", "common.py", "metrics.py",
+                        "validar_detalle.py")
+
+
+def huella_instrumento(version: int = VERSION_INSTRUMENTO, commit: Optional[str] = None) -> dict:
+    """Versión, cambios y sha256 de los archivos del arnés (identifica el instrumento aunque se
+    ejecute desde otro árbol de trabajo)."""
+    return {"version": version, "cambios": CAMBIOS_INSTRUMENTO[version],
+            "commit_instrumento": commit or common.git_info().get("commit"),
+            "sha256_archivos": {n: common.file_sha256(common.eval_path(n)) for n in ARCHIVOS_INSTRUMENTO}}
 
 
 # ---------------------------------------------------------------------------
@@ -202,9 +240,12 @@ def agregar(filas: list[dict], reps: int, seed: int) -> dict:
                    if (f.get("verificacion") or {}).get("estado") == "ok"]
             den = [((f.get("verificacion") or {}).get(clave) or {}).get("n", 0) for f in fs
                    if (f.get("verificacion") or {}).get("estado") == "ok"]
+            nover = [((f.get("verificacion") or {}).get(clave) or {}).get("no_verificables", 0) for f in fs
+                     if (f.get("verificacion") or {}).get("estado") == "ok"]
             a[clave] = {"incorrectas": int(sum(num)), "total": int(sum(den)),
                         "tasa_error": (sum(num) / sum(den)) if sum(den) else None,
-                        "ic95": _ic_razon(num, den, reps, seed), "preguntas_verificadas": len(num)}
+                        "ic95": _ic_razon(num, den, reps, seed), "preguntas_verificadas": len(num),
+                        "no_verificables": int(sum(nover))}
         a["vistas_relacionales_no_verificadas"] = sum(
             ((f.get("verificacion") or {}).get("vistas_excluidas") or 0) for f in fs)
         a["verificacion_con_error"] = sum(1 for f in fs if (f.get("verificacion") or {}).get("estado") == "error")
@@ -270,39 +311,81 @@ def _vistas(payload: dict, relation_types: tuple) -> list[dict]:
     return out
 
 
-def _verificar(payload: dict, verdad, rel: float, relation_types: tuple) -> dict:
-    """Instrumento OE4 sobre las vistas no relacionales de la respuesta."""
+def es_relacional(ch: dict, relation_types: tuple) -> bool:
+    return bool((ch.get("metadata") or {}).get("relations")) or ch.get("chart_type") in relation_types
+
+
+_CAMPOS_G = ("chart_type", "codigo", "fecha", "origen", "mostrado", "api", "causa_probable")
+_CAMPOS_D = ("chart_type", "codigo", "plantilla", "ranura", "mostrado", "api_recalculado")
+
+
+def clasificar_cifras(graf: list[dict], descs: list[dict], instrumento: int = VERSION_INSTRUMENTO) -> dict:
+    """Conteos de la verificación a partir de los veredictos de ``run_oe4.verificar_graficos``
+    (función pura). Instrumento 1: toda cifra no correcta es incorrecta (comportamiento original).
+    Instrumento >= 2: sin verdad (``api``/``api_recalculado`` nulo) = «no verificable»: fuera del
+    denominador ``n`` y de ``incorrectas``."""
+    malas_g = [g for g in graf if not g["correcta"]]
+    malas_d = [d for d in descs if not d["correcta"]]
+    no_rec = sum(1 for d in descs if d["ranura"] == "no_reconocida")
+    if instrumento < 2:
+        return {
+            "cifras_graficadas": {"n": len(graf), "incorrectas": len(malas_g)},
+            "ranuras_descripcion": {"n": len(descs), "incorrectas": len(malas_d), "no_reconocidas": no_rec},
+            "ejemplos_incorrectas": ([{k: g.get(k) for k in _CAMPOS_G} for g in malas_g[:5]]
+                                     + [{k: d.get(k) for k in _CAMPOS_D} for d in malas_d[:5]]),
+        }
+    nv_g = [g for g in graf if g.get("api") is None]
+    nv_d = [d for d in descs if d.get("api_recalculado") is None]
+    mal_g = [g for g in malas_g if g.get("api") is not None]
+    mal_d = [d for d in malas_d if d.get("api_recalculado") is not None]
+    return {
+        "cifras_graficadas": {"n": len(graf) - len(nv_g), "incorrectas": len(mal_g),
+                              "no_verificables": len(nv_g), "n_mostradas": len(graf)},
+        "ranuras_descripcion": {"n": len(descs) - len(nv_d), "incorrectas": len(mal_d),
+                                "no_verificables": len(nv_d), "no_reconocidas": no_rec,
+                                "n_mostradas": len(descs)},
+        "ejemplos_incorrectas": ([{k: g.get(k) for k in _CAMPOS_G} for g in mal_g[:5]]
+                                 + [{k: d.get(k) for k in _CAMPOS_D} for d in mal_d[:5]]),
+        "ejemplos_no_verificables": (
+            [{**{k: g.get(k) for k in _CAMPOS_G}, "motivo": "sin_dato_api"} for g in nv_g[:5]]
+            + [{**{k: d.get(k) for k in _CAMPOS_D},
+                "motivo": "plantilla_no_reconocida" if d["ranura"] == "no_reconocida" else "sin_verdad_api"}
+               for d in nv_d[:5]]),
+    }
+
+
+def _verificar(payload: dict, verdad, rel: float, relation_types: tuple = (),
+               excluir: Optional[list[bool]] = None, instrumento: int = VERSION_INSTRUMENTO) -> dict:
+    """Instrumento OE4 sobre las vistas no relacionales de la respuesta. ``excluir`` (una bandera
+    por gráfico) reemplaza a ``relation_types`` al reverificar (se usa la marca ``relacional``
+    registrada en la corrida, calculada con los RELATION_TYPES del código medido)."""
     import run_oe4
 
     resp = copy.deepcopy(payload)
     charts = resp.get("charts") or []
-    keep = [c for c in charts if not ((c.get("metadata") or {}).get("relations")
-                                      or c.get("chart_type") in relation_types)]
+    if excluir is None:
+        excluir = [es_relacional(c, relation_types) for c in charts]
+    keep = [c for c, x in zip(charts, excluir) if not x]
     resp["charts"] = keep
     try:
-        graf, descs = run_oe4.verificar_graficos(resp, verdad, rel)
+        graf, descs = run_oe4.verificar_graficos(resp, verdad, rel, instrumento=instrumento)
     except Exception as exc:  # noqa: BLE001 — se registra; no se corrige el backend
         return {"estado": "error", "detalle": f"{type(exc).__name__}: {exc}"[:400],
                 "vistas_excluidas": len(charts) - len(keep)}
-    malas_g = [g for g in graf if not g["correcta"]]
-    malas_d = [d for d in descs if not d["correcta"]]
-    return {
-        "estado": "ok", "vistas_verificadas": len(keep), "vistas_excluidas": len(charts) - len(keep),
-        "cifras_graficadas": {"n": len(graf), "incorrectas": len(malas_g)},
-        "ranuras_descripcion": {"n": len(descs), "incorrectas": len(malas_d),
-                                "no_reconocidas": sum(1 for d in descs if d["ranura"] == "no_reconocida")},
-        "ejemplos_incorrectas": (
-            [{k: g.get(k) for k in ("chart_type", "codigo", "fecha", "origen", "mostrado", "api", "causa_probable")}
-             for g in malas_g[:5]]
-            + [{k: d.get(k) for k in ("chart_type", "codigo", "plantilla", "ranura", "mostrado", "api_recalculado")}
-               for d in malas_d[:5]]),
-    }
+    out = {"estado": "ok", "vistas_verificadas": len(keep), "vistas_excluidas": len(charts) - len(keep)}
+    out.update(clasificar_cifras(graf, descs, instrumento))
+    if instrumento >= 2:
+        out["instrumento"] = instrumento
+    return out
 
 
 def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
-             solo: Optional[list[str]], verificar: bool) -> dict[str, Path]:
-    manifiesto = vd.verificar_congelado()
-    items = vd.cargar_conjunto()
+             solo: Optional[list[str]], verificar: bool, conjunto: str = vd.CONJUNTO_DEFECTO,
+             commit_instrumento: Optional[str] = None) -> dict[str, Path]:
+    set_path, manifest_path = vd.rutas_conjunto(conjunto)
+    manifiesto = vd.verificar_congelado(set_path, manifest_path)
+    items = vd.cargar_conjunto(set_path)
+    instrumento = huella_instrumento(VERSION_INSTRUMENTO, commit_instrumento)
     if solo:
         items = [i for i in items if i["id"] in solo]
     forzado = preparar_entorno(modo, web)
@@ -483,7 +566,7 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
     datos = {
         "etiqueta": etiqueta, "modo": modo, "audiencia": audiencia, "run_id": run_id,
         "inicio_utc": t_ini.isoformat(timespec="seconds"), "fin_utc": ahora().isoformat(timespec="seconds"),
-        "conjunto": {"ruta": "evaluation/data/detalle_v1.jsonl", "sha256": manifiesto["sha256"],
+        "conjunto": {"ruta": f"evaluation/data/{conjunto}.jsonl", "sha256": manifiesto["sha256"],
                      "estado": manifiesto["estado"], "n_items": len(items), "subconjunto": solo},
         "arranque": arranque, "planes_marcados_used_llm": uso_llm,
         "llamadas_openai_reportadas": llamadas,
@@ -496,7 +579,7 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
     corpus = ({"nota": "no aplica (modo sin LLM no usa embeddings)"} if modo == "sin_llm"
               else common.corpus_fingerprint_local())
     prov = common.provenance(corpus=corpus, extra={
-        "fase": "detalle_v1", "etiqueta": etiqueta,
+        "fase": conjunto, "etiqueta": etiqueta,
         "modo": modo, "modo_como_se_fuerza": forzado,
         "audiencia": audiencia, "pausa_s": pausa, "contexto_web": web,
         "ejecucion": "en proceso: main.nl_query(NLQueryRequest, username='eval_detalle'); trazas a BD anuladas",
@@ -506,13 +589,15 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
         "is_openai_available": arranque.get("is_openai_available"),
         "is_rag_available": arranque.get("is_rag_available"),
         "bd_disponible": arranque.get("bd"), "catalogo_fuente": arranque.get("catalogo_fuente"),
-        "verificacion_numerica": ("run_oe4.verificar_graficos (instrumento OE4) con caché propia "
+        "verificacion_numerica": ("run_oe4.verificar_graficos (instrumento OE4, versión "
+                                  f"{VERSION_INSTRUMENTO} de run_detalle) con caché propia "
                                   f"{arranque.get('cache_verdad')}; vistas relacionales excluidas")
         if verificar else "omitida (--sin-verificacion)",
+        "instrumento": instrumento,
         "tolerancia_cifras_relativa": rel_tol, "bootstrap_reps": reps, "semilla": seed,
         "comando": " ".join(sys.argv),
     })
-    rutas = common.save_results(f"detalle_v1_{etiqueta}", datos, prov=prov)
+    rutas = common.save_results(f"{conjunto}_{etiqueta}", datos, prov=prov)
     crudo_path = rutas["json"].with_name(rutas["json"].stem + "_crudo.json.gz")
     with gzip.open(crudo_path, "wt", encoding="utf-8") as f:
         json.dump({"procedencia": {"resultado": rutas["json"].name}, "respuestas": crudos}, f,
@@ -547,7 +632,9 @@ def _celda_err(m: dict) -> str:
         return "n/a"
     ic = m.get("ic95")
     ic_txt = f" [{100 * ic[0]:.1f}–{100 * ic[1]:.1f}]" if ic else ""
-    return f"{m['incorrectas']}/{m['total']} · {100 * m['tasa_error']:.1f} %{ic_txt}"
+    nv = m.get("no_verificables")
+    nv_txt = f" (+{nv} no verificables)" if nv else ""
+    return f"{m['incorrectas']}/{m['total']} · {100 * m['tasa_error']:.1f} %{ic_txt}{nv_txt}"
 
 
 def markdown_resumen(doc: dict, nombre: str) -> str:
@@ -559,8 +646,19 @@ def markdown_resumen(doc: dict, nombre: str) -> str:
             ("series_suficientes", "Series suficientes"), ("periodo_correcto", "Periodo correcto"),
             ("tipo_correcto", "Tipo correcto"), ("vistas_3_6", "Vistas 3–6"),
             ("relacionales_si_2_series", "Relacionales si ≥2 series")]
+    ins = p.get("instrumento") or {}
+    rev = d.get("reverificacion")
     out = [f"# Nivel de detalle — corrida «{d['etiqueta']}» ({d['modo']})", "",
            f"Archivo: `results/{nombre}` · generado por `run_detalle.py` (no editar a mano).", "",
+           f"- Instrumento de exactitud numérica: versión {ins.get('version', 1)} "
+           f"(commit del instrumento `{ins.get('commit_instrumento', p.get('commit_codigo_medido'))}`); "
+           "celdas de cifras «incorrectas/verificables · tasa [IC] (+no verificables)»."]
+    if rev:
+        out += [f"- REVERIFICADO sin volver a ejecutar el sistema: respuestas de `{rev['crudo_original']}` "
+                f"(corrida original `{rev['archivo_original']}`), verdad de la caché `{rev['cache_verdad']}`; "
+                f"control instrumento 1 = original en {rev['control_v1']['coinciden']}/{rev['control_v1']['n']} "
+                f"preguntas; descargas nuevas a la API: {rev['descargas_api_nuevas']}."]
+    out += ["",
            f"- Commit medido: `{p.get('commit_codigo_medido')}` (último commit en backend/frontend: "
            f"`{p.get('ultimo_commit_backend_frontend')}`); código de producción modificado: "
            f"{p['git'].get('codigo_produccion_modificado')}",
@@ -659,6 +757,12 @@ def comparar(ruta_a: Path, ruta_b: Path) -> dict[str, Path]:
         avisos.append(f"Modos distintos ({da['modo']} vs {db['modo']}).")
     if da["audiencia"] != db["audiencia"]:
         avisos.append(f"Audiencias distintas ({da['audiencia']} vs {db['audiencia']}).")
+    va = (A["procedencia"].get("instrumento") or {}).get("version", 1)
+    vb = (B["procedencia"].get("instrumento") or {}).get("version", 1)
+    if va != vb:
+        avisos.append(f"Versiones del instrumento numérico distintas ({va} vs {vb}): la exactitud "
+                      "numérica no es comparable.")
+    conj = Path(da["conjunto"]["ruta"]).stem
     ra = {r["id"]: r for r in da["registros"]}
     rb = {r["id"]: r for r in db["registros"]}
     ids = sorted(set(ra) & set(rb))
@@ -686,16 +790,19 @@ def comparar(ruta_a: Path, ruta_b: Path) -> dict[str, Path]:
     num = {etq: {c: d["agregados"]["Global"][c] for c in ("cifras_graficadas", "ranuras_descripcion")}
            for etq, d in (("a", da), ("b", db))}
     data = {"a": {"archivo": Path(ruta_a).name, "etiqueta": da["etiqueta"],
-                  "commit": A["procedencia"].get("commit_codigo_medido")},
+                  "commit": A["procedencia"].get("commit_codigo_medido"), "instrumento": va},
             "b": {"archivo": Path(ruta_b).name, "etiqueta": db["etiqueta"],
-                  "commit": B["procedencia"].get("commit_codigo_medido")},
+                  "commit": B["procedencia"].get("commit_codigo_medido"), "instrumento": vb},
+            "conjunto": conj,
             "n_pares": len(ids), "avisos": avisos, "binarias": res, "latencia_s": lat,
             "exactitud_numerica": num,
             "metodo": "McNemar exacto (binomial bilateral sobre pares discordantes); Holm entre las "
                       f"{len(METRICAS_BINARIAS)} métricas binarias del nivel Global; por nivel, p sin ajustar."}
     prov = common.provenance(corpus={"nota": "comparación de resultados guardados"},
-                             extra={"fase": "detalle_v1_comparacion", "a": data["a"], "b": data["b"]})
-    rutas = common.save_results(f"detalle_v1_comparacion_{da['etiqueta']}_vs_{db['etiqueta']}", data, prov=prov)
+                             extra={"fase": f"{conj}_comparacion", "a": data["a"], "b": data["b"],
+                                    "instrumento": huella_instrumento()})
+    sufijo = "_reverificado" if da.get("reverificacion") and db.get("reverificacion") else ""
+    rutas = common.save_results(f"{conj}_comparacion_{da['etiqueta']}_vs_{db['etiqueta']}{sufijo}", data, prov=prov)
     md = rutas["json"].with_suffix(".md")
     md.write_text(markdown_comparacion(data), encoding="utf-8")
     rutas["md"] = md
@@ -711,7 +818,8 @@ def markdown_comparacion(data: dict) -> str:
         return "—" if x is None else f"{x:.3f}"
 
     out = [f"# Nivel de detalle — comparación «{a['etiqueta']}» vs «{b['etiqueta']}»", "",
-           f"- A: `{a['archivo']}` (commit `{a['commit']}`)", f"- B: `{b['archivo']}` (commit `{b['commit']}`)",
+           f"- A: `{a['archivo']}` (commit medido `{a['commit']}`, instrumento {a.get('instrumento', 1)})",
+           f"- B: `{b['archivo']}` (commit medido `{b['commit']}`, instrumento {b.get('instrumento', 1)})",
            f"- Pares (misma pregunta): {data['n_pares']}. {data['metodo']}"]
     out += [f"- AVISO: {x}" for x in data["avisos"]]
     out += ["", "## Global", "", "| Métrica | n pares | A | B | empeora (A✔ B✘) | mejora (A✘ B✔) | p McNemar | p Holm |",
@@ -746,6 +854,106 @@ def markdown_comparacion(data: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Reverificación de una corrida guardada (sin volver a ejecutar el sistema)
+# ---------------------------------------------------------------------------
+
+def reverificar(ruta: Path) -> dict[str, Path]:
+    """Vuelve a puntuar la exactitud numérica de ``ruta`` con el instrumento actual, a partir de
+    su ``_crudo.json.gz``. Los demás campos (plan, vistas, latencias) se conservan tal cual."""
+    import httpx
+
+    import run_oe4
+
+    ruta = Path(ruta)
+    doc = json.loads(ruta.read_text(encoding="utf-8"))
+    d = copy.deepcopy(doc["resultados"])
+    if d.get("reverificacion"):
+        raise SystemExit("[DETALLE] El archivo ya es una reverificación: use la corrida original.")
+    conjunto = Path(d["conjunto"]["ruta"]).stem
+    set_path, _ = vd.rutas_conjunto(conjunto)
+    if vd.sha256_canonico(set_path) != d["conjunto"]["sha256"]:
+        raise SystemExit("[DETALLE] El conjunto actual no coincide con el sha256 de la corrida.")
+    items = {i["id"]: i for i in vd.cargar_conjunto(set_path)}
+    crudo_path = ruta.with_name(ruta.stem + "_crudo.json.gz")
+    with gzip.open(crudo_path, "rt", encoding="utf-8") as f:
+        crudos = json.load(f)["respuestas"]
+
+    # Misma «verdad» que la corrida original: su caché de BCRPData (descargas nuevas se cuentan).
+    cache_verdad = d["arranque"].get("cache_verdad")
+    if not cache_verdad:
+        raise SystemExit("[DETALLE] La corrida no registró caché de verdad (¿--sin-verificacion?).")
+    orig_cache = common._cache  # noqa: SLF001
+    common._cache = lambda n: orig_cache(cache_verdad if n == "oe4_bcrp_crudo" else n)  # noqa: SLF001
+    descargas = {"n": 0}
+    get_orig = httpx.get
+
+    def get_contado(*a, **k):
+        descargas["n"] += 1
+        return get_orig(*a, **k)
+
+    httpx.get = get_contado
+    common.add_backend_to_path()
+    from app.catalog.metadata_catalog import get_catalog  # catálogo del CSV (sin BD ni .env)
+
+    verdad = run_oe4.Verdad(get_catalog())
+    cfg = common.load_config()
+    rel_tol = float(cfg["tolerancias"]["cifras_relativa"])
+    reps, seed = int(cfg["oe3"]["bootstrap_reps"]), int(cfg["semilla"])
+    control = {"n": 0, "coinciden": 0, "difieren": []}
+    try:
+        for rec in d["registros"]:
+            original = rec.get("verificacion")
+            if rec.get("resultado") != "respondida" or original is None:
+                continue
+            payload = crudos[rec["id"]]
+            excluir = [bool(v.get("relacional")) for v in rec.get("vistas") or []]
+            if len(excluir) != len(payload.get("charts") or []):
+                raise SystemExit(f"[DETALLE] {rec['id']}: vistas registradas != gráficos del crudo.")
+            v1 = _verificar(payload, verdad, rel_tol, excluir=excluir, instrumento=1)
+            control["n"] += 1
+            if v1 == original:
+                control["coinciden"] += 1
+            else:
+                control["difieren"].append(rec["id"])
+            rec["verificacion_original"] = original
+            rec["verificacion"] = _verificar(payload, verdad, rel_tol, excluir=excluir,
+                                             instrumento=VERSION_INSTRUMENTO)
+            rec["banderas"] = evaluar_item(items[rec["id"]], rec)
+    finally:
+        httpx.get = get_orig
+        common._cache = orig_cache  # noqa: SLF001
+
+    d["agregados"] = agregar(d["registros"], reps, seed)
+    d["reverificacion"] = {
+        "archivo_original": ruta.name, "sha256_original": common.file_sha256(ruta),
+        "crudo_original": crudo_path.name, "sha256_crudo": common.file_sha256(crudo_path),
+        "cache_verdad": cache_verdad, "descargas_api_nuevas": descargas["n"],
+        "control_v1": control,
+        "nota": ("Exactitud numérica recalculada con el instrumento actual sobre las respuestas "
+                 "guardadas; plan, vistas, latencias y resultados no cambian (no se ejecutó el sistema). "
+                 "verificacion_original conserva la verificación de la corrida. control_v1: el instrumento 1 "
+                 "reproduce la verificación original (misma verdad y catálogo)."),
+    }
+    prov = copy.deepcopy(doc["procedencia"])
+    prov["procedencia_reverificacion"] = {
+        "fecha_utc": ahora().isoformat(timespec="seconds"), "git": common.git_info(),
+        "comando": " ".join(sys.argv), "catalogo_verdad": "CSV local (get_catalog, sin BD)",
+    }
+    prov["instrumento"] = huella_instrumento()
+    prov["verificacion_numerica"] = (f"run_oe4.verificar_graficos, instrumento {VERSION_INSTRUMENTO} "
+                                     f"(reverificación), caché {cache_verdad}; vistas relacionales excluidas")
+    rutas = common.save_results(f"{conjunto}_{d['etiqueta']}_reverificado", d, prov=prov)
+    md = rutas["json"].with_suffix(".md")
+    md.write_text(markdown_resumen(json.loads(rutas["json"].read_text(encoding="utf-8")), rutas["json"].name),
+                  encoding="utf-8")
+    rutas["md"] = md
+    print(f"[DETALLE] control instrumento 1: {control['coinciden']}/{control['n']} coinciden "
+          f"(difieren: {control['difieren']}); descargas nuevas: {descargas['n']}")
+    print(f"[DETALLE] reverificado → {rutas['json']}\n[DETALLE] resumen → {md}")
+    return rutas
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -760,6 +968,11 @@ def main() -> None:
     e.add_argument("--web", action="store_true", help="habilita el contexto web (apagado por defecto)")
     e.add_argument("--solo", default=None, help="ids separados por comas (depuración)")
     e.add_argument("--sin-verificacion", action="store_true", help="omite la verificación numérica OE4")
+    e.add_argument("--conjunto", default=vd.CONJUNTO_DEFECTO, help="detalle_v1 (defecto) o detalle_v2")
+    e.add_argument("--commit-instrumento", default=None,
+                   help="commit del arnés cuando se ejecuta desde otro árbol (p. ej. un worktree del código medido)")
+    v = sub.add_parser("reverificar", help="vuelve a puntuar la exactitud numérica desde el _crudo.json.gz")
+    v.add_argument("archivo", type=Path)
     r = sub.add_parser("resumen", help="regenera el markdown de una corrida guardada")
     r.add_argument("archivo", type=Path)
     r.add_argument("--salida", type=Path, default=None)
@@ -776,7 +989,10 @@ def main() -> None:
 
     if a.accion == "ejecutar":
         ejecutar(a.etiqueta, a.modo, a.audiencia, a.pausa, a.web,
-                 [x.strip() for x in a.solo.split(",")] if a.solo else None, not a.sin_verificacion)
+                 [x.strip() for x in a.solo.split(",")] if a.solo else None, not a.sin_verificacion,
+                 conjunto=a.conjunto, commit_instrumento=a.commit_instrumento)
+    elif a.accion == "reverificar":
+        reverificar(_ruta(a.archivo))
     elif a.accion == "resumen":
         src = _ruta(a.archivo)
         doc = json.loads(src.read_text(encoding="utf-8"))
