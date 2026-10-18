@@ -930,11 +930,18 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
             arranque["bm25_precalentado"] = type(exc).__name__
         arranque["is_openai_available"] = bool(is_openai_available())
         arranque["is_rag_available"] = bool(is_rag_available())
-        import app.nlq.temporal as temporal_mod
-
-        info_cache["sistema_al_iniciar"] = await inspeccionar_cache_periodos(temporal_mod, dbmod, items)
-        info_cache["descripcion"] = instalar_cache_periodos(temporal_mod, cache_periodos, periodos_pregunta,
-                                                            stats_cache)
+        try:
+            import app.nlq.temporal as temporal_mod
+        except ModuleNotFoundError:
+            # Código anterior a la resolución de periodos por API (p. ej. 2357779): no hay
+            # caché de periodos que inspeccionar ni aislar.
+            temporal_mod = None
+        if temporal_mod is None:
+            info_cache["descripcion"] = "sin caché de periodos (código medido anterior a app.nlq.temporal)"
+        else:
+            info_cache["sistema_al_iniciar"] = await inspeccionar_cache_periodos(temporal_mod, dbmod, items)
+            info_cache["descripcion"] = instalar_cache_periodos(temporal_mod, cache_periodos, periodos_pregunta,
+                                                                stats_cache)
         esperado = modo == "llm"
         if arranque["is_openai_available"] != esperado:
             raise SystemExit(f"[DETALLE] modo={modo} pero is_openai_available()="
