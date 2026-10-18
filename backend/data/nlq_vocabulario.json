@@ -52,6 +52,7 @@
     "turistas": ["arribos hospedaje"],
     "electricidad": ["electrica", "energia electrica"],
     "luz": ["energia electrica"],
+    "generacion": ["produccion"],
     "recaudacion": ["ingresos tributarios"],
     "impuestos": ["ingresos tributarios", "tributos"],
     "pensiones": ["sistema privado de pensiones"],
