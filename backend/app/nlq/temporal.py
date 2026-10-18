@@ -579,6 +579,7 @@ sobre estadísticas del Perú publicadas por el BCRP, salvo que la expresión di
 Responde SOLO el JSON pedido:
 - desde/hasta en formato AAAA-MM (mes de inicio y de fin, inclusive);
 - si el periodo sigue en curso a la fecha de hoy: en_curso=true y hasta="";
+- etiqueta: nombre de la entidad o del evento (p. ej. «Gobierno de …», «Pandemia de COVID-19 en el Perú»), sin el indicador económico de la consulta;
 - fuentes: 1 a 3 páginas consultadas (título y URL);
 - si la expresión es ambigua o no puedes verificarla: resoluble=false y explica en nota.
 """
@@ -659,6 +660,7 @@ async def _llm_resolve(expression: str, query_text: str) -> tuple[Optional[Resol
         response = await client.responses.create(
             model=model,
             tools=[{"type": "web_search", "search_context_size": "low"}],
+            tool_choice="required",  # verificar con la web, no solo con la memoria del modelo
             input=[
                 {"role": "system", "content": _PERIOD_SYSTEM},
                 {"role": "user", "content": user},
@@ -672,6 +674,10 @@ async def _llm_resolve(expression: str, query_text: str) -> tuple[Optional[Resol
             period.method = "web"
             if not period.sources:
                 period.sources = _response_sources(response)[:3]
+            if not period.sources:
+                # Sin fuentes no hay verificación: no se usa ni se guarda en la caché.
+                warn(f"Periodo «{expression}» sin fuentes verificables; se pedirá el rango.")
+                period = None
         return period, _usage(response)
     except Exception as exc:
         from app.nlq.llm_orchestrator import is_provider_error
@@ -694,6 +700,10 @@ async def _llm_resolve(expression: str, query_text: str) -> tuple[Optional[Resol
     )
     data = json.loads(response.choices[0].message.content or "{}")
     period = _validate_resolution(data, expression)
+    if period is not None and period.ongoing:
+        # Sin búsqueda web no se acepta un periodo en curso: la memoria del modelo no
+        # sabe quién gobierna hoy.
+        period = None
     if period is not None:
         period.method = "modelo"
     return period, _usage(response)
