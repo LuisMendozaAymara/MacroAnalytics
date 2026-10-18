@@ -189,11 +189,13 @@ def decide_analysis(frame: QueryFrame, concepts: list[ConceptCandidates], select
     """Tipo de análisis coherente con el número de series y lo pedido."""
     from app.nlq.frame import analysis_hint
 
-    if n_series >= 2:
-        if frame.overview or any(cc.concept.is_theme or cc.analysis == "overview" for cc in concepts):
+    if n_series == 2:
+        # Dos indicadores nombrados se comparan aunque el LLM marque «panorama» (el
+        # panorama es de 3 a 6 series); un tema del catálogo o un desglose sí es panorama.
+        if any(cc.concept.is_theme or cc.analysis == "overview" for cc in concepts):
             return "overview"
-        if n_series == 2:
-            return "comparison"
+        return "comparison"
+    if n_series >= 3:
         return "overview"
     if len(concepts) == 1 and concepts[0].analysis in ("point", "variation"):
         return concepts[0].analysis
@@ -208,19 +210,144 @@ def decide_analysis(frame: QueryFrame, concepts: list[ConceptCandidates], select
     return frame.analysis_type if frame.analysis_type in ("point", "variation") else "evolution"
 
 
+def _name_toks(code: str) -> frozenset[str]:
+    from app.catalog import series_ranker as sr
+
+    f = sr.get_index().features.get(code)
+    return f.name_toks if f is not None else frozenset()
+
+
+def _same_reading(a: str, b: str) -> bool:
+    """Misma lectura de un indicador: el nombre de una contiene al de la otra
+    («Consumo Privado» y «Demanda Interna - Consumo Privado»; otra frecuencia o unidad)."""
+    ta, tb = _name_toks(a), _name_toks(b)
+    return bool(ta and tb) and (ta <= tb or tb <= ta)
+
+
+def _concept_fit(cc: ConceptCandidates, code: str, frame: QueryFrame) -> float:
+    """Cobertura del texto del concepto por la serie (ranker de metadatos)."""
+    from app.catalog import series_ranker as sr
+    from app.nlq.frame import concept_intent
+
+    cand = next((c for c in cc.candidates if c.code == code), None)
+    if cand is not None and cand.coverage:
+        return cand.coverage
+    try:
+        ranked = sr.rank(cc.concept.search_text(), limit=1, restrict=[code],
+                         intent=concept_intent(cc.concept, None))
+    except Exception:
+        return 0.0
+    return ranked[0].coverage if ranked else 0.0
+
+
+def _covering_replacement(cc: ConceptCandidates, code: str, used: set[str],
+                          df: str, dt: str) -> Optional[str]:
+    """Candidata del MISMO concepto con datos en el periodo y la misma lectura."""
+    from app.nlq.coverage import covers_period
+
+    for cand in cc.candidates:
+        c = cand.code
+        if c in used or c == code or covers_period(c, df, dt) is not True:
+            continue
+        if _same_reading(code, c):
+            return c
+    return None
+
+
+def _next_for_concept(cc: ConceptCandidates, used: set[str], frame: QueryFrame) -> Optional[str]:
+    """Siguiente candidata con confianza del concepto, distinta de las ya usadas (ni la
+    misma serie en otra frecuencia o unidad)."""
+    from app.catalog import series_ranker as sr
+
+    for cand in cc.candidates:
+        c = cand.code
+        if c in used or any(_same_reading(c, u) for u in used):
+            continue
+        if _concept_fit(cc, c, frame) >= sr.CONFIDENT_COVERAGE:
+            return c
+    return None
+
+
+def assign_concept_series(
+    frame: QueryFrame,
+    concepts: list[ConceptCandidates],
+    selection: Selection,
+) -> tuple[list[list[str]], list[str]]:
+    """Series por concepto (1:1 con el orden de la pregunta) y notas.
+
+    - Variante mensual cuando el concepto no fija frecuencia, geografía ni tema.
+    - Una serie sin datos en el periodo se cambia por otra candidata del MISMO concepto y
+      la misma lectura que sí los tenga (antes se quitaba y el concepto quedaba sin serie).
+    - Si dos conceptos eligen la misma serie, la conserva el que mejor la describe y el
+      otro toma su siguiente candidata con confianza (o queda sin serie, con aviso).
+    """
+    from app.nlq.coverage import covers_period
+
+    p = frame.period
+    per_concept: list[list[str]] = []
+    for cc, codes in zip(concepts, selection.codes):
+        plain = not (cc.concept.frequency or cc.concept.departments or cc.concept.is_theme
+                     or cc.concept.regional_breakdown)
+        chosen: list[str] = []
+        for code in codes:
+            c = prefer_monthly(code) if plain else code
+            if c not in chosen:
+                chosen.append(c)
+        per_concept.append(chosen)
+    notes: list[str] = []
+    multi = len(concepts) >= 2
+    used: set[str] = set()
+    owner: dict[str, int] = {}
+    for i, cc in enumerate(concepts):
+        out: list[str] = []
+        for code in per_concept[i]:
+            if multi and covers_period(code, p.date_from, p.date_to) is False:
+                alt = _covering_replacement(cc, code, used | set(out), p.date_from, p.date_to)
+                if alt is not None:
+                    debug(f"Cobertura por concepto: {code} → {alt} («{cc.concept.text}»)")
+                    code = alt
+            if code in used:
+                j = owner[code]
+                if _concept_fit(cc, code, frame) > _concept_fit(concepts[j], code, frame) + 0.05:
+                    # Este concepto describe mejor la serie: el anterior busca otra.
+                    per_concept[j] = [c for c in per_concept[j] if c != code]
+                    alt = _next_for_concept(concepts[j], used | set(out), frame)
+                    if alt is not None:
+                        per_concept[j].append(alt)
+                        used.add(alt)
+                        owner[alt] = j
+                    owner[code] = i
+                    out.append(code)
+                continue
+            out.append(code)
+            used.add(code)
+            owner[code] = i
+        per_concept[i] = out
+    if multi:
+        for i, cc in enumerate(concepts):
+            if per_concept[i]:
+                continue
+            alt = _next_for_concept(cc, used, frame) if cc.candidates else None
+            if alt is not None and any(c.code == alt for c in cc.candidates[:3]):
+                per_concept[i] = [alt]
+                used.add(alt)
+                continue
+            notes.append(f"No encontré en el catálogo del BCRP una serie para «{cc.concept.mention or cc.concept.text}».")
+    return per_concept, notes
+
+
 def build_result(
     frame: QueryFrame,
     concepts: list[ConceptCandidates],
     selection: Selection,
 ) -> Optional[OrchestrationResult]:
     """Une las series elegidas (en el orden de los conceptos) y valida el plan."""
+    per_concept, missing_notes = assign_concept_series(frame, concepts, selection)
     series: list[str] = []
-    for cc, codes in zip(concepts, selection.codes):
+    for codes in per_concept:
         for code in codes:
-            chosen = code if cc.concept.frequency or cc.concept.departments or cc.concept.is_theme \
-                or cc.concept.regional_breakdown else prefer_monthly(code)
-            if chosen not in series:
-                series.append(chosen)
+            if code not in series:
+                series.append(code)
     valid, invalid = validate_codes(series)
     if invalid:
         debug(f"Códigos descartados en la validación (no están en el catálogo): {invalid}")
@@ -251,6 +378,21 @@ def build_result(
         decide_analysis(frame, concepts, selection, len(outcome.series))
     )
     outcome = dedupe_series(outcome)
+    n_before = len(outcome.series)
     outcome = enforce_coverage(frame.query, outcome)
+    if len(outcome.series) != n_before and len(outcome.series) >= 2:
+        # La cobertura quitó series: el tipo se decide con las que quedan.
+        outcome.analysis_type = validate_analysis_type(
+            decide_analysis(frame, concepts, selection, len(outcome.series))
+        )
     point_if_single_period(frame.query, outcome)
+    if missing_notes and outcome.series:
+        note = " ".join(missing_notes)
+        outcome.period_note = f"{note} {outcome.period_note}" if outcome.period_note else note
+    # Series por concepto (en el orden de la pregunta): las guarda la caché de planes.
+    outcome.trace = {"series_por_concepto": [
+        [c for c in codes if c in outcome.series] for codes in per_concept
+    ]}
+    if missing_notes:
+        outcome.trace["conceptos_sin_serie"] = missing_notes
     return outcome

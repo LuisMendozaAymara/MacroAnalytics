@@ -98,6 +98,8 @@ class QueryFrame:
     interpretation: str = ""
     source: str = "reglas"  # reglas | llm
     usage: dict = field(default_factory=dict)
+    # Ajustes deterministas aplicados a los conceptos del LLM (para la traza).
+    adjustments: list[str] = field(default_factory=list)
 
     def to_trace(self) -> dict:
         """Versión serializable para metadatos y trazas (sin objetos internos)."""
@@ -711,6 +713,99 @@ def catalog_categories_line() -> str:
 _CATEGORIES_LINE: Optional[str] = None
 
 
+# «como porcentaje del PBI», «en % del producto»: calificador del tipo de valor, no un
+# concepto aparte (constante del idioma).
+_PCT_GDP_RE = re.compile(
+    r"\b(?:como\s+)?(?:porcentaje|proporcion|ratio|%)\s+(?:del|de\s+la|sobre\s+el)\s+"
+    r"(pbi|producto(?:\s+bruto\s+interno)?|economia)\b"
+)
+
+
+def _content_prefixes(text: str) -> list[str]:
+    """Palabras de contenido de un texto (raíz de 5 letras), para comparar menciones."""
+    from app.catalog import series_ranker as sr
+
+    return [t[:5] for t in sr.tokens(text) if len(t) > 2 and not t.isdigit()]
+
+
+def _mention_in_query(mention: str, query_prefixes: set[str]) -> bool:
+    """La mención es (casi) literal: más de la mitad de sus palabras están en la consulta."""
+    words = _content_prefixes(mention)
+    if not words:
+        return True
+    return sum(1 for w in words if w in query_prefixes) / len(words) > 0.5
+
+
+def _text_covers_mention(text: str, mention: str) -> float:
+    words = set(_content_prefixes(mention))
+    if not words:
+        return 0.0
+    return len(words & set(_content_prefixes(text))) / len(words)
+
+
+def consolidate_concepts(query: str, concepts: list[Concept]) -> tuple[list[Concept], list[str]]:
+    """Ajustes deterministas a los conceptos del LLM (devuelve conceptos y notas).
+
+    1. «X como porcentaje del PBI»: el PBI es el tipo de valor de X, no un concepto.
+    2. Si la pregunta NO es general (forma «¿cómo le va a…?», «situación de…»), el LLM
+       no debe ampliar un indicador nombrado a un panorama:
+       a) se descartan los conceptos cuya mención no está en la pregunta, si alguno sí
+          lo está («¿cómo se comportó el subsector agrícola?» no pide exportaciones);
+       b) varios conceptos con la MISMA mención se reducen al que la nombra
+          («Consumo interno de cemento» → solo el consumo interno de cemento).
+    3. Conceptos repetidos (mismo texto y calificadores) se quitan.
+    """
+    notes: list[str] = []
+    out = list(concepts)
+    qn = temporal.normalize_text(query)
+    m = _PCT_GDP_RE.search(qn)
+    if m and len(out) >= 2:
+        span = set(_content_prefixes(m.group(1)))
+        kept = [c for c in out
+                if not (set(_content_prefixes(c.mention or c.text)) or {""}) <= span]
+        if kept and len(kept) < len(out):
+            for c in kept:
+                if not c.value_kind:
+                    c.value_kind = "porcentaje_pbi"
+            notes.append("porcentaje del PBI como tipo de valor")
+            out = kept
+    if len(out) >= 2 and not is_general_form(query):
+        qp = set(_content_prefixes(query))
+        literal = [c for c in out if _mention_in_query(c.mention or c.text, qp)]
+        if literal and len(literal) < len(out):
+            notes.append(f"descartados {len(out) - len(literal)} conceptos no nombrados")
+            out = literal
+        by_mention: dict[str, list[Concept]] = {}
+        for c in out:
+            by_mention.setdefault(" ".join(_content_prefixes(c.mention or c.text)), []).append(c)
+        reduced: list[Concept] = []
+        for c in out:
+            group = by_mention[" ".join(_content_prefixes(c.mention or c.text))]
+            if len(group) < 2:
+                reduced.append(c)
+                continue
+            best = max(group, key=lambda x: (_text_covers_mention(x.text, x.mention), -group.index(x)))
+            if _text_covers_mention(best.text, best.mention) < 0.6:
+                reduced.append(c)  # ninguno es el indicador nombrado: se respeta el LLM
+            elif c is best:
+                reduced.append(c)
+        if len(reduced) < len(out):
+            notes.append(f"una mención ampliada a {len(out)} conceptos se redujo a {len(reduced)}")
+            out = reduced
+    seen: set[tuple] = set()
+    unique: list[Concept] = []
+    for c in out:
+        key = (temporal.normalize_text(c.text), c.currency, tuple(c.departments), c.frequency,
+               c.value_kind, temporal.normalize_text(c.component), c.reading, c.regional_breakdown)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(c)
+    if len(unique) < len(out):
+        notes.append("conceptos repetidos")
+    return unique, notes
+
+
 def frame_from_llm_data(query: str, data: dict) -> QueryFrame:
     """Valida la salida del LLM y la convierte en ``QueryFrame`` (descarta valores
     fuera de los dominios permitidos)."""
@@ -736,6 +831,7 @@ def frame_from_llm_data(query: str, data: dict) -> QueryFrame:
             component=str(raw.get("componente") or "")[:120],
             reading=raw.get("lectura") if raw.get("lectura") in ("cotizacion", "produccion") else "",
         ))
+    concepts, adjustments = consolidate_concepts(query, concepts)
     p = data.get("periodo") or {}
     rule_dates = temporal.detect_explicit_dates(query)
     # La expresión de entidad se acepta solo si el idioma confirma que la pregunta tiene
@@ -782,6 +878,7 @@ def frame_from_llm_data(query: str, data: dict) -> QueryFrame:
         in_domain=bool(data.get("en_dominio", True)),
         interpretation=str(data.get("interpretacion") or "")[:600],
         source="llm",
+        adjustments=adjustments,
     )
 
 

@@ -258,6 +258,9 @@ class RankerIndex:
     # … (EMBIG) - <país>»): son el nombre de la familia, no un sub-ítem.
     group_common: dict[str, frozenset[str]] = field(default_factory=dict)
     popularity: dict[str, int] = field(default_factory=dict)
+    # Miembros de un desglose que publica su «Total» en el mismo cuadro («Cheques
+    # rechazados - Monto - BCI Perú» frente a «… - Monto - Total»): sub-ítems del total.
+    breakdown_members: frozenset[str] = frozenset()
 
     def idf(self, tok: str) -> float:
         return math.log(1.0 + self.n / (1.0 + self.df.get(tok, 0)))
@@ -442,6 +445,8 @@ def _build_index(catalog) -> RankerIndex:
                 toks = tokens(chunk)
                 bigrams.update(zip(toks, toks[1:]))
 
+    breakdown_members = _breakdown_members(raw)
+
     # Familias regionales: mismas series en distintos departamentos (columna Geografía=RE).
     families: dict[tuple[str, str, str], dict[str, str]] = defaultdict(dict)
     family_of: dict[str, tuple[str, str, str]] = {}
@@ -484,7 +489,32 @@ def _build_index(catalog) -> RankerIndex:
         group_common={
             code: group_common[raw[code][2]] for code in features if raw[code][2] in group_common
         },
+        breakdown_members=breakdown_members,
     )
+
+
+def _breakdown_members(raw: dict[str, tuple]) -> frozenset[str]:
+    """Series que son un miembro de un desglose «X - <miembro>» cuyo cuadro publica
+    también «X - Total» (misma frecuencia y paréntesis): instituciones, rubros, etc.
+
+    Sirve para no tratar como «dato del país» a un miembro cuyo nombre contiene el país
+    («BCI Perú» es un banco): el agregado del desglose es su «Total»."""
+    markers = vocabulary().aggregate_markers
+    members: dict[tuple, list[tuple[str, bool]]] = defaultdict(list)
+    for code, (meta, raw_name, group_key) in raw.items():
+        name_n = norm(raw_name)
+        parens = " ".join(_PAREN_RE.findall(name_n))
+        segs = [s.strip() for s in _PAREN_RE.sub(" ", name_n).split(" - ") if s.strip()]
+        if len(segs) < 2:
+            continue
+        key = (group_key, meta.frequency, " - ".join(segs[:-1]), parens)
+        last = token_set(segs[-1])
+        members[key].append((code, bool(last) and last <= markers))
+    out: set[str] = set()
+    for rows in members.values():
+        if len(rows) >= 2 and any(is_total for _c, is_total in rows):
+            out.update(c for c, is_total in rows if not is_total)
+    return frozenset(out)
 
 
 _index_lock = threading.Lock()
@@ -1076,10 +1106,16 @@ def score_series(
             # Solo el agregado («Total») de una familia con varios departamentos vale
             # como dato nacional.
             score -= 0.18
+        else:
+            # El «Total» de un cuadro por departamentos (Geografía RE) vale como dato
+            # nacional solo si no hay una serie nacional (Geografía PE) equivalente.
+            score -= 0.05
 
     # País propio: entre variantes por país («EMBIG - Perú», «… - Argentina»), la del
-    # Perú responde a una consulta que no nombra otro país (catálogo del BCRP).
-    if voc.home_country and voc.home_country in f.name_toks and not intent.foreign:
+    # Perú responde a una consulta que no nombra otro país (catálogo del BCRP). No si el
+    # país es parte del nombre de un miembro de un desglose con su «Total» (un banco).
+    if (voc.home_country and voc.home_country in f.name_toks and not intent.foreign
+            and f.code not in idx.breakdown_members):
         score += 0.08
     # Variante de consenso (unidad/moneda con que el catálogo publica más ese nombre).
     score += 0.03 * idx.variant_share.get(f.code, 0.0)
