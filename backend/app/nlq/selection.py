@@ -42,6 +42,10 @@ Eliges series estadísticas del BCRP para responder una pregunta. Para cada conc
 recibes una lista de candidatas recuperadas del catálogo (ordenadas por pertinencia según \
 sus metadatos). Reglas:
 - Elige SOLO códigos de la lista de ESE concepto; nunca inventes códigos.
+- La columna rec marca con «*» la serie recomendada por los metadatos del catálogo. \
+Consérvala salvo que contradiga un calificador explícito de la pregunta (moneda, \
+departamento, frecuencia, tipo de valor, componente o entidad). No cambies a una serie \
+trimestral o anual, a otra unidad o a un sub-ítem si la pregunta no lo pide.
 - Elige la serie que mide exactamente lo pedido con sus calificadores (moneda, \
 departamento, frecuencia, tipo de valor, componente). Si no hay calificadores, prefiere la \
 serie agregada de referencia del concepto (nacional, mensual, vigente) y no un sub-ítem.
@@ -74,18 +78,23 @@ def _concept_block(i: int, cc: ConceptCandidates) -> str:
     lines = [
         f"Concepto {i}: «{c.text}» ({'; '.join(quals) or 'sin calificadores'}); "
         f"máximo {max(1, cc.max_pick)} serie(s).",
-        "codigo|nombre|grupo|categoria|unidad|frecuencia|desde|hasta|geo",
+        "codigo|rec|nombre|grupo|categoria|unidad|frecuencia|desde|hasta|geo",
     ]
-    for cand in cc.candidates[:15]:
+    limit = 15 if c.is_theme or cc.max_pick > 1 else 8
+    for cand in cc.candidates[:limit]:
         r = cand.row()
-        lines.append("|".join(str(r.get(k, "")) for k in (
-            "code", "name", "group", "category", "unit", "frequency", "start", "end", "geo"
-        )))
+        rec = "*" if cand.code in cc.pick else ""
+        lines.append("|".join([str(r.get("code", "")), rec] + [str(r.get(k, "")) for k in (
+            "name", "group", "category", "unit", "frequency", "start", "end", "geo"
+        )]))
     return "\n".join(lines)
 
 
 def selection_schema(concepts: list[ConceptCandidates]) -> dict[str, Any]:
-    codes = sorted({c.code for cc in concepts for c in cc.candidates[:15]})
+    codes = sorted({
+        c.code for cc in concepts
+        for c in cc.candidates[: 15 if cc.concept.is_theme or cc.max_pick > 1 else 8]
+    })
     return {
         "type": "object",
         "additionalProperties": False,

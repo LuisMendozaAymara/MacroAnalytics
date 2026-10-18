@@ -261,6 +261,24 @@ def test_como_maximo_dos_llamadas_y_prompt_sin_codigos_en_la_comprension(monkeyp
     assert set(r.trace["etapas_ms"]) >= {"comprension", "periodo", "recuperacion", "seleccion"}
 
 
+def test_busqueda_con_mencion_y_reformulacion(monkeypatch):
+    """Una reformulación del LLM con palabras ajenas al catálogo no deja al concepto sin
+    candidatas: la mención literal del usuario también se busca, y la recomendada por
+    los metadatos va marcada en el prompt de selección."""
+    fake = llm_falso.install(monkeypatch, llm_falso.FakeOpenAI(
+        frame=llm_falso.frame_data([{
+            "mencion": "el tipo de cambio",
+            "indicador": "cotización del sol frente a la divisa estadounidense en plaza",
+        }]),
+        selection=llm_falso.first_candidates,
+    ))
+    r = _plan("¿A cuánto anda el tipo de cambio?")
+    assert isinstance(r, orch.OrchestrationResult)
+    assert r.series == ["PN01207PM"] and r.analysis_type == "evolution"
+    prompt = next(c for c in fake.calls if c["kind"] == "seleccion_series")["messages"][-1]["content"]
+    assert "codigo|rec|" in prompt and "PN01207PM|*|" in prompt
+
+
 def test_si_la_seleccion_falla_decide_el_ranker(monkeypatch):
     def rompe(enum, user):
         raise RuntimeError("fallo simulado")

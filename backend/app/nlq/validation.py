@@ -200,8 +200,11 @@ def decide_analysis(frame: QueryFrame, concepts: list[ConceptCandidates], select
     hint = analysis_hint(frame.query)
     if hint:
         return hint
-    if selection.used_llm and selection.analysis_type in ("evolution", "variation", "point"):
+    if selection.used_llm and selection.analysis_type == "variation":
+        # «point» lo deciden las reglas (un mes concreto); el LLM lo sobreusaba.
         return selection.analysis_type
+    if frame.source == "llm":
+        return "variation" if frame.analysis_type == "variation" else "evolution"
     return frame.analysis_type if frame.analysis_type in ("point", "variation") else "evolution"
 
 

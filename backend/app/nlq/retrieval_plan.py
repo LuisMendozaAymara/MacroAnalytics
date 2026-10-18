@@ -172,36 +172,65 @@ def _coverage_order(codes: list[str], frame: QueryFrame) -> list[str]:
     return codes
 
 
+def _search_texts(c: Concept) -> list[str]:
+    """Textos de búsqueda del concepto: la reformulación (LLM) y la mención literal del
+    usuario. La mención conserva las palabras con que el catálogo suele nombrar la serie
+    («tipo de cambio»); la reformulación aporta vocabulario técnico cuando el usuario no
+    lo usa («morosidad» → «cartera atrasada»)."""
+    texts = [c.search_text()]
+    mention = (c.mention or "").strip()
+    if mention and sr.norm(mention) != sr.norm(c.text) and sr.parse_query(mention).groups:
+        texts.append(mention)
+    return texts
+
+
 def _indicator(cc: ConceptCandidates, frame: QueryFrame, retrieval: list[str]) -> None:
+    from dataclasses import replace
+
+    from app.analysis.rag import reciprocal_rank_fusion
+
     c = cc.concept
     period = _period_tuple(frame)
-    intent = concept_intent(c, period)
     # 1) Metadatos solos: si el concepto tiene lectura dominante en el catálogo, esa es
-    #    la referencia (la señal léxica de BM25 no debe llevarla a un sub-ítem).
+    #    la referencia (la señal léxica de BM25 no debe llevarla a un sub-ítem). Con
+    #    mención y reformulación, manda la lectura dominante de la mención.
     # 2) Si no, la recuperación híbrida suma como señal y amplía las candidatas.
-    plain = sr.rank(c.search_text(), limit=MAX_CANDIDATES * 2, intent=intent)
-    ranked = sr.rank(c.search_text(), limit=MAX_CANDIDATES * 2, intent=intent, retrieval=retrieval)
-    dominant = sr.dominant_reading(c.search_text(), intent=intent, period=period) if plain else None
-    order = _coverage_order(
-        list(dict.fromkeys([r.code for r in plain[:3]] + [r.code for r in ranked])), frame
+    by_code: dict[str, sr.RankedSeries] = {}
+    rankings: list[list[str]] = []
+    dominants: list[sr.RankedSeries] = []
+    confident: list[sr.RankedSeries] = []
+    for text in reversed(_search_texts(c)):  # la mención (si la hay) primero
+        intent = concept_intent(replace(c, text=text, component=c.component if text == c.search_text() else ""), period)
+        plain = sr.rank(text, limit=MAX_CANDIDATES * 2, intent=intent)
+        ranked = sr.rank(text, limit=MAX_CANDIDATES * 2, intent=intent, retrieval=retrieval)
+        for r in plain + ranked:
+            by_code.setdefault(r.code, r)
+        rankings.extend([[r.code for r in plain[:3]] + [r.code for r in ranked]])
+        if plain:
+            dom = sr.dominant_reading(text, intent=intent, period=period)
+            if dom is not None:
+                dominants.append(dom)
+        if ranked and sr.is_confident(ranked[0]):
+            confident.append(ranked[0])
+    fused = [code for code, _s in reciprocal_rank_fusion(rankings)] if len(rankings) > 1 else (
+        list(dict.fromkeys(rankings[0])) if rankings else []
     )
-    by_code = {r.code: r for r in plain}
-    by_code.update({r.code: r for r in ranked if r.code not in by_code})
+    head = [d.code for d in dominants] + [r.code for r in confident]
+    order = _coverage_order(list(dict.fromkeys(head + fused)), frame)
     cc.candidates = [
         Candidate(code, by_code[code].score, by_code[code].coverage,
                   "hibrido" if code in retrieval[:10] else "ranker")
-        for code in order[:MAX_CANDIDATES]
+        for code in order[:MAX_CANDIDATES] if code in by_code
     ]
-    if dominant is not None and dominant.code in order[:3]:
-        cc.pick = [dominant.code]
-        return
-    top = next((r for r in ranked if r.code in order[:1]), None) or (
-        by_code.get(order[0]) if order else None
-    )
-    if top is not None and sr.is_confident(top):
-        cc.pick = [top.code]
-    else:
-        cc.status = "none"
+    for ref in dominants:
+        if ref.code in order[:4]:
+            cc.pick = [ref.code]
+            return
+    for ref in confident:
+        if ref.code in order[:4]:
+            cc.pick = [ref.code]
+            return
+    cc.status = "none"
 
 
 def _reading(cc: ConceptCandidates, frame: QueryFrame, retrieval: list[str]) -> None:
@@ -305,6 +334,17 @@ def _geography(cc: ConceptCandidates, frame: QueryFrame) -> None:
 
     c = cc.concept
     geo = analyze_geography(c.search_text(), c.departments)
+    if geo.status != "specific":
+        for text in _search_texts(c)[1:]:  # la mención literal del usuario
+            alt = analyze_geography(text, c.departments)
+            if alt.status == "specific":
+                geo = alt
+    if geo.status != "specific" and set(c.departments) == {"lima"}:
+        # «Lima Metropolitana» es el ámbito del IPC y del empleo que publica el BCRP:
+        # no se pregunta por un dato departamental, se usa la serie de referencia.
+        cc.concept.departments = []
+        _indicator(cc, frame, [])
+        return
     cat = get_catalog()
     if geo.status == "specific" and geo.primary_series:
         cc.pick = list(geo.primary_series[:6])
