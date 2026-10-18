@@ -37,6 +37,15 @@ def set_catalog_instance(catalog: MetadataCatalog) -> None:
     global _CATALOG
     _CATALOG = catalog
     set_catalog(catalog)
+    # El índice BM25 se construye desde el catálogo en memoria: se descarta para que la
+    # próxima consulta lo rehaga con las series nuevas (el ranker se indexa por
+    # instancia de catálogo y se renueva solo).
+    try:
+        from app.analysis.rag import reset_series_bm25_index
+
+        reset_series_bm25_index()
+    except Exception:
+        pass
 
 
 async def count_metadata_rows() -> int:

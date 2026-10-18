@@ -272,6 +272,18 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         warn(f"No se pudo precalentar el índice BM25 de series ({type(exc).__name__}): {exc}")
 
+    # Índice del ranker del catálogo (~2 s) y popularidad real como desempate.
+    try:
+        from app.catalog import series_ranker
+
+        await asyncio.to_thread(series_ranker.get_index)
+        from app.tracking.query_tracker import get_top_series
+
+        top = await get_top_series(limit=200)
+        series_ranker.set_popularity({t["series_code"]: t["query_count"] for t in top})
+    except Exception as exc:
+        warn(f"No se pudo precalentar el ranker del catálogo ({type(exc).__name__}): {exc}")
+
     yield
 
 
@@ -475,6 +487,14 @@ async def health():
         "multi_chart": True,
         "economist_analysis": True,
     }
+
+
+@app.get("/glossary")
+def list_glossary():
+    """Glosario de términos para la interfaz (misma fuente que el RAG del backend)."""
+    from app.analysis.rag_corpus import glossary_terms
+
+    return glossary_terms()
 
 
 @app.get("/catalog")
