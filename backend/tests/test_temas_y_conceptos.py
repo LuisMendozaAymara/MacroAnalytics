@@ -310,6 +310,23 @@ def test_exportaciones_de_un_producto_no_son_su_cotizacion(sin_openai):
     assert "export" in get_catalog().get(r.series[0]).group.lower()
 
 
+def test_serie_historica_no_es_la_referencia_sin_periodo():
+    from app.catalog.date_utils import parse_catalog_date
+
+    top = sr.rank("superávit fiscal del gobierno", limit=1)[0]
+    fin = parse_catalog_date(get_catalog().get(top.code).date_end) or ""
+    assert fin >= "2015", (top.code, fin)
+    # Con un periodo antiguo explícito, la histórica sí vale.
+    antiguo = sr.rank("exportaciones", limit=1, period=("1925-01", "1925-12"))[0]
+    assert (parse_catalog_date(get_catalog().get(antiguo.code).date_start) or "9999") <= "1925-12"
+
+
+def test_lo_que_va_del_ano_es_un_periodo_explicito():
+    assert orch._explicit_period("reservas en lo que va del año")
+    desde, hasta = orch._detect_explicit_dates("reservas en lo que va del año")
+    assert desde.endswith("-01") and hasta == orch._current_month()
+
+
 def test_sigla_del_catalogo_esta_en_dominio():
     from app.nlq.domain_guard import pre_planning_refusal
 

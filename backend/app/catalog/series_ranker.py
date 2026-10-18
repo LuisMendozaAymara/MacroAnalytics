@@ -311,7 +311,7 @@ def _strip_departments(text: str, depts: Iterable[str], alias_pats) -> str:
 
 _MN_RE = re.compile(r"\bmn\b|moneda nacional")
 _ME_RE = re.compile(r"\bme\b|moneda extranjera")
-_SHARE_RE = re.compile(r"estructura porcentual|\bparticipacion\b")
+_SHARE_RE = re.compile(r"estructura porcentual|composicion porcentual|\bparticipacion\b")
 _SHARE_QUERY_RE = re.compile(r"\b(estructura|participacion|composicion|porcentaje|peso)\b")
 
 
@@ -784,6 +784,7 @@ def _is_department_word(tok: str, depts: list[str]) -> bool:
 _W_NAME, _W_PAREN, _W_GROUP, _W_CAT, _W_DESC = 1.0, 0.6, 0.8, 0.6, 0.2
 _MAX_SALIENCE = 1.4
 _RATE_CATEGORY = token_set("Tasas de interés")
+_STALE_YEARS = 15
 CONFIDENT_COVERAGE = 0.6
 
 
@@ -1025,6 +1026,10 @@ def score_series(
             score -= 0.6
     lag_years = max(0, idx.latest_end - f.end) / 12 if f.end else 30
     score -= min(0.35, 0.025 * lag_years)
+    if lag_years > _STALE_YEARS and not intent.period:
+        # Serie histórica (terminó hace décadas: «Ingresos fiscales, 1883-1888») ante una
+        # consulta sin periodo: no es la referencia de un concepto vigente.
+        score -= 0.4
     if f.discontinued:
         score -= 0.15
     if f.start and f.end and f.end > f.start:

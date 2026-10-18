@@ -404,7 +404,7 @@ def _query_has_relative_period(text: str) -> bool:
     q = _number_words_to_digits(normalize_text(text))
     if re.search(r"ultim[oa]s?\s+\d+\s*(anos?|meses?)|\b(ultim[oa]|esta|este)\s+(semana|mes)\b", q):
         return True
-    if re.search(r"este\s+ano|ano pasado|ano anterior", q):
+    if re.search(r"este\s+ano|ano pasado|ano anterior|lo que va del?\s+ano", q):
         return True
     return False
 
