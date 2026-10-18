@@ -253,6 +253,12 @@ class SeriesFeatures:
     # El nombre excluye algo («IPC sin alimentos y energía»): es otra lectura que la
     # serie del componente («IPC alimentos y energía») salvo que la consulta diga «sin».
     excludes: bool = False
+    # Moneda de denominación del nombre o grupo («… en MN», «ME - …»): "MN", "ME" o "".
+    currency: str = ""
+    # Estructura porcentual o participación (reparto de un total, no el indicador).
+    share: bool = False
+    # Medida de las variantes «valor / precio / volumen» de un mismo producto.
+    measure: str = ""
 
 
 @dataclass
@@ -301,6 +307,34 @@ def _strip_departments(text: str, depts: Iterable[str], alias_pats) -> str:
         if canon in wanted:
             out = pat.sub(" ", out)
     return re.sub(r"\s+", " ", out).strip(" -")
+
+
+_MN_RE = re.compile(r"\bmn\b|moneda nacional")
+_ME_RE = re.compile(r"\bme\b|moneda extranjera")
+_SHARE_RE = re.compile(r"estructura porcentual|\bparticipacion\b")
+_SHARE_QUERY_RE = re.compile(r"\b(estructura|participacion|composicion|porcentaje|peso)\b")
+
+
+_MEASURE_RES = (
+    ("volumen", re.compile(r"\bvolumen(es)?\b")),
+    ("precio", re.compile(r"\bprecios?\b")),
+    ("valor", re.compile(r"\bvalor(es)?\b")),
+)
+
+
+def _measure_of(text: str) -> str:
+    return next((m for m, pat in _MEASURE_RES if pat.search(text)), "")
+
+
+def _currency_of(text: str) -> str:
+    mn, me = bool(_MN_RE.search(text)), bool(_ME_RE.search(text))
+    return "MN" if mn and not me else "ME" if me and not mn else ""
+
+
+# Moneda pedida en la consulta («en dólares», «en moneda nacional»). Se extrae antes de
+# las equivalencias: «en dólares» no es el concepto «tipo de cambio».
+_QUERY_ME_RE = re.compile(r"\b(en|de)\s+(dolares|moneda extranjera|me)\b|\bmoneda extranjera\b")
+_QUERY_MN_RE = re.compile(r"\b(en|de)\s+(soles|moneda nacional|mn)\b|\bmoneda nacional\b")
 
 
 _EXCLUDES_RE = re.compile(r"\b(sin|excluye|excluido|excluyendo)\b")
@@ -377,6 +411,9 @@ def _build_index(catalog) -> RankerIndex:
             children=children,
             order=order[code],
             excludes=bool(_EXCLUDES_RE.search(bare)),
+            currency=_currency_of(f"{name_n} {group_key}"),
+            share=bool(_SHARE_RE.search(f"{name_n} {group_key}")),
+            measure=_measure_of(f"{name_n} {group_key}"),
         )
         features[code] = f
         all_toks = f.name_toks | f.paren_toks | f.group_toks | f.cat_toks
@@ -534,6 +571,9 @@ class QueryIntent:
     period: Optional[tuple[str, str]] = None
     foreign: bool = False  # la consulta nombra otro país
     excludes: bool = False  # la consulta pide una serie «sin …»
+    currency: str = ""  # "MN" / "ME" si la consulta fija la moneda
+    wants_share: bool = False  # pide estructura/participación
+    measure: str = ""  # «valor» o «volumen» pedidos explícitamente
 
     @property
     def content(self) -> list[str]:
@@ -566,6 +606,11 @@ _PERIOD_POINT_RE = re.compile(
 def _remove_dates(q: str) -> str:
     q = _ORDINAL_PERIOD_RE.sub(" ", q)
     q = _PERIOD_POINT_RE.sub(" ", q)
+    # «la última semana», «este mes», «lo que va del año»: periodo relativo.
+    q = re.sub(
+        r"\b(ultim[oa]s?|est[ea]|pasad[oa])\s+(semanas?|mes|ano|trimestre|semestre)\b"
+        r"|\blo que va del?\s+(ano|mes)\b", " ", q,
+    )
     q = re.sub(r"\b(19|20)\d{2}\b", " ", q)
     return re.sub(r"\bultim[oa]s?\s+(\d+|[a-z]+)\s*(anos?|meses?|dias?|trimestres?)\b", " ", q)
 
@@ -619,6 +664,8 @@ def parse_query(query: str, *, period: Optional[tuple[str, str]] = None) -> Quer
     q = re.sub(r"\b(12|doce) meses\b|\binteranual\b|\banualizada\b", " ", q)
     q = _remove_dates(q)
     q = _remove_government(q)
+    currency = "ME" if _QUERY_ME_RE.search(q) else "MN" if _QUERY_MN_RE.search(q) else ""
+    q = _QUERY_MN_RE.sub(" ", _QUERY_ME_RE.sub(" ", q))
     for phrase in voc.generic_phrases:
         q = re.sub(rf"\b{re.escape(phrase)}\b", " ", q)
     targets: list[str] = []
@@ -707,6 +754,9 @@ def parse_query(query: str, *, period: Optional[tuple[str, str]] = None) -> Quer
         wants_regional_breakdown=regional,
         foreign=_names_foreign_country(q0),
         excludes=bool(_EXCLUDES_RE.search(q0)),
+        currency=currency,
+        wants_share=bool(_SHARE_QUERY_RE.search(q0)),
+        measure=next((m for m, pat in _MEASURE_RES if m != "precio" and pat.search(q0)), ""),
         period=period,
     )
 
@@ -929,6 +979,22 @@ def score_series(
     # «sin …» en el nombre y no en la consulta (o al revés): otra lectura del concepto.
     if f.excludes != intent.excludes:
         score -= 0.06
+    # Moneda: la pedida suma; la otra resta. Sin moneda pedida, una serie de una sola
+    # moneda es un sub-ítem del total («crédito al sector privado» → el total).
+    if intent.currency:
+        if f.currency == intent.currency:
+            score += 0.12
+        elif f.currency:
+            score -= 0.2
+        else:
+            score -= 0.05
+    elif f.currency:
+        score -= 0.07
+    if f.share and not intent.wants_share:
+        score -= 0.08
+    # «valor de las exportaciones de cobre»: la variante en valores, no precio/volumen.
+    if intent.measure and f.measure:
+        score += 0.04 if f.measure == intent.measure else -0.05
 
     # Frecuencia.
     if intent.frequency:
@@ -939,6 +1005,9 @@ def score_series(
     # Vigencia relativa al corte del catálogo y cobertura del periodo pedido.
     if intent.period:
         p0, p1 = ym_to_index(intent.period[0]), ym_to_index(intent.period[1])
+        # Los metadatos tienen un corte: una serie vigente a esa fecha cubre también un
+        # periodo posterior («últimos seis meses»); no se prefiere por ello una diaria.
+        p0 = min(p0, idx.latest_end - 12) if p0 else p0
         if f.end and p0 and f.end < p0 or f.start and p1 and f.start > p1:
             score -= 0.6
     lag_years = max(0, idx.latest_end - f.end) / 12 if f.end else 30
@@ -1076,8 +1145,38 @@ def rank(
         if f is None:
             continue
         out.append(score_series(idx, f, intent, matchers, retrieval_rank=pos.get(code)))
+    if intent.frequency and out:
+        _align_with_reference_variant(idx, intent, matchers, out, pos)
     out.sort(key=lambda r: (-r.score, r.code))
     return out[:limit]
+
+
+def _align_with_reference_variant(
+    idx: RankerIndex, intent: QueryIntent, matchers: list[_GroupMatcher],
+    out: list[RankedSeries], pos: dict[str, int],
+) -> None:
+    """Con una frecuencia pedida («tipo de cambio diario»), la serie de esa frecuencia
+    debe ser la MISMA variante que la referencia sin frecuencia («Interbancario»), no
+    otra variante del concepto («TC 11:00 AM»): se premian las que comparten las
+    palabras propias de la referencia."""
+    from dataclasses import replace
+
+    base_intent = replace(intent, frequency=None)
+    base = max(
+        (score_series(idx, idx.features[r.code], base_intent, matchers, retrieval_rank=pos.get(r.code))
+         for r in out),
+        key=lambda r: (r.score, r.code),
+    )
+    fb = idx.features[base.code]
+    if fb.frequency == intent.frequency:
+        return
+    qt = {t for m in matchers for alt in m.alts for opts in alt for t in opts}
+    words = _residual(fb, qt)
+    if not words:
+        return
+    for r in out:
+        if _residual(idx.features[r.code], qt) & words:
+            r.score += 0.05
 
 
 def is_confident(r: Optional[RankedSeries]) -> bool:
@@ -1237,7 +1336,8 @@ def _sub_intent(intent: QueryIntent, groups: list[ConceptGroup], text: str) -> Q
         text=text, groups=groups, frequency=intent.frequency, wants_pct=intent.wants_pct,
         wants_annual_pct=intent.wants_annual_pct, wants_index=intent.wants_index,
         departments=list(intent.departments), period=intent.period, foreign=intent.foreign,
-        excludes=intent.excludes,
+        excludes=intent.excludes, currency=intent.currency, wants_share=intent.wants_share,
+        measure=intent.measure,
     )
 
 
