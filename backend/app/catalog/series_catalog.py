@@ -46,6 +46,18 @@ async def suggest_series(q: str, limit: int = 8) -> dict:
     except Exception:
         pass
 
+    # Sin embeddings: ranker del catálogo (índice invertido, sin barrer las ~17 000
+    # series); la búsqueda textual clásica queda para códigos y casos sin conceptos.
+    try:
+        from app.catalog.series_ranker import rank
+
+        cat = get_catalog()
+        ranked = [cat.get(r.code) for r in rank(query, limit=limit)]
+        rows = [m.to_api_dict() for m in ranked if m is not None]
+        if rows:
+            return {"source": "text", "suggestions": rows}
+    except Exception:
+        pass
     return {"source": "text", "suggestions": search_catalog(query, limit=limit)}
 
 
