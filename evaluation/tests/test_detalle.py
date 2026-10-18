@@ -229,3 +229,158 @@ def test_validador_exige_fuente_periodo_en_subgrupo():
     assert not any("fuente_periodo" in e for e in vd.validar([ok], "detalle_v1")["errores"])
     malo = dict(ok, periodo_depende_de_conocimiento="si")
     assert any("debe ser true" in e for e in vd.validar([malo], "detalle_v1")["errores"])
+
+
+# ---------------------------------------------------------------------------
+# detalle_v4: subgrupo «pregunta simple», medidor de OpenAI y caché de periodos aislada
+# ---------------------------------------------------------------------------
+
+import asyncio  # noqa: E402
+import types  # noqa: E402
+
+from run_detalle import (MedidorOpenAI, agregar_simple, banderas_simple, costo_estimado,  # noqa: E402
+                         envolver_cliente, instalar_cache_periodos)
+
+PRECIOS = {"gpt-4o-mini": {"entrada": 0.15, "salida": 0.60}, "gpt-4o": {"entrada": 2.50, "salida": 10.00},
+           "text-embedding-3-small": {"entrada": 0.02, "salida": 0.0}}
+
+
+def test_detalle_v4_congelado_subgrupos_validos():
+    set_path, manifest = vd.rutas_conjunto("detalle_v4")
+    m = vd.verificar_congelado(set_path, manifest)
+    items = vd.cargar_conjunto(set_path)
+    assert m["n_items"] == len(items) == 90
+    assert all(sum(1 for i in items if i["nivel"] == n) == 15 for n in vd.NIVELES)
+    conoc = [i for i in items if i.get("periodo_depende_de_conocimiento") is True]
+    assert len(conoc) >= 12 and all(i["periodo_esperado"] and str(i.get("fuente_periodo") or "").strip()
+                                    for i in conoc)
+    assert not any("actual presidente" in i["pregunta"].lower() for i in items)
+    simples = [i for i in items if i.get("pregunta_simple") is True]
+    assert len(simples) == 20 and {i["nivel"] for i in simples} == {"N2", "N3", "N4", "N5"}
+    assert vd.validar(items, "detalle_v4")["errores"] == []
+
+
+def test_banderas_y_agregado_simple_a_mano():
+    it = {"pregunta_simple": True}
+    r1 = {"id": "a", "nivel": "N2", "resultado": "aclaracion",
+          "banderas": {"acierto_serie": False, "acierto_principal": False}}
+    r2 = {"id": "b", "nivel": "N3", "resultado": "respondida",
+          "banderas": {"acierto_serie": True, "acierto_principal": False}}
+    assert banderas_simple({}, r1) is None
+    r1["simple"], r2["simple"] = banderas_simple(it, r1), banderas_simple(it, r2)
+    r3 = {"id": "c", "nivel": "N4", "resultado": "respondida",
+          "banderas": {"acierto_serie": True, "acierto_principal": True}}
+    r4 = {"id": "d", "nivel": "N6", "resultado": "aclaracion",
+          "banderas": {"acierto_serie": False, "acierto_principal": False}}
+    ag = agregar_simple([r1, r2, r3, r4], 200, 42)
+    assert ag["n"] == 2 and ag["aclaracion"]["aciertos"] == 1 and ag["respondida"]["tasa"] == 0.5
+    assert ag["acierto_serie"]["aciertos"] == 1 and ag["acierto_principal"]["aciertos"] == 0
+    assert ag["control_resto_n2_n5"]["n"] == 1          # r4 es N6: fuera del control
+    assert ag["control_resto_n2_n5"]["aclaracion"]["aciertos"] == 0
+    assert agregar_simple([r3, r4], 200, 42) is None
+
+
+def test_costo_estimado_a_mano():
+    estado = {"por_modelo": {
+        "gpt-4o-mini-2024-07-18": {"llamadas": 3, "tokens_entrada": 1_000_000, "tokens_salida": 100_000},
+        "text-embedding-3-small": {"llamadas": 2, "tokens_entrada": 500_000, "tokens_salida": 0},
+        "modelo-raro": {"llamadas": 1, "tokens_entrada": 1_000, "tokens_salida": 0}},
+        "busquedas_web": {"gpt-4o-mini-2024-07-18": 2}}
+    c = costo_estimado(estado, PRECIOS)
+    mini = c["por_modelo"]["gpt-4o-mini-2024-07-18"]
+    # 1e6*0.15/1e6 + 1e5*0.60/1e6 = 0.15 + 0.06 = 0.21; bloque 2*8000*0.15/1e6 = 0.0024
+    assert mini["precio_de"] == "gpt-4o-mini" and mini["usd_tokens"] == pytest.approx(0.21)
+    assert mini["usd_bloque_busqueda"] == pytest.approx(0.0024)
+    assert mini["usd_central"] == pytest.approx(0.21 + 0.0024 + 0.02)
+    assert mini["usd_cota_superior"] == pytest.approx(0.21 + 0.0024 + 0.05)
+    assert c["por_modelo"]["text-embedding-3-small"]["usd_central"] == pytest.approx(0.01)
+    assert c["modelos_sin_precio"] == ["modelo-raro"]       # valorado con el más caro (gpt-4o): 0.0025
+    assert c["usd_estimado_central"] == pytest.approx(0.2324 + 0.01 + 0.0025)
+
+
+def test_envolver_cliente_registra_uso_y_busquedas():
+    class Recurso:
+        def __init__(self, resp):
+            self.resp = resp
+
+        async def create(self, *a, **k):
+            return self.resp
+
+    u_chat = types.SimpleNamespace(prompt_tokens=10, completion_tokens=5)
+    u_resp = types.SimpleNamespace(input_tokens=7, output_tokens=3)
+    salida = [types.SimpleNamespace(type="web_search_call"), types.SimpleNamespace(type="message")]
+    cliente = types.SimpleNamespace(
+        chat=types.SimpleNamespace(completions=Recurso(types.SimpleNamespace(model="gpt-4o-mini", usage=u_chat))),
+        responses=Recurso(types.SimpleNamespace(model="gpt-4o-mini", usage=u_resp, output=salida)),
+        embeddings=Recurso(types.SimpleNamespace(model="text-embedding-3-small",
+                                                 usage=types.SimpleNamespace(prompt_tokens=4))))
+    med = MedidorOpenAI()
+    for _ in range(3):              # el backend reutiliza el cliente (lru_cache): envolver es idempotente
+        envolver_cliente(cliente, med)
+
+    async def llamar():
+        await cliente.chat.completions.create(model="x")
+        await cliente.responses.create(model="x")
+        await cliente.embeddings.create(model="x")
+
+    asyncio.run(llamar())
+    e = med.estado()
+    assert e["por_modelo"]["gpt-4o-mini"]["tokens_entrada"] == 17
+    assert e["por_modelo"]["gpt-4o-mini"]["tokens_salida"] == 8
+    assert e["por_modelo"]["gpt-4o-mini"]["llamadas"] == 2
+    assert e["busquedas_web"] == {"gpt-4o-mini": 1}
+    assert e["por_modelo"]["text-embedding-3-small"]["tokens_entrada"] == 4
+
+
+def test_cache_periodos_aislada_no_toca_la_persistente():
+    persistente = {"durante el gobierno de x": {"expression": "durante el gobierno de x"}}
+    llamadas = {"persistente": 0}
+
+    class Periodo:
+        def __init__(self, expression, date_from="2001-07", date_to="2006-07", ongoing=False, method="web"):
+            self.expression, self.date_from, self.date_to = expression, date_from, date_to
+            self.ongoing, self.method, self.label, self.sources, self.resolved_at = ongoing, method, "", [], ""
+
+        def to_dict(self):
+            return dict(self.__dict__)
+
+        @classmethod
+        def from_dict(cls, d):
+            return cls(d["expression"], d["date_from"], d["date_to"], d["ongoing"], d["method"])
+
+    temporal = types.SimpleNamespace(ResolvedPeriod=Periodo, cache_key=lambda e: e.lower().strip(),
+                                     current_month=lambda: "2026-10")
+
+    async def cache_get(expression):
+        llamadas["persistente"] += 1
+        return Periodo(expression, method="cache") if expression in persistente else None
+
+    async def cache_put(period):
+        persistente[period.expression] = period.to_dict()
+
+    async def resolve_entity_period(expression, query_text="", *, llm_available=None):
+        hit = await temporal.cache_get(expression)
+        if hit is not None:
+            hit.method = "cache"
+            return hit, {}
+        per = Periodo(expression)
+        await temporal.cache_put(per)
+        return per, {"total_tokens": 9}
+
+    temporal.cache_get, temporal.cache_put = cache_get, cache_put
+    temporal.resolve_entity_period = resolve_entity_period
+    registro, stats = [], {"consultas": 0, "aciertos": 0, "escrituras": 0}
+    desc = instalar_cache_periodos(temporal, "aislada", registro, stats)
+    assert desc.startswith("aislada")
+
+    async def correr():
+        a = await temporal.resolve_entity_period("durante el gobierno de x", "q")   # está en la persistente
+        b = await temporal.resolve_entity_period("durante el gobierno de x", "q")   # ahora en memoria
+        return a, b
+
+    (a, _), (b, _) = asyncio.run(correr())
+    assert llamadas["persistente"] == 0                      # la caché persistente no se consultó
+    assert a.method == "web" and b.method == "cache"
+    assert stats == {"consultas": 2, "aciertos": 1, "escrituras": 1}
+    assert len(persistente) == 1                             # ni se escribió en la persistente
+    assert [r["metodo"] for r in registro] == ["web", "cache"] and registro[0]["tokens"] == 9

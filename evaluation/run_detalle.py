@@ -10,6 +10,7 @@ Uso (desde la raíz del repositorio):
     env\\Scripts\\python.exe evaluation/run_detalle.py reverificar results/detalle_v1_antes_<ts>.json
 
     env\\Scripts\\python.exe evaluation/run_detalle.py ejecutar --etiqueta antes --conjunto detalle_v3
+    env\\Scripts\\python.exe evaluation/run_detalle.py ejecutar --etiqueta antes --conjunto detalle_v4 --cache-periodos aislada
 
 Conjuntos: ``data/detalle_v1.jsonl`` y ``data/detalle_v2.jsonl`` (60 preguntas cada uno, hoy de
 desarrollo) y ``data/detalle_v3.jsonl`` (90 preguntas, prueba held-out), N1–N6, congelados en
@@ -24,6 +25,23 @@ fechas»: la consulta terminó en aclaración y (a) el texto de la pregunta de a
 periodo (``RE_PIDE_FECHAS``) o (b) las opciones ofrecidas difieren en el periodo y no en las series.
 Para conjuntos sin ese campo (detalle_v1, detalle_v2) no se agrega nada: sus archivos y markdown se
 reproducen igual.
+
+Subgrupo «pregunta simple» (detalle_v4, ``pregunta_simple: true``): preguntas de un solo indicador claro;
+cada registro marcado lleva ``simple`` = {respondida, aclaracion, acierto_serie, acierto_principal} y el
+resultado ``subgrupo_simple`` agrega esas tasas con un control (resto de N2–N5). Mide la sobre-aclaración.
+
+Caché de periodos por entidad (``--cache-periodos``): con ``sistema`` (defecto, como en las corridas
+anteriores) se usa la caché persistente del código medido; con ``aislada`` ``temporal.cache_get`` y
+``cache_put`` se reemplazan por un diccionario en memoria que empieza vacío en cada corrida, de modo que
+ninguna corrida reutiliza periodos resueltos por otra (p. ej. una corrida sin LLM no hereda lo que resolvió
+una con LLM) y no se escribe en la BD. En ambos modos se inspecciona la caché del sistema en SOLO LECTURA al
+iniciar y al terminar (n.º de entradas y si las expresiones del conjunto ya tenían entrada vigente) y cada
+resolución queda en ``periodo_entidad`` del registro.
+
+Uso de OpenAI: el cliente del backend se envuelve para registrar el uso que devuelve la API en cada llamada
+(tokens por modelo y n.º de búsquedas web); ``medidor_openai`` trae el costo estimado (central y cota
+superior, supuestos en ``PRECIO_BUSQUEDA_WEB_USD``) y ``--presupuesto-usd`` detiene la corrida antes de la
+pregunta que lo superaría.
 
 ``reverificar``: vuelve a puntuar la exactitud numérica de una corrida guardada a partir de su
 ``_crudo.json.gz`` (respuestas completas) SIN volver a ejecutar el sistema, con la versión actual
@@ -286,6 +304,286 @@ def agregar_conocimiento(registros: list[dict], reps: int, seed: int) -> Optiona
     return out
 
 
+# ---------------------------------------------------------------------------
+# Subgrupo «pregunta simple» (detalle_v4): sobre-aclaración en preguntas de un indicador claro
+# ---------------------------------------------------------------------------
+
+CAMPO_SIMPLE = vd.CAMPO_SIMPLE
+CLAVES_SIMPLE = [
+    ("respondida", "Respondida (kind=result)"),
+    ("aclaracion", "Terminó en aclaración (sobre-aclaración)"),
+    ("acierto_serie", "Acierto de serie"),
+    ("acierto_principal", "Acierto de serie principal"),
+]
+
+
+def es_simple(item_o_esperado: Optional[dict]) -> bool:
+    return bool(item_o_esperado) and item_o_esperado.get(CAMPO_SIMPLE) is True
+
+
+def banderas_simple(it: dict, rec: dict) -> Optional[dict]:
+    """Banderas del subgrupo «pregunta simple» (None si el ítem no está marcado). Requiere rec['banderas']."""
+    if not es_simple(it):
+        return None
+    b = rec["banderas"]
+    return {"respondida": rec.get("resultado") == "respondida",
+            "aclaracion": rec.get("resultado") == "aclaracion",
+            "acierto_serie": b["acierto_serie"], "acierto_principal": b["acierto_principal"]}
+
+
+def _tasa_ic(vals: list[Optional[bool]], reps: int, seed: int) -> dict:
+    aplic = [v for v in vals if v is not None]
+    return {"aciertos": sum(1 for v in aplic if v), "n_aplicable": len(aplic),
+            "tasa": metrics.rate(vals), "ic95": _ic_media(vals, reps, seed)}
+
+
+def agregar_simple(registros: list[dict], reps: int, seed: int) -> Optional[dict]:
+    """Agregado del subgrupo «pregunta simple» (None si ningún registro lo tiene, p. ej. v1–v3).
+    Control: los demás ítems N2–N5 del mismo conjunto."""
+    fs = [r for r in registros if r.get("simple")]
+    if not fs:
+        return None
+    out: dict[str, Any] = {"n": len(fs), "ids": [r["id"] for r in fs],
+                           "por_nivel": {n: sum(1 for r in fs if r["nivel"] == n) for n in NIVELES}}
+    for k, _ in CLAVES_SIMPLE:
+        out[k] = _tasa_ic([r["simple"][k] for r in fs], reps, seed)
+    resto = [r for r in registros if not r.get("simple") and r["nivel"] in ("N2", "N3", "N4", "N5")]
+    out["control_resto_n2_n5"] = {
+        "n": len(resto),
+        "respondida": _tasa_ic([r.get("resultado") == "respondida" for r in resto], reps, seed),
+        "aclaracion": _tasa_ic([r.get("resultado") == "aclaracion" for r in resto], reps, seed),
+        "acierto_serie": _tasa_ic([(r.get("banderas") or {}).get("acierto_serie") for r in resto], reps, seed),
+        "acierto_principal": _tasa_ic([(r.get("banderas") or {}).get("acierto_principal") for r in resto],
+                                      reps, seed)}
+    out["nota"] = ("Preguntas de un solo indicador claro (marca pregunta_simple del conjunto): «aclaracion» mide la "
+                   "sobre-aclaración. Control: los demás ítems N2–N5 del mismo conjunto.")
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Medidor de uso de OpenAI (tokens por modelo y búsquedas web) y costo estimado
+# ---------------------------------------------------------------------------
+
+# Supuestos de precio de la herramienta web_search (verificar en https://openai.com/api/pricing antes de
+# cada corrida grande): central = 10 USD por 1 000 llamadas; cota superior = 25 USD por 1 000 llamadas.
+# Para gpt-4o-mini / gpt-4.1-mini el contenido de búsqueda se factura como un bloque fijo de 8 000 tokens
+# de entrada por llamada (se suma en ambos escenarios, aunque el uso reportado ya los incluyera).
+PRECIO_BUSQUEDA_WEB_USD = {"central": 0.010, "cota_superior": 0.025}
+TOKENS_BLOQUE_BUSQUEDA = 8000
+MODELOS_BLOQUE_FIJO = ("gpt-4o-mini", "gpt-4.1-mini")
+
+
+class MedidorOpenAI:
+    """Acumula el uso que devuelve la API en cada llamada (chat, responses, embeddings) por modelo."""
+
+    def __init__(self) -> None:
+        self.por_modelo: dict[str, dict] = {}
+        self.busquedas_web: dict[str, int] = {}
+        self.llamadas_sin_uso = 0
+
+    def registrar(self, endpoint: str, resp: Any) -> None:
+        modelo = str(getattr(resp, "model", None) or "desconocido")
+        u = getattr(resp, "usage", None)
+        if u is None:
+            self.llamadas_sin_uso += 1
+        ent = int((getattr(u, "prompt_tokens", None) or getattr(u, "input_tokens", None) or 0) if u else 0)
+        sal = int((getattr(u, "completion_tokens", None) or getattr(u, "output_tokens", None) or 0) if u else 0)
+        m = self.por_modelo.setdefault(modelo, {"llamadas": 0, "tokens_entrada": 0, "tokens_salida": 0,
+                                                "por_endpoint": {}})
+        m["llamadas"] += 1
+        m["tokens_entrada"] += ent
+        m["tokens_salida"] += sal
+        m["por_endpoint"][endpoint] = m["por_endpoint"].get(endpoint, 0) + 1
+        if endpoint == "responses":
+            n = sum(1 for x in (getattr(resp, "output", None) or []) if getattr(x, "type", None) == "web_search_call")
+            if n:
+                self.busquedas_web[modelo] = self.busquedas_web.get(modelo, 0) + n
+
+    def estado(self) -> dict:
+        return copy.deepcopy({"por_modelo": self.por_modelo, "busquedas_web": self.busquedas_web,
+                              "llamadas_sin_uso": self.llamadas_sin_uso})
+
+
+def _precio_modelo(modelo: str, precios: dict) -> tuple[Optional[dict], Optional[str]]:
+    claves = sorted((k for k in precios if modelo.startswith(k)), key=len, reverse=True)
+    return (precios[claves[0]], claves[0]) if claves else (None, None)
+
+
+def costo_estimado(estado: dict, precios: dict) -> dict:
+    """USD estimados a partir del uso registrado (función pura). Un modelo sin precio en config.yaml se
+    valora con el precio más caro configurado (conservador) y se informa en ``modelos_sin_precio``."""
+    caro = max(precios.values(), key=lambda x: float(x["entrada"]))
+    tot_c = tot_s = 0.0
+    detalle: dict[str, Any] = {}
+    sin_precio: list[str] = []
+    for modelo, m in sorted(estado.get("por_modelo", {}).items()):
+        p, clave = _precio_modelo(modelo, precios)
+        if p is None:
+            sin_precio.append(modelo)
+            p = caro
+        usd_tok = m["tokens_entrada"] * float(p["entrada"]) / 1e6 + m["tokens_salida"] * float(p["salida"]) / 1e6
+        nb = int(estado.get("busquedas_web", {}).get(modelo, 0))
+        bloque = (nb * TOKENS_BLOQUE_BUSQUEDA * float(p["entrada"]) / 1e6
+                  if any(modelo.startswith(x) for x in MODELOS_BLOQUE_FIJO) else 0.0)
+        c = usd_tok + bloque + nb * PRECIO_BUSQUEDA_WEB_USD["central"]
+        sup = usd_tok + bloque + nb * PRECIO_BUSQUEDA_WEB_USD["cota_superior"]
+        detalle[modelo] = {"precio_de": clave, "llamadas": m["llamadas"], "tokens_entrada": m["tokens_entrada"],
+                           "tokens_salida": m["tokens_salida"], "usd_tokens": round(usd_tok, 6),
+                           "busquedas_web": nb, "usd_bloque_busqueda": round(bloque, 6),
+                           "usd_central": round(c, 6), "usd_cota_superior": round(sup, 6)}
+        tot_c += c
+        tot_s += sup
+    return {"usd_estimado_central": round(tot_c, 6), "usd_cota_superior": round(tot_s, 6),
+            "por_modelo": detalle, "modelos_sin_precio": sin_precio,
+            "supuestos": {"precios_tokens": "config.yaml (precios_usd_por_millon)",
+                          "busqueda_web_usd_por_llamada": PRECIO_BUSQUEDA_WEB_USD,
+                          "bloque_tokens_busqueda_modelos_mini": TOKENS_BLOQUE_BUSQUEDA}}
+
+
+def envolver_cliente(client: Any, medidor: MedidorOpenAI) -> Any:
+    """Envuelve create() de chat.completions, responses y embeddings para registrar el uso. Idempotente:
+    el backend reutiliza el mismo cliente (``_build_openai_client`` con lru_cache), así que un recurso ya
+    envuelto no se vuelve a envolver (si no, cada llamada se contaría una vez por envoltura)."""
+    for ruta, nombre in ((("chat", "completions"), "chat"), (("responses",), "responses"),
+                         (("embeddings",), "embeddings")):
+        try:
+            obj = client
+            for a in ruta:
+                obj = getattr(obj, a)
+            orig = obj.create
+        except Exception:  # noqa: BLE001 — versión del SDK sin ese recurso
+            continue
+        if getattr(orig, "_medido_por_arnes", False):
+            continue
+
+        def hacer(orig=orig, nombre=nombre):
+            async def create(*a, **k):
+                r = await orig(*a, **k)
+                if k.get("stream"):
+                    medidor.llamadas_sin_uso += 1
+                else:
+                    medidor.registrar(nombre, r)
+                return r
+            create._medido_por_arnes = True
+            return create
+
+        try:
+            obj.create = hacer()
+        except Exception:  # noqa: BLE001
+            pass
+    return client
+
+
+# ---------------------------------------------------------------------------
+# Caché de periodos por entidad (app.nlq.temporal): inspección (solo lectura) y aislamiento
+# ---------------------------------------------------------------------------
+
+async def inspeccionar_cache_periodos(temporal: Any, dbmod: Any, items: list[dict]) -> dict:
+    """Estado de la caché persistente del sistema, SOLO LECTURA (SELECT y lectura del archivo)."""
+    from sqlalchemy import text
+
+    out: dict[str, Any] = {"acceso": "solo lectura (SELECT a entity_period_cache y lectura del archivo); "
+                                     "no se borra ni se escribe nada"}
+    ahora_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+    vig_bd: set[str] = set()
+    try:
+        if dbmod.is_db_available():
+            async with dbmod.engine.connect() as c:
+                filas = (await c.execute(text("SELECT key, expires_at FROM entity_period_cache"))).all()
+
+            def vigente(e):
+                try:
+                    return e is None or e.replace(tzinfo=None) > ahora_naive
+                except Exception:  # noqa: BLE001
+                    return True
+
+            vig_bd = {k for k, e in filas if vigente(e)}
+            out["bd"] = {"n_entradas": len(filas), "n_vigentes": len(vig_bd)}
+        else:
+            out["bd"] = "BD no disponible"
+    except Exception as exc:  # noqa: BLE001
+        out["bd"] = f"error: {type(exc).__name__}"
+    vig_ar: set[str] = set()
+    try:
+        f = getattr(temporal, "CACHE_FILE", None)
+        if f is not None and Path(f).is_file():
+            data = json.loads(Path(f).read_text(encoding="utf-8"))
+            vig_ar = {k for k, v in data.items() if not temporal._expired(v)}  # noqa: SLF001
+            out["archivo"] = {"n_entradas": len(data), "n_vigentes": len(vig_ar)}
+        else:
+            out["archivo"] = "no existe"
+    except Exception as exc:  # noqa: BLE001
+        out["archivo"] = f"error: {type(exc).__name__}"
+    claves: list[dict] = []
+    find = getattr(temporal, "find_entity_period_expression", None)
+    ck = getattr(temporal, "cache_key", None)
+    if find and ck:
+        for it in items:
+            expr = find(it["pregunta"])
+            if expr:
+                k = ck(expr)
+                claves.append({"id": it["id"], "clave": k, "vigente_en_bd": k in vig_bd,
+                               "vigente_en_archivo": k in vig_ar})
+    out["expresiones_detectadas"] = claves
+    out["n_expresiones_con_entrada_vigente"] = sum(1 for c in claves if c["vigente_en_bd"] or c["vigente_en_archivo"])
+    out["vacia"] = (isinstance(out.get("bd"), dict) and out["bd"]["n_vigentes"] == 0
+                    and (out.get("archivo") == "no existe"
+                         or (isinstance(out.get("archivo"), dict) and out["archivo"]["n_vigentes"] == 0)))
+    return out
+
+
+def instalar_cache_periodos(temporal: Any, modo_cache: str, registro: list, stats: dict) -> str:
+    """Registra cada resolución de periodo por entidad; con ``aislada`` reemplaza la caché persistente
+    (BD/archivo) por un diccionario en memoria propio de la corrida: no lee entradas previas (p. ej. de
+    otras corridas) ni escribe en la BD. Devuelve la descripción para la procedencia."""
+    orig = getattr(temporal, "resolve_entity_period", None)
+    if orig is None:
+        if modo_cache == "aislada":
+            raise SystemExit("[DETALLE] --cache-periodos aislada: temporal.resolve_entity_period no existe.")
+        return "sin registro (temporal.resolve_entity_period no existe en el código medido)"
+    desc = "sistema: caché persistente del código medido (BD entity_period_cache o archivo), sin tocar"
+    if modo_cache == "aislada":
+        faltan = [n for n in ("cache_get", "cache_put", "cache_key", "ResolvedPeriod", "current_month")
+                  if not hasattr(temporal, n)]
+        if faltan:
+            raise SystemExit(f"[DETALLE] --cache-periodos aislada: faltan {faltan} en app.nlq.temporal.")
+        memoria: dict[str, dict] = {}
+
+        async def cache_get_aislada(expression):
+            stats["consultas"] += 1
+            e = memoria.get(temporal.cache_key(expression))
+            if e is None:
+                return None
+            stats["aciertos"] += 1
+            per = temporal.ResolvedPeriod.from_dict(e)
+            if per.ongoing:
+                per.date_to = temporal.current_month()
+            return per
+
+        async def cache_put_aislada(period):
+            period.resolved_at = ahora().isoformat()
+            memoria[temporal.cache_key(period.expression)] = period.to_dict()
+            stats["escrituras"] += 1
+
+        temporal.cache_get = cache_get_aislada
+        temporal.cache_put = cache_put_aislada
+        desc = ("aislada: temporal.cache_get/cache_put reemplazadas por un diccionario en memoria que empieza "
+                "vacío en cada corrida (no lee la BD ni el archivo, no escribe en ellos)")
+
+    async def resolver_registrado(expression, query_text="", **kw):
+        per, uso = await orig(expression, query_text, **kw)
+        registro.append({"expresion": expression, "resuelto": per is not None,
+                         "desde": getattr(per, "date_from", None), "hasta": getattr(per, "date_to", None),
+                         "metodo": getattr(per, "method", None), "en_curso": getattr(per, "ongoing", None),
+                         "etiqueta": (getattr(per, "label", "") or "")[:120],
+                         "n_fuentes": len(getattr(per, "sources", None) or []),
+                         "tokens": (uso or {}).get("total_tokens")})
+        return per, uso
+
+    temporal.resolve_entity_period = resolver_registrado
+    return desc
+
+
 def _ic_media(vals: list[Optional[bool]], reps: int, seed: int) -> Optional[list[float]]:
     import numpy as np
 
@@ -474,7 +772,8 @@ def _verificar(payload: dict, verdad, rel: float, relation_types: tuple = (),
 
 def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
              solo: Optional[list[str]], verificar: bool, conjunto: str = vd.CONJUNTO_DEFECTO,
-             commit_instrumento: Optional[str] = None) -> dict[str, Path]:
+             commit_instrumento: Optional[str] = None, cache_periodos: str = "sistema",
+             presupuesto_usd: Optional[float] = None) -> dict[str, Path]:
     set_path, manifest_path = vd.rutas_conjunto(conjunto)
     manifiesto = vd.verificar_congelado(set_path, manifest_path)
     items = vd.cargar_conjunto(set_path)
@@ -492,6 +791,12 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
     registros: list[dict] = []
     arranque: dict[str, Any] = {"env_cargado": estado.get("env_cargado")}
     crudos: dict[str, Any] = {}
+    medidor = MedidorOpenAI()
+    precios = cfg["precios_usd_por_millon"]
+    periodos_pregunta: list[dict] = []
+    stats_cache = {"consultas": 0, "aciertos": 0, "escrituras": 0}
+    info_cache: dict[str, Any] = {"modo": cache_periodos}
+    corte: dict[str, Any] = {}
 
     async def correr() -> None:
         import app.core.db as dbmod
@@ -531,7 +836,7 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
 
         def build_client_contado():
             arranque["clientes_openai_construidos"] += 1
-            return build_client_orig()
+            return envolver_cliente(build_client_orig(), medidor)
 
         orq._build_openai_client = build_client_contado
 
@@ -550,6 +855,11 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
             arranque["bm25_precalentado"] = type(exc).__name__
         arranque["is_openai_available"] = bool(is_openai_available())
         arranque["is_rag_available"] = bool(is_rag_available())
+        import app.nlq.temporal as temporal_mod
+
+        info_cache["sistema_al_iniciar"] = await inspeccionar_cache_periodos(temporal_mod, dbmod, items)
+        info_cache["descripcion"] = instalar_cache_periodos(temporal_mod, cache_periodos, periodos_pregunta,
+                                                            stats_cache)
         esperado = modo == "llm"
         if arranque["is_openai_available"] != esperado:
             raise SystemExit(f"[DETALLE] modo={modo} pero is_openai_available()="
@@ -583,8 +893,18 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
             arranque["cache_verdad"] = nombre_cache
             verdad = run_oe4.Verdad(get_catalog())
 
+        deltas_usd: list[float] = []
         for k, it in enumerate(items):
+            acum = costo_estimado(medidor.estado(), precios)["usd_estimado_central"]
+            if presupuesto_usd is not None and k > 0 and acum + max(deltas_usd or [0.0]) > presupuesto_usd:
+                corte.update(detenido_antes_de=it["id"], usd_acumulado_central=acum,
+                             max_usd_por_pregunta=max(deltas_usd or [0.0]),
+                             no_ejecutadas=[x["id"] for x in items[k:]])
+                print(f"[DETALLE] presupuesto {presupuesto_usd} USD: se detiene antes de {it['id']} "
+                      f"(acumulado {acum:.4f} USD)", flush=True)
+                break
             captura.clear()
+            periodos_pregunta.clear()
             sid = f"eval-detalle-{etiqueta}-{run_id}-{it['id']}"
             req = main_mod.NLQueryRequest(query_text=it["pregunta"], session_id=sid, audience_level=audiencia)
             rec: dict[str, Any] = {"id": it["id"], "nivel": it["nivel"], "pregunta": it["pregunta"],
@@ -637,6 +957,15 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
             conoc = banderas_conocimiento(it, rec)
             if conoc is not None:            # solo ítems marcados: v1/v2 no cambian
                 rec["conocimiento"] = conoc
+            simple = banderas_simple(it, rec)
+            if simple is not None:           # solo ítems marcados (detalle_v4)
+                rec["simple"] = simple
+            if periodos_pregunta:
+                rec["periodo_entidad"] = list(periodos_pregunta)
+            despues = costo_estimado(medidor.estado(), precios)
+            rec["costo_openai_usd"] = {"central": round(despues["usd_estimado_central"] - acum, 6),
+                                       "cota_superior_acumulada": despues["usd_cota_superior"]}
+            deltas_usd.append(rec["costo_openai_usd"]["central"])
             registros.append(rec)
             b = rec["banderas"]
             ver = rec.get("verificacion") or {}
@@ -646,6 +975,8 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
                   f"tipo={b['tipo_correcto']} vistas={rec['n_vistas']} ver={ver.get('estado')}", flush=True)
             if pausa > 0 and k + 1 < len(items):
                 await asyncio.sleep(pausa)
+        info_cache["estadisticas_aislada"] = stats_cache if cache_periodos == "aislada" else None
+        info_cache["sistema_al_terminar"] = await inspeccionar_cache_periodos(temporal_mod, dbmod, items)
 
     t_ini = ahora()
     asyncio.run(correr())
@@ -654,9 +985,12 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
         r["esperado"] = {k: it[k] for k in ("periodo_esperado", "tipo_esperado", "n_series_min")}
         if es_de_conocimiento(it):
             r["esperado"][CAMPO_CONOCIMIENTO] = True
+        if es_simple(it):
+            r["esperado"][CAMPO_SIMPLE] = True
 
     agregados = agregar(registros, reps, seed)
     subgrupo = agregar_conocimiento(registros, reps, seed)
+    subgrupo_s = agregar_simple(registros, reps, seed)
     git = common.git_info()
     ultimo_backend = common._git("log", "-1", "--format=%H", "--", "backend", "frontend")  # noqa: SLF001
     uso_llm = sum(1 for r in registros if (r.get("plan_ejecutado") or {}).get("used_llm"))
@@ -677,6 +1011,14 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
     }
     if subgrupo is not None:
         datos["subgrupo_conocimiento"] = subgrupo
+    if subgrupo_s is not None:
+        datos["subgrupo_simple"] = subgrupo_s
+    datos["medidor_openai"] = {"uso": medidor.estado(), "costo": costo_estimado(medidor.estado(), precios),
+                               "presupuesto_usd": presupuesto_usd, "corte_por_presupuesto": corte or None,
+                               "nota": ("Uso devuelto por la API en cada llamada (create de chat.completions, "
+                                        "responses y embeddings, envueltos en el cliente del backend); el costo "
+                                        "es una estimación con los supuestos indicados.")}
+    datos["cache_periodos"] = info_cache
     corpus = ({"nota": "no aplica (modo sin LLM no usa embeddings)"} if modo == "sin_llm"
               else common.corpus_fingerprint_local())
     prov = common.provenance(corpus=corpus, extra={
@@ -695,6 +1037,11 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
                                   f"{arranque.get('cache_verdad')}; vistas relacionales excluidas")
         if verificar else "omitida (--sin-verificacion)",
         "instrumento": instrumento,
+        "cache_periodos": {"modo": cache_periodos, "descripcion": info_cache.get("descripcion"),
+                           "sistema_vacia_al_iniciar": (info_cache.get("sistema_al_iniciar") or {}).get("vacia"),
+                           "expresiones_con_entrada_vigente_al_iniciar":
+                               (info_cache.get("sistema_al_iniciar") or {}).get("n_expresiones_con_entrada_vigente")},
+        "presupuesto_usd": presupuesto_usd,
         "backend_env": ("externo vía EVAL_BACKEND_ENV (árbol medido sin .env propio; no se lee ni se muestra)"
                         if os.environ.get("EVAL_BACKEND_ENV") else "backend/.env del árbol medido"),
         "arbol_medido": common.REPO_DIR.name,
@@ -823,7 +1170,59 @@ def markdown_resumen(doc: dict, nombre: str) -> str:
                    f"{s(b['periodo_correcto'])} | {s(b['tipo_correcto'])} | {mal} |")
     if d.get("subgrupo_conocimiento"):
         out += markdown_conocimiento(d["subgrupo_conocimiento"], d["registros"])
+    if d.get("subgrupo_simple"):
+        out += markdown_simple(d["subgrupo_simple"])
+    if d.get("medidor_openai") or d.get("cache_periodos"):
+        out += markdown_costo_cache(d)
     return "\n".join(out) + "\n"
+
+def markdown_simple(sg: dict) -> list[str]:
+    """Sección del subgrupo «pregunta simple» (solo si el conjunto lo tiene)."""
+    ctl = sg["control_resto_n2_n5"]
+    out = ["", "## Subgrupo: preguntas simples de un solo indicador (sobre-aclaración)", "",
+           f"{sg['n']} preguntas ({', '.join(f'{n}: {k}' for n, k in sg['por_nivel'].items() if k)}). {sg['nota']}",
+           "", f"| Métrica | Subgrupo | Control: resto N2–N5 (n={ctl['n']}) |", "|---|---|---|"]
+    for k, nombre in CLAVES_SIMPLE:
+        out.append(f"| {nombre} | {_celda(sg[k])} | {_celda(ctl[k]) if k in ctl else 'n/a'} |")
+    return out
+
+
+def markdown_costo_cache(d: dict) -> list[str]:
+    """Uso de OpenAI, costo estimado y estado de la caché de periodos (corridas con el arnés actual)."""
+    out: list[str] = []
+    mo = d.get("medidor_openai")
+    if mo:
+        c = mo["costo"]
+        out += ["", "## Uso de OpenAI y costo estimado", "",
+                f"Costo estimado: **{c['usd_estimado_central']:.4f} USD** (central; cota superior "
+                f"{c['usd_cota_superior']:.4f} USD). Presupuesto: {mo.get('presupuesto_usd')}; corte por "
+                f"presupuesto: {mo.get('corte_por_presupuesto') or 'no'}. Búsqueda web (USD por llamada): "
+                f"{c['supuestos']['busqueda_web_usd_por_llamada']}; bloque de "
+                f"{c['supuestos']['bloque_tokens_busqueda_modelos_mini']} tokens por búsqueda en modelos mini.", "",
+                "| Modelo | llamadas | tokens entrada | tokens salida | búsquedas web | USD central | USD cota sup. |",
+                "|---|---|---|---|---|---|---|"]
+        for m, x in c["por_modelo"].items():
+            out.append(f"| {m} | {x['llamadas']} | {x['tokens_entrada']} | {x['tokens_salida']} | "
+                       f"{x['busquedas_web']} | {x['usd_central']:.4f} | {x['usd_cota_superior']:.4f} |")
+    cp = d.get("cache_periodos")
+    if cp:
+        ini = cp.get("sistema_al_iniciar") or {}
+        fin = cp.get("sistema_al_terminar") or {}
+        out += ["", "## Caché de periodos por entidad", "",
+                f"- Modo: {cp.get('modo')} — {cp.get('descripcion')}",
+                f"- Caché del sistema al iniciar (solo lectura): BD {ini.get('bd')}; archivo {ini.get('archivo')}; "
+                f"vacía: {ini.get('vacia')}; expresiones del conjunto con entrada vigente: "
+                f"{ini.get('n_expresiones_con_entrada_vigente')} de {len(ini.get('expresiones_detectadas') or [])} "
+                "detectadas por las reglas.",
+                f"- Al terminar: BD {fin.get('bd')}; archivo {fin.get('archivo')}.",
+                f"- Caché aislada (consultas/aciertos/escrituras): {cp.get('estadisticas_aislada')}"]
+        res = [(r["id"], p) for r in d["registros"] for p in (r.get("periodo_entidad") or [])]
+        if res:
+            out += ["", "| id | expresión | resuelto | desde → hasta | método |", "|---|---|---|---|---|"]
+            for iid, p in res:
+                out.append(f"| {iid} | {p['expresion']} | {p['resuelto']} | {p['desde']} → {p['hasta']} | "
+                           f"{p['metodo']} |")
+    return out
 
 
 def markdown_conocimiento(sg: dict, registros: list[dict]) -> list[str]:
@@ -936,6 +1335,9 @@ def comparar(ruta_a: Path, ruta_b: Path) -> dict[str, Path]:
     sub = comparar_conocimiento(ra, rb, ids)
     if sub is not None:
         data["subgrupo_conocimiento"] = sub
+    sub_s = comparar_simple(ra, rb, ids)
+    if sub_s is not None:
+        data["subgrupo_simple"] = sub_s
     prov = common.provenance(corpus={"nota": "comparación de resultados guardados"},
                              extra={"fase": f"{conj}_comparacion", "a": data["a"], "b": data["b"],
                                     "instrumento": huella_instrumento()})
@@ -967,6 +1369,27 @@ def comparar_conocimiento(ra: dict, rb: dict, ids: list[str]) -> Optional[dict]:
     out["nota"] = ("Descriptivo (p sin ajustar). En «aclaracion» y «aclaracion_pide_fechas» "
                    "un cambio a ✘ no es necesariamente un empeoramiento: depende de si la respuesta "
                    "acertó el periodo.")
+    return out
+
+
+def comparar_simple(ra: dict, rb: dict, ids: list[str]) -> Optional[dict]:
+    """Pares del subgrupo «pregunta simple» (None si no hay ítems marcados en ambos)."""
+    ids_s = [i for i in ids if ra[i].get("simple") and rb[i].get("simple")]
+    if not ids_s:
+        return None
+    out: dict[str, Any] = {"n": len(ids_s), "ids": ids_s, "binarias": {}}
+    for k, _ in CLAVES_SIMPLE:
+        pares = [(i, ra[i]["simple"][k], rb[i]["simple"][k]) for i in ids_s]
+        pares = [(i, x, y) for i, x, y in pares if x is not None and y is not None]
+        b = sum(1 for _, x, y in pares if x and not y)
+        c = sum(1 for _, x, y in pares if not x and y)
+        out["binarias"][k] = {"n_pares": len(pares), "a": sum(1 for _, x, _ in pares if x),
+                              "b": sum(1 for _, _, y in pares if y), "empeora": b, "mejora": c,
+                              "p_mcnemar_exacto": mcnemar_exacto(b, c),
+                              "ids_mejora": [i for i, x, y in pares if not x and y],
+                              "ids_empeora": [i for i, x, y in pares if x and not y]}
+    out["nota"] = ("Descriptivo (p sin ajustar). En «aclaracion» un paso de ✔ a ✘ es una mejora "
+                   "(menos sobre-aclaración).")
     return out
 
 
@@ -1017,6 +1440,16 @@ def markdown_comparacion(data: dict) -> str:
                 "|---|---|---|---|---|---|---|---|"]
         for k, nombre in CLAVES_CONOCIMIENTO:
             m = sg["binarias"][k]
+            out.append(f"| {nombre} | {m['n_pares']} | {m['a']} | {m['b']} | {m['empeora']} | {m['mejora']} | "
+                       f"{p(m['p_mcnemar_exacto'])} | {', '.join(m['ids_mejora']) or '—'} / "
+                       f"{', '.join(m['ids_empeora']) or '—'} |")
+    ss = data.get("subgrupo_simple")
+    if ss:
+        out += ["", f"## Subgrupo: preguntas simples ({ss['n']} pares)", "",
+                ss["nota"], "", "| Métrica | n pares | A | B | A✔ B✘ | A✘ B✔ | p McNemar | cambian (A✘→B✔ / A✔→B✘) |",
+                "|---|---|---|---|---|---|---|---|"]
+        for k, nombre in CLAVES_SIMPLE:
+            m = ss["binarias"][k]
             out.append(f"| {nombre} | {m['n_pares']} | {m['a']} | {m['b']} | {m['empeora']} | {m['mejora']} | "
                        f"{p(m['p_mcnemar_exacto'])} | {', '.join(m['ids_mejora']) or '—'} / "
                        f"{', '.join(m['ids_empeora']) or '—'} |")
@@ -1140,7 +1573,13 @@ def main() -> None:
     e.add_argument("--web", action="store_true", help="habilita el contexto web (apagado por defecto)")
     e.add_argument("--solo", default=None, help="ids separados por comas (depuración)")
     e.add_argument("--sin-verificacion", action="store_true", help="omite la verificación numérica OE4")
-    e.add_argument("--conjunto", default=vd.CONJUNTO_DEFECTO, help="detalle_v1 (defecto), detalle_v2 o detalle_v3")
+    e.add_argument("--conjunto", default=vd.CONJUNTO_DEFECTO,
+                   help="detalle_v1 (defecto), detalle_v2, detalle_v3 o detalle_v4")
+    e.add_argument("--cache-periodos", choices=["sistema", "aislada"], default="sistema",
+                   help="sistema: caché persistente de periodos del código medido; aislada: caché en memoria "
+                        "vacía por corrida (no lee ni escribe la BD/archivo)")
+    e.add_argument("--presupuesto-usd", type=float, default=None,
+                   help="detiene la corrida antes de la pregunta que, según el costo estimado central, lo superaría")
     e.add_argument("--commit-instrumento", default=None,
                    help="commit del arnés cuando se ejecuta desde otro árbol (p. ej. un worktree del código medido)")
     v = sub.add_parser("reverificar", help="vuelve a puntuar la exactitud numérica desde el _crudo.json.gz")
@@ -1162,7 +1601,8 @@ def main() -> None:
     if a.accion == "ejecutar":
         ejecutar(a.etiqueta, a.modo, a.audiencia, a.pausa, a.web,
                  [x.strip() for x in a.solo.split(",")] if a.solo else None, not a.sin_verificacion,
-                 conjunto=a.conjunto, commit_instrumento=a.commit_instrumento)
+                 conjunto=a.conjunto, commit_instrumento=a.commit_instrumento,
+                 cache_periodos=a.cache_periodos, presupuesto_usd=a.presupuesto_usd)
     elif a.accion == "reverificar":
         reverificar(_ruta(a.archivo))
     elif a.accion == "resumen":
