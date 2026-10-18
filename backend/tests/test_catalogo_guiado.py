@@ -310,3 +310,24 @@ def test_lectura_por_paginas_reune_todas_las_filas(monkeypatch):
     recs = asyncio.run(cs.load_catalog_from_db())
     assert list(recs) == codigos
     assert vistos == ["", "PN00001PM", "PN00003PM"]
+
+
+# ---------------------------------------------------------------------------
+# Unidad desde el paréntesis final del nombre (columna de unidad vacía en el CSV)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    ("nombre", "unidad"),
+    [
+        ("Cobre - LME (¢US$ por libras)", "¢US$ por libras"),
+        ("Oro - LME (US$ por onzas troy)", "US$ por onzas troy"),
+        ("Depósitos (millones S/)", "millones S/"),
+        ("Arequipa (moneda nacional)", ""),
+        ("Lima (Arequipa)", ""),
+        ("Sin paréntesis", ""),
+    ],
+)
+def test_unidad_desde_el_nombre(nombre, unidad):
+    from app.catalog.metadata_catalog import unit_from_name
+
+    assert unit_from_name(nombre) == unidad

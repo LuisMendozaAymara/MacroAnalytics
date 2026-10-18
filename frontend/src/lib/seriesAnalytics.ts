@@ -8,6 +8,9 @@ import type { KpiKey } from '@/lib/learningProfile'
 const DERIVED_CHART_TYPES: ReadonlySet<ChartConfig['chart_type']> = new Set<ChartConfig['chart_type']>([
   'index100',
   'spread',
+  // Su unidad es la del eje Y (otra serie) y la brecha mezcla dos series.
+  'scatter_regression',
+  'difference',
   'lag_correlation',
   'rolling_correlation',
 ])

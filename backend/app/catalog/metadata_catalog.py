@@ -137,6 +137,26 @@ def _is_basis_points(name: str, group: str) -> bool:
     return bool(_BASIS_POINTS_RE.search(_normalize_text(f"{group} {name}")))
 
 
+# Paréntesis final del nombre BCRP que expresa una unidad: «(¢US$ por libras)»,
+# «(millones S/)», «(US$ por onzas troy)». Se exige un término de medida para no
+# confundirlo con aclaraciones como «(moneda nacional)» o «(Arequipa)».
+_PAREN_UNIT_RE = re.compile(r"\(([^()]{1,40})\)\s*$")
+_UNIT_TERMS_RE = re.compile(
+    r"us\$|s/|¢|%|mill|miles|miles de|tonelad|tm[sf]?|barril|libra|onza|"
+    r"kg|kilo|gramo|litro|galon|m3|metro|hectar|gwh|mwh|kwh|"
+    r"puntos|indice|unidades|personas|dias|tasa"
+)
+
+
+def unit_from_name(name: str) -> str:
+    """Unidad tomada del paréntesis final del nombre, o "" si no parece una unidad."""
+    m = _PAREN_UNIT_RE.search(name or "")
+    if not m:
+        return ""
+    raw = m.group(1).strip()
+    return raw if _UNIT_TERMS_RE.search(_normalize_text(raw)) or "$" in raw or "¢" in raw else ""
+
+
 def _infer_unit(name: str, group: str, unit_col: str) -> str:
     if unit_col:
         return unit_col
@@ -150,7 +170,7 @@ def _infer_unit(name: str, group: str, unit_col: str) -> str:
         return "%"
     if "indice" in combined:
         return "Índice"
-    return "—"
+    return unit_from_name(name) or unit_from_name(group) or "—"
 
 
 def _infer_value_kind(name: str, group: str) -> str:
@@ -185,6 +205,8 @@ def refine_unit_and_kind(name: str, group: str, unit: str, value_kind: str) -> t
     kind = _infer_value_kind(name, group) if value_kind == "level" else value_kind
     if kind != "level" and unit in ("", "—", "-"):
         unit = "%"
+    if unit in ("", "—", "-"):
+        unit = unit_from_name(name) or unit_from_name(group) or unit
     return unit, kind
 
 
