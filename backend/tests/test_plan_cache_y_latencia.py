@@ -29,6 +29,12 @@ def _frame(query: str, concepts: list[fr.Concept], period=("2024-01", "2024-12")
 @pytest.fixture
 def cache_memoria(monkeypatch):
     monkeypatch.setenv("PLAN_CACHE", "1")
+
+    async def _sin_vector(_query):
+        return None
+
+    # Sin red: otra prueba puede haber cargado la clave de OpenAI en el proceso.
+    monkeypatch.setattr(plan_cache, "query_vector", _sin_vector)
     store = plan_cache.MemoryStore()
     plan_cache.set_store(store)
     return store
@@ -377,3 +383,13 @@ def test_adjetivo_agente_equivale_al_sustantivo_de_accion():
 
     assert "construccion" in sr._expand(sr.get_index(), "constructora")
     assert "exportacion" in sr._expand(sr.get_index(), "exportadora")
+
+
+def test_plan_sin_vector_se_compara_por_jaccard_aunque_la_consulta_tenga_vector(cache_memoria):
+    cache_memoria.entries.append(_entry(
+        "reservas internacionales netas del banco central",
+        [_rec("reservas internacionales netas", ["PN00027MM"])],
+    ))
+    lookup = asyncio.run(plan_cache.search(
+        "reservas internacionales netas del banco central hoy", vector=[0.1, 0.2, 0.3]))
+    assert lookup.entries

@@ -69,6 +69,9 @@ def namespace() -> str:
     return (os.getenv("PLAN_CACHE_NAMESPACE") or "app").strip()[:64] or "app"
 
 
+_JACCARD_MIN = 0.8
+
+
 def min_similarity() -> float:
     return float(os.getenv("PLAN_CACHE_MIN_SIM", "0.90"))
 
@@ -400,8 +403,12 @@ async def search(query: str, vector: Optional[list[float]] = None, k: int = 3) -
         if vector is None:
             vector = await query_vector(query)
         found = await get_store().search(query, vector, namespace(), k)
-        threshold = min_similarity() if vector else 0.8
-        out.entries = [(s, e) for s, e in found if s >= threshold]
+        # El umbral depende de cómo se comparó cada plan: coseno si ambos tienen
+        # vector; Jaccard si al plan guardado le falta (p. ej. guardado sin OpenAI).
+        out.entries = [
+            (s, e) for s, e in found
+            if s >= (min_similarity() if vector and e.vector else _JACCARD_MIN)
+        ]
     except Exception as exc:  # la caché nunca rompe la consulta
         out.error = type(exc).__name__
         debug(f"Caché de planes no disponible: {type(exc).__name__}: {exc}")
