@@ -11,6 +11,7 @@ Uso (desde la raíz del repositorio):
 
     env\\Scripts\\python.exe evaluation/run_detalle.py ejecutar --etiqueta antes --conjunto detalle_v3
     env\\Scripts\\python.exe evaluation/run_detalle.py ejecutar --etiqueta antes --conjunto detalle_v4 --cache-periodos aislada
+    env\\Scripts\\python.exe evaluation/run_detalle.py ejecutar --etiqueta antes --conjunto detalle_v5 --cache-periodos aislada
 
 Conjuntos: ``data/detalle_v1.jsonl`` y ``data/detalle_v2.jsonl`` (60 preguntas cada uno, hoy de
 desarrollo) y ``data/detalle_v3.jsonl`` (90 preguntas, prueba held-out), N1–N6, congelados en
@@ -29,6 +30,11 @@ reproducen igual.
 Subgrupo «pregunta simple» (detalle_v4, ``pregunta_simple: true``): preguntas de un solo indicador claro;
 cada registro marcado lleva ``simple`` = {respondida, aclaracion, acierto_serie, acierto_principal} y el
 resultado ``subgrupo_simple`` agrega esas tasas con un control (resto de N2–N5). Mide la sobre-aclaración.
+
+Subgrupo «orden explícito» (detalle_v5, ``orden_explicito: true``, solo N6): la pregunta nombra 2 o 3 indicadores
+en un orden; ``relevantes`` son los grupos en ese orden y ``principal_aceptable`` ⊆ primer grupo. Cada registro
+marcado lleva ``orden`` = {respondida, n_grupos, cobertura, primera_es_primero, orden_correcto, posiciones} y el
+resultado ``subgrupo_orden`` agrega esas tasas (total y por n.º de indicadores); ``comparar`` añade su tabla.
 
 Caché de periodos por entidad (``--cache-periodos``): con ``sistema`` (defecto, como en las corridas
 anteriores) se usa la caché persistente del código medido; con ``aislada`` ``temporal.cache_get`` y
@@ -357,6 +363,63 @@ def agregar_simple(registros: list[dict], reps: int, seed: int) -> Optional[dict
                                       reps, seed)}
     out["nota"] = ("Preguntas de un solo indicador claro (marca pregunta_simple del conjunto): «aclaracion» mide la "
                    "sobre-aclaración. Control: los demás ítems N2–N5 del mismo conjunto.")
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Subgrupo «orden explícito» (detalle_v5): N6 con indicadores nombrados en un orden
+# ---------------------------------------------------------------------------
+
+CAMPO_ORDEN = vd.CAMPO_ORDEN
+CLAVES_ORDEN = [
+    ("respondida", "Respondida (kind=result)"),
+    ("cobertura", "Todos los indicadores pedidos en el plan"),
+    ("primera_es_primero", "Primera serie del plan = primer indicador pedido"),
+    ("orden_correcto", "Plan en el orden pedido (todos presentes)"),
+]
+
+
+def es_ordenado(item_o_esperado: Optional[dict]) -> bool:
+    return bool(item_o_esperado) and item_o_esperado.get(CAMPO_ORDEN) is True
+
+
+def banderas_orden(it: dict, rec: dict) -> Optional[dict]:
+    """Banderas del subgrupo «orden explícito» (None si el ítem no está marcado; función pura).
+    posiciones: índice en el plan de la primera serie de cada grupo (None si falta). orden_correcto: todos los
+    grupos presentes y sus primeras apariciones en orden estrictamente creciente. primera_es_primero: la primera
+    serie del plan pertenece al primer grupo (más amplio que acierto_principal, que exige principal_aceptable)."""
+    if not es_ordenado(it):
+        return None
+    serie_plan = list(dict.fromkeys((rec.get("plan_ejecutado") or {}).get("series") or []))
+    grupos = vd.grupos_relevantes(it)
+    pos = [next((k for k, c in enumerate(serie_plan) if c in g), None) for g in grupos]
+    cobertura = all(p is not None for p in pos)
+    return {"respondida": rec.get("resultado") == "respondida", "n_grupos": len(grupos),
+            "cobertura": cobertura,
+            "primera_es_primero": bool(serie_plan) and serie_plan[0] in grupos[0],
+            "orden_correcto": cobertura and all(pos[k] < pos[k + 1] for k in range(len(pos) - 1)),
+            "posiciones": pos}
+
+
+def agregar_orden(registros: list[dict], reps: int, seed: int) -> Optional[dict]:
+    """Agregado del subgrupo «orden explícito» (None si ningún registro lo tiene, p. ej. v1–v4); total y por
+    n.º de indicadores pedidos (2 o 3)."""
+    fs = [r for r in registros if r.get("orden")]
+    if not fs:
+        return None
+    out: dict[str, Any] = {"n": len(fs), "ids": [r["id"] for r in fs]}
+    for k, _ in CLAVES_ORDEN:
+        out[k] = _tasa_ic([r["orden"][k] for r in fs], reps, seed)
+    out["acierto_principal"] = _tasa_ic([(r.get("banderas") or {}).get("acierto_principal") for r in fs], reps, seed)
+    out["por_n_grupos"] = {}
+    for n in sorted({r["orden"]["n_grupos"] for r in fs}):
+        sub = [r for r in fs if r["orden"]["n_grupos"] == n]
+        out["por_n_grupos"][str(n)] = {"n": len(sub), **{k: _tasa_ic([r["orden"][k] for r in sub], reps, seed)
+                                                         for k, _ in CLAVES_ORDEN}}
+    out["nota"] = ("N6 con orden explícito (marca orden_explicito): relevantes son los grupos en el orden pedido. "
+                   "orden_correcto exige todos los grupos en el plan con primeras apariciones en orden creciente; "
+                   "primera_es_primero mira si la primera serie del plan pertenece al primer grupo; "
+                   "acierto_principal (principal_aceptable ⊆ primer grupo) es la métrica general.")
     return out
 
 
@@ -960,6 +1023,9 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
             simple = banderas_simple(it, rec)
             if simple is not None:           # solo ítems marcados (detalle_v4)
                 rec["simple"] = simple
+            orden = banderas_orden(it, rec)
+            if orden is not None:            # solo ítems marcados (detalle_v5)
+                rec["orden"] = orden
             if periodos_pregunta:
                 rec["periodo_entidad"] = list(periodos_pregunta)
             despues = costo_estimado(medidor.estado(), precios)
@@ -987,10 +1053,13 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
             r["esperado"][CAMPO_CONOCIMIENTO] = True
         if es_simple(it):
             r["esperado"][CAMPO_SIMPLE] = True
+        if es_ordenado(it):
+            r["esperado"][CAMPO_ORDEN] = True
 
     agregados = agregar(registros, reps, seed)
     subgrupo = agregar_conocimiento(registros, reps, seed)
     subgrupo_s = agregar_simple(registros, reps, seed)
+    subgrupo_o = agregar_orden(registros, reps, seed)
     git = common.git_info()
     ultimo_backend = common._git("log", "-1", "--format=%H", "--", "backend", "frontend")  # noqa: SLF001
     uso_llm = sum(1 for r in registros if (r.get("plan_ejecutado") or {}).get("used_llm"))
@@ -1013,6 +1082,8 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
         datos["subgrupo_conocimiento"] = subgrupo
     if subgrupo_s is not None:
         datos["subgrupo_simple"] = subgrupo_s
+    if subgrupo_o is not None:
+        datos["subgrupo_orden"] = subgrupo_o
     datos["medidor_openai"] = {"uso": medidor.estado(), "costo": costo_estimado(medidor.estado(), precios),
                                "presupuesto_usd": presupuesto_usd, "corte_por_presupuesto": corte or None,
                                "nota": ("Uso devuelto por la API en cada llamada (create de chat.completions, "
@@ -1172,6 +1243,8 @@ def markdown_resumen(doc: dict, nombre: str) -> str:
         out += markdown_conocimiento(d["subgrupo_conocimiento"], d["registros"])
     if d.get("subgrupo_simple"):
         out += markdown_simple(d["subgrupo_simple"])
+    if d.get("subgrupo_orden"):
+        out += markdown_orden(d["subgrupo_orden"], d["registros"])
     if d.get("medidor_openai") or d.get("cache_periodos"):
         out += markdown_costo_cache(d)
     return "\n".join(out) + "\n"
@@ -1184,6 +1257,23 @@ def markdown_simple(sg: dict) -> list[str]:
            "", f"| Métrica | Subgrupo | Control: resto N2–N5 (n={ctl['n']}) |", "|---|---|---|"]
     for k, nombre in CLAVES_SIMPLE:
         out.append(f"| {nombre} | {_celda(sg[k])} | {_celda(ctl[k]) if k in ctl else 'n/a'} |")
+    return out
+
+
+def markdown_orden(sg: dict, registros: list[dict]) -> list[str]:
+    """Sección del subgrupo «orden explícito» (solo si el conjunto lo tiene)."""
+    ns = list(sg["por_n_grupos"])
+    out = ["", "## Subgrupo: N6 con indicadores en orden explícito", "", f"{sg['n']} preguntas. {sg['nota']}", "",
+           "| Métrica | Todas | " + " | ".join(f"{n} indicadores (n={sg['por_n_grupos'][n]['n']})" for n in ns) + " |",
+           "|---|---|" + "---|" * len(ns)]
+    for k, nombre in CLAVES_ORDEN:
+        out.append(f"| {nombre} | {_celda(sg[k])} | " + " | ".join(_celda(sg["por_n_grupos"][n][k]) for n in ns) + " |")
+    out.append(f"| Acierto de serie principal | {_celda(sg['acierto_principal'])} | " + " | ".join("—" for _ in ns) + " |")
+    out += ["", "| id | resultado | posiciones de los grupos en el plan | orden correcto |", "|---|---|---|---|"]
+    for r in registros:
+        o = r.get("orden")
+        if o:
+            out.append(f"| {r['id']} | {r['resultado']} | {o['posiciones']} | {'✔' if o['orden_correcto'] else '✘'} |")
     return out
 
 
@@ -1338,6 +1428,9 @@ def comparar(ruta_a: Path, ruta_b: Path) -> dict[str, Path]:
     sub_s = comparar_simple(ra, rb, ids)
     if sub_s is not None:
         data["subgrupo_simple"] = sub_s
+    sub_o = comparar_orden(ra, rb, ids)
+    if sub_o is not None:
+        data["subgrupo_orden"] = sub_o
     prov = common.provenance(corpus={"nota": "comparación de resultados guardados"},
                              extra={"fase": f"{conj}_comparacion", "a": data["a"], "b": data["b"],
                                     "instrumento": huella_instrumento()})
@@ -1390,6 +1483,25 @@ def comparar_simple(ra: dict, rb: dict, ids: list[str]) -> Optional[dict]:
                               "ids_empeora": [i for i, x, y in pares if x and not y]}
     out["nota"] = ("Descriptivo (p sin ajustar). En «aclaracion» un paso de ✔ a ✘ es una mejora "
                    "(menos sobre-aclaración).")
+    return out
+
+
+def comparar_orden(ra: dict, rb: dict, ids: list[str]) -> Optional[dict]:
+    """Pares del subgrupo «orden explícito» (None si no hay ítems marcados en ambos)."""
+    ids_o = [i for i in ids if ra[i].get("orden") and rb[i].get("orden")]
+    if not ids_o:
+        return None
+    out: dict[str, Any] = {"n": len(ids_o), "ids": ids_o, "binarias": {}}
+    for k, _ in CLAVES_ORDEN:
+        pares = [(i, ra[i]["orden"][k], rb[i]["orden"][k]) for i in ids_o]
+        b = sum(1 for _, x, y in pares if x and not y)
+        c = sum(1 for _, x, y in pares if not x and y)
+        out["binarias"][k] = {"n_pares": len(pares), "a": sum(1 for _, x, _ in pares if x),
+                              "b": sum(1 for _, _, y in pares if y), "empeora": b, "mejora": c,
+                              "p_mcnemar_exacto": mcnemar_exacto(b, c),
+                              "ids_mejora": [i for i, x, y in pares if not x and y],
+                              "ids_empeora": [i for i, x, y in pares if x and not y]}
+    out["nota"] = "Descriptivo (p sin ajustar)."
     return out
 
 
@@ -1450,6 +1562,16 @@ def markdown_comparacion(data: dict) -> str:
                 "|---|---|---|---|---|---|---|---|"]
         for k, nombre in CLAVES_SIMPLE:
             m = ss["binarias"][k]
+            out.append(f"| {nombre} | {m['n_pares']} | {m['a']} | {m['b']} | {m['empeora']} | {m['mejora']} | "
+                       f"{p(m['p_mcnemar_exacto'])} | {', '.join(m['ids_mejora']) or '—'} / "
+                       f"{', '.join(m['ids_empeora']) or '—'} |")
+    so = data.get("subgrupo_orden")
+    if so:
+        out += ["", f"## Subgrupo: N6 con orden explícito ({so['n']} pares)", "",
+                so["nota"], "", "| Métrica | n pares | A | B | A✔ B✘ | A✘ B✔ | p McNemar | cambian (A✘→B✔ / A✔→B✘) |",
+                "|---|---|---|---|---|---|---|---|"]
+        for k, nombre in CLAVES_ORDEN:
+            m = so["binarias"][k]
             out.append(f"| {nombre} | {m['n_pares']} | {m['a']} | {m['b']} | {m['empeora']} | {m['mejora']} | "
                        f"{p(m['p_mcnemar_exacto'])} | {', '.join(m['ids_mejora']) or '—'} / "
                        f"{', '.join(m['ids_empeora']) or '—'} |")
@@ -1574,7 +1696,7 @@ def main() -> None:
     e.add_argument("--solo", default=None, help="ids separados por comas (depuración)")
     e.add_argument("--sin-verificacion", action="store_true", help="omite la verificación numérica OE4")
     e.add_argument("--conjunto", default=vd.CONJUNTO_DEFECTO,
-                   help="detalle_v1 (defecto), detalle_v2, detalle_v3 o detalle_v4")
+                   help="detalle_v1 (defecto), detalle_v2, detalle_v3, detalle_v4 o detalle_v5")
     e.add_argument("--cache-periodos", choices=["sistema", "aislada"], default="sistema",
                    help="sistema: caché persistente de periodos del código medido; aislada: caché en memoria "
                         "vacía por corrida (no lee ni escribe la BD/archivo)")

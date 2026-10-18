@@ -430,6 +430,38 @@ env\Scripts\python.exe evaluation/run_detalle.py comparar results/detalle_v4_ant
 env\Scripts\python.exe evaluation/run_detalle.py comparar results/detalle_v4_antes_llm_20261018-052410_85556e6.json results/detalle_v4_despues_llm_<ts>_<commit>.json
 ```
 
+Tras esas corridas, detalle_v1 a detalle_v4 son conjuntos de **desarrollo**; el conjunto de prueba vigente es
+detalle_v5.
+
+## Nivel de detalle — conjunto de prueba `detalle_v5` (held-out)
+
+`data/detalle_v5.jsonl`: 120 preguntas nuevas (20 por nivel, ids `m*`, mismo esquema que v4), con temas y
+redacción distintos de v1–v4 (turismo y hospedaje, derivados cambiarios, Banco de la Nación, exportaciones por
+departamento, profundización financiera, ahorro-inversión, finanzas públicas del siglo XIX y guano, población,
+inversión pública por departamento, monedas y bolsas del mundo, pecuario, salarios 1895–1930, Ayacucho, economía de
+EE. UU., competitividad cambiaria, calidad del empleo, capacidad instalada, franja de precios, precios de
+departamentos por distrito, aduanas, cajas municipales y rurales). **Conjunto de prueba (held-out) v5, borrador para
+revisión del asesor.** Etiquetas solo del catálogo CSV + nomenclatura BCRP (búsquedas por grupo/nombre con scripts
+propios; nunca con la salida del sistema). `validar_detalle.py --conjunto detalle_v5`: 0 errores; similitud < 0,70
+(difflib y Jaccard) frente a detalle_v1–v4 y al golden set v1 (máximos ratio/Jaccard: golden v1 0,679/0,389;
+v1 0,692/0,600; v2 0,688/0,455; v3 0,699/0,571; v4 0,658/0,455); el golden set v2 no se abrió. Congelado en
+`data/detalle_v5.manifest.json` (sha256 `b43b4e7d…efd930f`) y confirmado en git **antes** de cualquier ejecución del
+sistema. Frases relativas resueltas contra 2026-10-18.
+
+- Subgrupo `periodo_depende_de_conocimiento`: 21 ítems (N1 4, N3 5, N4 4, N5 5, N6 3), todos con periodo y
+  `fuente_periodo`; solo hechos anteriores a 2025 de fecha cierta (Odría, Prado II, Belaúnde I y II, Velasco,
+  Morales Bermúdez, Toledo, Kuczynski, Vizcarra; Obama y primer mandato de Trump; «Fujishock»; TLC con EE. UU. y con
+  China; metas explícitas de inflación desde 2002; ciclo de alzas de la Fed 2022–2023; segunda vuelta de 2021;
+  Juegos Panamericanos Lima 2019; referéndum del Brexit). Con series anuales se usa granularidad «anio» o
+  tolerancia de 12 meses (Obama).
+- Subgrupo `pregunta_simple`: 48 ítems (N2 17, N3 13, N4 10, N5 8).
+- N6 con **orden explícito** (`orden_explicito: true`, 20 ítems: 12 con dos indicadores y 8 con tres): la
+  pregunta nombra los indicadores en un orden; `relevantes` son los grupos en ese orden (sin códigos compartidos) y
+  `principal_aceptable` ⊆ primer grupo, de modo que `acierto_principal` exige que la primera serie del plan sea el
+  primer indicador pedido. El arnés agrega `subgrupo_orden` (cobertura, primera serie = primer indicador, orden
+  correcto; total y por n.º de indicadores) y `comparar` su tabla pareada. Las métricas existentes no cambian y
+  v1–v4 no llevan la marca.
+
 ## Costos
 
 - Precios por 1M de tokens en `config.yaml` (gpt-4o-mini 0,15/0,60; gpt-4o 2,50/10,00;

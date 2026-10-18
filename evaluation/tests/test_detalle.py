@@ -384,3 +384,81 @@ def test_cache_periodos_aislada_no_toca_la_persistente():
     assert stats == {"consultas": 2, "aciertos": 1, "escrituras": 1}
     assert len(persistente) == 1                             # ni se escribió en la persistente
     assert [r["metodo"] for r in registro] == ["web", "cache"] and registro[0]["tokens"] == 9
+
+
+# ---------------------------------------------------------------------------
+# detalle_v5: N6 con orden explícito (grupos ordenados) y conjunto congelado
+# ---------------------------------------------------------------------------
+
+from run_detalle import agregar_orden, banderas_orden  # noqa: E402
+
+
+def test_banderas_orden_a_mano():
+    it = {"orden_explicito": True, "relevantes": [["A1", "A2"], ["B1"], ["C1"]]}
+    def rec(series, res="respondida"):
+        return {"resultado": res, "plan_ejecutado": {"series": series}}
+    assert banderas_orden({"relevantes": [["A1"], ["B1"]]}, rec(["A1"])) is None     # sin la marca
+    o = banderas_orden(it, rec(["A2", "X", "B1", "C1"]))
+    assert o["posiciones"] == [0, 2, 3] and o["orden_correcto"] and o["primera_es_primero"] and o["cobertura"]
+    o = banderas_orden(it, rec(["B1", "A1", "C1"]))
+    assert o["posiciones"] == [1, 0, 2] and o["cobertura"] and not o["orden_correcto"]
+    assert not o["primera_es_primero"]
+    o = banderas_orden(it, rec(["A1", "C1"]))                                        # falta B
+    assert o["posiciones"] == [0, None, 1] and not o["cobertura"] and not o["orden_correcto"]
+    o = banderas_orden(it, rec([], "aclaracion"))
+    assert o["posiciones"] == [None, None, None] and not o["respondida"] and not o["primera_es_primero"]
+    o = banderas_orden(it, rec(["A1", "A1", "B1", "C1"]))                             # duplicados no cuentan
+    assert o["posiciones"] == [0, 1, 2] and o["orden_correcto"] and o["n_grupos"] == 3
+
+
+def test_agregado_orden_a_mano():
+    it2 = {"orden_explicito": True, "relevantes": [["A"], ["B"]]}
+    it3 = {"orden_explicito": True, "relevantes": [["A"], ["B"], ["C"]]}
+    regs = []
+    for iid, it, series in (("x", it2, ["A", "B"]), ("y", it2, ["B", "A"]), ("z", it3, ["A", "B", "C"])):
+        r = {"id": iid, "resultado": "respondida", "plan_ejecutado": {"series": series},
+             "banderas": {"acierto_principal": series[0] == "A"}}
+        r["orden"] = banderas_orden(it, r)
+        regs.append(r)
+    ag = agregar_orden(regs + [{"id": "w", "resultado": "respondida"}], 200, 42)
+    assert ag["n"] == 3 and ag["orden_correcto"]["aciertos"] == 2 and ag["cobertura"]["aciertos"] == 3
+    assert ag["primera_es_primero"]["aciertos"] == 2 and ag["acierto_principal"]["aciertos"] == 2
+    assert ag["por_n_grupos"]["2"]["n"] == 2 and ag["por_n_grupos"]["2"]["orden_correcto"]["aciertos"] == 1
+    assert ag["por_n_grupos"]["3"]["n"] == 1 and ag["por_n_grupos"]["3"]["orden_correcto"]["aciertos"] == 1
+    assert agregar_orden([{"id": "w"}], 200, 42) is None
+
+
+def test_validador_orden_explicito():
+    base = {"id": "t6", "nivel": "N6", "pregunta": "Primero el oro y luego la plata, en ese orden xyz",
+            "relevantes": [["PN01654XM"], ["PN01655XM"]], "principal_aceptable": ["PN01654XM"],
+            "periodo_esperado": None, "tipo_esperado": "comparison", "n_series_min": 2, "nota": "",
+            "orden_explicito": True}
+    assert not [e for e in vd.validar([base], "detalle_v1")["errores"] if "orden" in e]
+    malo = dict(base, principal_aceptable=["PN01655XM"])
+    assert any("fuera del primer grupo" in e for e in vd.validar([malo], "detalle_v1")["errores"])
+    malo = dict(base, relevantes=[["PN01654XM"], ["PN01654XM", "PN01655XM"]])
+    assert any("repetidos entre grupos" in e for e in vd.validar([malo], "detalle_v1")["errores"])
+    malo = dict(base, nivel="N5", relevantes=["PN01654XM"], n_series_min=1)
+    assert any("solo aplica a N6" in e for e in vd.validar([malo], "detalle_v1")["errores"])
+
+
+def test_detalle_v5_congelado_subgrupos_validos():
+    set_path, manifest = vd.rutas_conjunto("detalle_v5")
+    m = vd.verificar_congelado(set_path, manifest)
+    items = vd.cargar_conjunto(set_path)
+    assert m["n_items"] == len(items) == 120 and m["estado"].startswith("conjunto de prueba (held-out) v5")
+    assert all(sum(1 for i in items if i["nivel"] == n) == 20 for n in vd.NIVELES)
+    conoc = [i for i in items if i.get("periodo_depende_de_conocimiento") is True]
+    assert len(conoc) >= 15 and all(i["periodo_esperado"] and str(i.get("fuente_periodo") or "").strip()
+                                    for i in conoc)
+    assert all(i["periodo_esperado"]["desde"] < "2025-01" for i in conoc)     # hechos anteriores a 2025
+    assert not any("actual presidente" in i["pregunta"].lower() for i in items)
+    simples = [i for i in items if i.get("pregunta_simple") is True]
+    assert len(simples) >= 30 and {i["nivel"] for i in simples} == {"N2", "N3", "N4", "N5"}
+    n6 = [i for i in items if i["nivel"] == "N6"]
+    assert all(i.get("orden_explicito") is True for i in n6)
+    assert sorted(len(i["relevantes"]) for i in n6).count(2) >= 1 and any(len(i["relevantes"]) == 3 for i in n6)
+    assert all(set(i["principal_aceptable"]) <= set(i["relevantes"][0]) for i in n6)
+    inf = vd.validar(items, "detalle_v5")
+    assert inf["errores"] == []
+    assert all(v < 0.70 for v in inf["similitud_maxima_con_golden_v1"].values())

@@ -1,12 +1,13 @@
 """Validador y congelamiento de los conjuntos «nivel de detalle» (``data/detalle_v1.jsonl``,
-``data/detalle_v2.jsonl``, ``data/detalle_v3.jsonl`` — ya de desarrollo — y ``data/detalle_v4.jsonl``, de
-prueba held-out).
+``data/detalle_v2.jsonl``, ``data/detalle_v3.jsonl``, ``data/detalle_v4.jsonl`` — ya de desarrollo — y
+``data/detalle_v5.jsonl``, de prueba held-out).
 
 Uso (desde la raíz del repositorio):
     env\\Scripts\\python.exe evaluation/validar_detalle.py             # solo valida (detalle_v1)
     env\\Scripts\\python.exe evaluation/validar_detalle.py --conjunto detalle_v2
     env\\Scripts\\python.exe evaluation/validar_detalle.py --conjunto detalle_v3
-    env\\Scripts\\python.exe evaluation/validar_detalle.py --conjunto detalle_v4 --congelar
+    env\\Scripts\\python.exe evaluation/validar_detalle.py --conjunto detalle_v4
+    env\\Scripts\\python.exe evaluation/validar_detalle.py --conjunto detalle_v5 --congelar
 
 Comprobaciones (independientes del backend: se lee el CSV del catálogo directamente):
 1. Esquema de cada ítem (campos, nivel N1–N6, tipos de análisis válidos, periodo AAAA-MM).
@@ -27,6 +28,9 @@ Comprobaciones (independientes del backend: se lee el CSV del catálogo directam
 6. Subgrupo ``periodo_depende_de_conocimiento`` (solo si el campo existe): debe ser ``true`` y
    llevar ``fuente_periodo`` (texto con la fuente o, si ``periodo_esperado`` es null, el motivo).
 7. Marca ``pregunta_simple`` (opcional, detalle_v4): si existe debe ser ``true`` y el ítem ser N2–N5.
+8. Marca ``orden_explicito`` (opcional, detalle_v5): solo en N6, debe ser ``true``; la pregunta nombra los
+   indicadores en un orden explícito, ``relevantes`` son los grupos en ese orden, sin códigos compartidos entre
+   grupos, y ``principal_aceptable`` ⊆ primer grupo (la primera serie del plan debe ser el primer indicador).
 
 ``--congelar`` (solo si no hay errores) escribe ``data/detalle_v1.manifest.json`` con el sha256 del
 archivo (canónico: fin de línea LF, ver ``data/.gitattributes``). ``run_detalle.py`` se niega a correr si el sha256 actual no coincide con el manifiesto.
@@ -54,15 +58,19 @@ ESTADOS = {
     "detalle_v2": "conjunto de prueba (held-out), borrador para revisión del asesor",
     "detalle_v3": "conjunto de prueba (held-out) v3, borrador para revisión del asesor",
     "detalle_v4": "conjunto de prueba (held-out) v4, borrador para revisión del asesor",
+    "detalle_v5": "conjunto de prueba (held-out) v5, borrador para revisión del asesor",
 }
 # Conjuntos «nivel de detalle» previos contra los que se buscan casi duplicados (además del golden v1).
 PREVIOS = {"detalle_v2": ["detalle_v1"], "detalle_v3": ["detalle_v1", "detalle_v2"],
-           "detalle_v4": ["detalle_v1", "detalle_v2", "detalle_v3"]}
+           "detalle_v4": ["detalle_v1", "detalle_v2", "detalle_v3"],
+           "detalle_v5": ["detalle_v1", "detalle_v2", "detalle_v3", "detalle_v4"]}
 # Umbral único (difflib y Jaccard) más estricto que config.yaml para conjuntos nuevos.
-UMBRAL_ESTRICTO = {"detalle_v3": 0.70, "detalle_v4": 0.70}
+UMBRAL_ESTRICTO = {"detalle_v3": 0.70, "detalle_v4": 0.70, "detalle_v5": 0.70}
 CAMPO_CONOCIMIENTO = "periodo_depende_de_conocimiento"
 # Marca opcional (detalle_v4): pregunta simple de un solo indicador claro (subgrupo de sobre-aclaración).
 CAMPO_SIMPLE = "pregunta_simple"
+# Marca opcional (detalle_v5): N6 con indicadores nombrados en orden explícito (grupos ordenados).
+CAMPO_ORDEN = "orden_explicito"
 
 
 def rutas_conjunto(nombre: str = CONJUNTO_DEFECTO) -> tuple[Path, Path]:
@@ -72,6 +80,8 @@ def rutas_conjunto(nombre: str = CONJUNTO_DEFECTO) -> tuple[Path, Path]:
 
 SET_PATH, MANIFEST_PATH = rutas_conjunto(CONJUNTO_DEFECTO)
 FECHA_REFERENCIA = "2026-10-17"   # fecha con que se resolvieron las frases relativas
+# Conjuntos etiquetados en otra fecha (las frases relativas caen en el mismo mes: 2026-10).
+FECHA_REFERENCIA_CONJUNTO = {"detalle_v5": "2026-10-18"}
 NIVELES = ("N1", "N2", "N3", "N4", "N5", "N6")
 TIPOS = ("evolution", "variation", "point", "comparison", "overview")
 VIGENTE_DESDE = "2025-06"
@@ -225,6 +235,21 @@ def validar(items: list[dict], conjunto: str = CONJUNTO_DEFECTO) -> dict:
             if it["nivel"] not in ("N2", "N3", "N4", "N5"):
                 errores.append(f"{iid}: {CAMPO_SIMPLE} solo aplica a N2–N5")
 
+        if CAMPO_ORDEN in it:
+            if it[CAMPO_ORDEN] is not True:
+                errores.append(f"{iid}: {CAMPO_ORDEN} debe ser true (omitir el campo si no aplica)")
+            if it["nivel"] != "N6":
+                errores.append(f"{iid}: {CAMPO_ORDEN} solo aplica a N6")
+            else:
+                vistos: set[str] = set()
+                for g in grupos:
+                    if vistos & set(g):
+                        errores.append(f"{iid}: {CAMPO_ORDEN}: códigos repetidos entre grupos {sorted(vistos & set(g))}")
+                    vistos |= set(g)
+                fuera_g1 = [c for c in it["principal_aceptable"] if c not in grupos[0]]
+                if fuera_g1:
+                    errores.append(f"{iid}: {CAMPO_ORDEN}: principal_aceptable fuera del primer grupo: {fuera_g1}")
+
         per = it["periodo_esperado"]
         principales = set(it["principal_aceptable"])
         # En N6 se exige cobertura por grupo (con los principales de cada grupo).
@@ -314,6 +339,12 @@ def validar(items: list[dict], conjunto: str = CONJUNTO_DEFECTO) -> dict:
         informe["subgrupo_simple"] = {
             "n": len(simples), "ids": [i["id"] for i in simples],
             "por_nivel": {n: sum(1 for i in simples if i.get("nivel") == n) for n in NIVELES}}
+    ordenados = [i for i in items if i.get(CAMPO_ORDEN) is True]
+    if ordenados:
+        informe["subgrupo_orden"] = {
+            "n": len(ordenados), "ids": [i["id"] for i in ordenados],
+            "por_n_grupos": {str(k): sum(1 for i in ordenados if len(grupos_relevantes(i)) == k)
+                             for k in sorted({len(grupos_relevantes(i)) for i in ordenados})}}
     return informe
 
 
@@ -322,7 +353,35 @@ def congelar(informe: dict, conjunto: str = CONJUNTO_DEFECTO) -> dict:
     sha = sha256_canonico(set_path)
     git = common.git_info()
     protocolo_extra: list[str] = []
-    if conjunto == "detalle_v4":
+    if conjunto == "detalle_v5":
+        protocolo_extra = [
+            "Conjunto de PRUEBA (held-out) v5: 120 preguntas nuevas (20 por nivel, ids m*), redactadas cuando "
+            "detalle_v1 a detalle_v4 ya eran conjuntos de desarrollo, con temas y redacción distintos (turismo y "
+            "hospedaje, derivados cambiarios, Banco de la Nación, exportaciones por departamento, profundización "
+            "financiera, ahorro-inversión, finanzas públicas del siglo XIX y guano, población, inversión pública por "
+            "departamento, monedas y bolsas del mundo, pecuario, salarios 1895–1930, Ayacucho, economía de EE. UU., "
+            "competitividad cambiaria, calidad del empleo, capacidad instalada, franja de precios, mercado "
+            "inmobiliario por distrito, aduanas, cajas rurales y municipales).",
+            "Similitud (difflib y Jaccard de palabras) < 0,70 frente a detalle_v1, detalle_v2, detalle_v3, detalle_v4 "
+            "y el golden set v1 (= ítems dev del golden set v2); los ítems de prueba del golden set v2 no se abrieron.",
+            "Para no contaminarlo: no se abrieron golden_set_v2 ni resultados *v2test*, no se comparte con quien "
+            "modifica la plataforma, y se congela y confirma en git ANTES de cualquier ejecución del sistema sobre él.",
+            "N1 (tema general): relevantes = series de referencia principales del tema (etiquetado amplio); "
+            "principal_aceptable = varias series representativas del tema.",
+            "Subgrupo periodo_depende_de_conocimiento: el periodo se infiere de conocimiento del mundo solo con "
+            "hechos anteriores a 2025 y de fecha cierta (gobiernos de Odría, Prado II, Belaúnde I y II, Velasco, "
+            "Morales Bermúdez, Toledo, Kuczynski y Vizcarra; mandatos de Obama y del primer Trump; «Fujishock» de "
+            "agosto de 1990; TLC con EE. UU. y con China; adopción de metas explícitas de inflación en 2002; ciclo de "
+            "alzas de la Reserva Federal 2022–2023; segunda vuelta de 2021; Juegos Panamericanos Lima 2019; "
+            "referéndum del Brexit). Cada ítem lleva fuente_periodo; no hay ítems «actual presidente».",
+            "Subgrupo pregunta_simple (N2–N5): preguntas de un solo indicador claro, sin ambigüedad de serie, para "
+            "medir la sobre-aclaración (aclarar cuando no hace falta).",
+            "N6 con orden explícito (orden_explicito: true, 20 ítems: 12 con dos y 8 con tres indicadores): la "
+            "pregunta nombra los indicadores en un orden; relevantes son los grupos en ese orden y "
+            "principal_aceptable contiene SOLO series del primer grupo, de modo que acierto_principal mide si la "
+            "primera serie del plan es el primer indicador pedido y orden_correcto si el plan respeta el orden.",
+        ]
+    elif conjunto == "detalle_v4":
         protocolo_extra = [
             "Conjunto de PRUEBA (held-out) v4: 90 preguntas nuevas (15 por nivel), redactadas cuando "
             "detalle_v1, detalle_v2 y detalle_v3 ya eran conjuntos de desarrollo, con redacción y temas distintos "
@@ -380,7 +439,7 @@ def congelar(informe: dict, conjunto: str = CONJUNTO_DEFECTO) -> dict:
         "fecha_congelado_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "commit_al_congelar": git.get("commit"),
         "rama": git.get("rama"),
-        "fecha_referencia_frases_relativas": FECHA_REFERENCIA,
+        "fecha_referencia_frases_relativas": FECHA_REFERENCIA_CONJUNTO.get(conjunto, FECHA_REFERENCIA),
         "catalogo_csv_sha256": common.file_sha256(common.catalog_csv_path()),
         "n_items": informe["n_items"],
         "por_nivel": informe["por_nivel"],
@@ -390,7 +449,8 @@ def congelar(informe: dict, conjunto: str = CONJUNTO_DEFECTO) -> dict:
                        **({"umbrales_similitud": informe["umbrales_similitud"],
                            "subgrupo_conocimiento": informe["subgrupo_conocimiento"]}
                           if "subgrupo_conocimiento" in informe else {}),
-                       **({"subgrupo_simple": informe["subgrupo_simple"]} if "subgrupo_simple" in informe else {})},
+                       **({"subgrupo_simple": informe["subgrupo_simple"]} if "subgrupo_simple" in informe else {}),
+                       **({"subgrupo_orden": informe["subgrupo_orden"]} if "subgrupo_orden" in informe else {})},
         "protocolo": [
             "Preguntas redactadas por el autor del arnés (no copiadas de los golden sets); se verificó "
             "la similitud con el golden set v1 (umbrales de config.yaml). El golden set v2 no se abrió.",
@@ -412,7 +472,7 @@ def congelar(informe: dict, conjunto: str = CONJUNTO_DEFECTO) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--congelar", action="store_true", help="escribe el manifiesto si no hay errores")
-    ap.add_argument("--conjunto", default=CONJUNTO_DEFECTO, help="detalle_v1 (defecto), detalle_v2, detalle_v3 o detalle_v4")
+    ap.add_argument("--conjunto", default=CONJUNTO_DEFECTO, help="detalle_v1 (defecto), detalle_v2, detalle_v3, detalle_v4 o detalle_v5")
     a = ap.parse_args()
     set_path, manifest_path = rutas_conjunto(a.conjunto)
     informe = validar(cargar_conjunto(set_path), a.conjunto)
