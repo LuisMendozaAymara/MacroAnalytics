@@ -8,8 +8,7 @@ import type { KpiKey } from '@/lib/learningProfile'
 const DERIVED_CHART_TYPES: ReadonlySet<ChartConfig['chart_type']> = new Set<ChartConfig['chart_type']>([
   'index100',
   'spread',
-  // Su unidad es la del eje Y (otra serie) y la brecha mezcla dos series.
-  'scatter_regression',
+  // La brecha mezcla dos series: no es el nivel de la principal.
   'difference',
   'lag_correlation',
   'rolling_correlation',
@@ -49,6 +48,15 @@ export function periodsPerYear(frequency: string): number {
   return 12
 }
 
+/**
+ * Unidad de la primera serie del gráfico. En la dispersión, `unit` es la del eje Y
+ * (la serie comparada); la de la principal viene en las relaciones.
+ */
+function mainUnit(chart: ChartConfig): string {
+  if (chart.chart_type === 'scatter_regression') return chart.metadata.relations?.units?.[0] ?? ''
+  return chart.unit ?? ''
+}
+
 /** Localiza la mejor serie de "nivel" para el dashboard (línea de evolución más completa). */
 export function extractMainSeries(response: QueryResponse): MainSeries | null {
   const charts = response.charts ?? []
@@ -74,9 +82,9 @@ export function extractMainSeries(response: QueryResponse): MainSeries | null {
   return {
     code: best.chart.metadata.series_code,
     name: best.s.name ?? best.chart.metadata.api_name ?? best.chart.title,
-    unit: best.chart.unit,
+    unit: mainUnit(best.chart),
     frequency: response.metadata.frequency ?? best.chart.metadata.frequency ?? 'mensual',
-    isPct: (best.chart.unit ?? '').trim() === '%',
+    isPct: mainUnit(best.chart).trim() === '%',
     dates: best.s.dates,
     values: best.s.values,
   }
