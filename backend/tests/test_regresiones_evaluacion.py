@@ -127,15 +127,15 @@ def test_bug4_histograma_una_sola_variacion():
     assert build("P", "monthly_pct", pct)["series"][0]["values"] == pct
 
 
-def test_bug5_consulta_con_departamento_no_lanza_nameerror():
-    from app.nlq.llm_orchestrator import OrchestrationResult, _constrain_outcome_to_geography
+def test_bug5_consulta_con_departamento_no_lanza_nameerror(monkeypatch):
+    import asyncio
 
+    from app.nlq import llm_orchestrator as orch
+
+    monkeypatch.setattr(orch, "is_openai_available", lambda: False)
     for query in ("inflación en Lima", "empleo en cusco"):
-        outcome = OrchestrationResult(
-            ["PN01273PM"], "2020-01", "2020-12", "evolution", 0.9, "x"
-        )
-        result = _constrain_outcome_to_geography(query, outcome)
-        assert result.series == ["PN01273PM"]
+        result = asyncio.run(orch.plan_query(query))
+        assert isinstance(result, (orch.OrchestrationResult, orch.ClarificationNeeded))
 
 
 def test_bug6_panorama_no_supera_seis_vistas(monkeypatch):

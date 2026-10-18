@@ -119,17 +119,6 @@ def token_set(text: str) -> frozenset[str]:
 
 
 @dataclass(frozen=True)
-class Theme:
-    """Tema general del vocabulario («comercio exterior»): frases que lo nombran,
-    categorías del catálogo donde viven sus series y conceptos de su panorama."""
-
-    name: str
-    phrases: tuple[str, ...]
-    categories: tuple[str, ...]
-    concepts: tuple[str, ...]
-
-
-@dataclass(frozen=True)
 class Vocabulary:
     equivalences: tuple[tuple[re.Pattern[str], str], ...]
     synonyms: dict[str, tuple[str, ...]]
@@ -138,7 +127,6 @@ class Vocabulary:
     aggregate_markers: frozenset[str]
     panorama: tuple[str, ...]
     home_country: str = ""
-    themes: tuple[Theme, ...] = ()
 
 
 @lru_cache(maxsize=1)
@@ -168,17 +156,6 @@ def vocabulary() -> Vocabulary:
         aggregate_markers=frozenset(stem(norm(m)) for m in raw.get("marcadores_agregado") or []),
         panorama=tuple(raw.get("panorama") or ()),
         home_country=stem(norm(raw.get("pais_propio") or "")),
-        themes=tuple(
-            Theme(
-                name=norm(name),
-                phrases=tuple(sorted({norm(p) for p in spec.get("frases") or []} | {norm(name)},
-                                     key=len, reverse=True)),
-                categories=tuple(spec.get("categorias") or ()),
-                concepts=tuple(spec.get("conceptos") or ()),
-            )
-            for name, spec in (raw.get("temas") or {}).items()
-            if isinstance(spec, dict)
-        ),
     )
 
 
@@ -457,7 +434,7 @@ def _build_index(catalog) -> RankerIndex:
     bigrams: set[tuple[str, str]] = set()
     seen_texts: set[str] = set()
     for meta, raw_name, group_key in raw.values():
-        for text in (raw_name, meta.group):
+        for text in (raw_name, meta.group, meta.category_label):
             if text in seen_texts:
                 continue
             seen_texts.add(text)
@@ -574,6 +551,7 @@ class QueryIntent:
     currency: str = ""  # "MN" / "ME" si la consulta fija la moneda
     wants_share: bool = False  # pide estructura/participación
     measure: str = ""  # «valor» o «volumen» pedidos explícitamente
+    value_kind: str = ""  # «acumulado» o «porcentaje_pbi» (precisión del tipo de valor)
 
     @property
     def content(self) -> list[str]:
@@ -625,18 +603,26 @@ def _names_foreign_country(q: str) -> bool:
         return False
 
 
-def _remove_government(q: str) -> str:
-    """Quita la referencia a un gobierno («durante el gobierno de Humala»): es un
-    periodo (lo resuelve el detector de fechas), no un concepto del catálogo."""
+def _remove_period_expression(q: str) -> str:
+    """Quita la expresión de periodo que depende de una entidad o evento («durante el
+    gobierno de …», «durante la pandemia»): es un periodo (lo resuelve
+    ``app.nlq.temporal`` con la API), no un concepto del catálogo."""
     try:
-        from app.nlq.query_planner import _governments
+        from app.nlq.temporal import find_entity_period_expression
     except Exception:
         return q
-    for keys, _start, _end, _name in _governments():
-        for k in keys:
-            if k:
-                q = re.sub(rf"\b{re.escape(k)}\b", " ", q)
-    return re.sub(r"\b(gobierno|mandato|presidencia|gestion|administracion)\s+(de|del)?\b", " ", q)
+    expr = find_entity_period_expression(q)
+    return q.replace(expr, " ") if expr and expr in q else q
+
+
+# Frecuencia expresada con una locución («día a día», «mes a mes»).
+_FREQ_PHRASES = (
+    (re.compile(r"\b(dia a dia|dia por dia|diariamente|cada dia)\b"), "diaria"),
+    (re.compile(r"\b(mes a mes|mes por mes|cada mes)\b"), "mensual"),
+    (re.compile(r"\b(trimestre a trimestre|cada trimestre)\b"), "trimestral"),
+)
+# «como porcentaje del PBI», «en % del PBI»: tipo de valor, no el concepto PBI.
+_PCT_GDP_RE = re.compile(r"\b(como\s+)?(porcentaje|%|por ciento)\s+del?\s+(pbi|pib|producto bruto interno)\b")
 
 
 def parse_query(query: str, *, period: Optional[tuple[str, str]] = None) -> QueryIntent:
@@ -662,8 +648,13 @@ def parse_query(query: str, *, period: Optional[tuple[str, str]] = None) -> Quer
     regional = bool(_REGIONAL_BREAKDOWN_RE.search(q))
     q = _REGIONAL_BREAKDOWN_RE.sub(" ", q)
     q = re.sub(r"\b(12|doce) meses\b|\binteranual\b|\banualizada\b", " ", q)
+    phrase_freq = next((f for pat, f in _FREQ_PHRASES if pat.search(q)), None)
+    for pat, _f in _FREQ_PHRASES:
+        q = pat.sub(" ", q)
+    pct_gdp = bool(_PCT_GDP_RE.search(q))
+    q = _PCT_GDP_RE.sub(" ", q)
     q = _remove_dates(q)
-    q = _remove_government(q)
+    q = _remove_period_expression(q)
     currency = "ME" if _QUERY_ME_RE.search(q) else "MN" if _QUERY_MN_RE.search(q) else ""
     q = _QUERY_MN_RE.sub(" ", _QUERY_ME_RE.sub(" ", q))
     for phrase in voc.generic_phrases:
@@ -738,6 +729,7 @@ def parse_query(query: str, *, period: Optional[tuple[str, str]] = None) -> Quer
             groups.append(ConceptGroup(text=raw_tok, alternatives=[a for a in alts if a]))
         i = j + 1
 
+    frequency = frequency or phrase_freq
     if frequency == "anual" and wants_annual_pct:
         # «inflación anual»: variación a 12 meses, no necesariamente frecuencia anual.
         frequency = None
@@ -761,6 +753,7 @@ def parse_query(query: str, *, period: Optional[tuple[str, str]] = None) -> Quer
         wants_share=bool(_SHARE_QUERY_RE.search(q0)),
         measure=next((m for m, pat in _MEASURE_RES if m != "precio" and pat.search(q0)), ""),
         period=period,
+        value_kind="porcentaje_pbi" if pct_gdp else "",
     )
 
 
@@ -819,6 +812,12 @@ def _expand(idx: RankerIndex, tok: str) -> set[str]:
             common = len(os_commonprefix(tok, cand))
             if common >= 5 and common >= min(len(tok), len(cand)) - 1:
                 out.add(cand)
+    if len(tok) >= 6 and _PARTICIPLE_RE.search(tok):
+        # Participio → sustantivo de acción del catálogo (morfología del español):
+        # «recaudado» ≈ «recaudacion», «generada» ≈ «generacion», «extraido» ≈ «extraccion».
+        for cand in idx.prefix.get(tok[:5], ()):
+            if cand.endswith("cion") and len(os_commonprefix(tok, cand)) >= max(5, len(tok) - 3):
+                out.add(cand)
     if not out and len(tok) >= 7:
         # Typo de una palabra del catálogo («internasionales» → «internacionales»):
         # misma raíz inicial y a 1-2 ediciones (solo palabras largas).
@@ -829,6 +828,9 @@ def _expand(idx: RankerIndex, tok: str) -> set[str]:
             if abs(len(cand) - len(tok)) <= max_edits and _osa_distance(tok, cand) <= max_edits:
                 out.add(cand)
     return out
+
+
+_PARTICIPLE_RE = re.compile(r"(ado|ada|ido|ida)$")
 
 
 def os_commonprefix(a: str, b: str) -> str:
@@ -1050,6 +1052,14 @@ def score_series(
             score -= 0.04
         elif f.value_kind == "annual_pct":
             score -= 0.01
+
+    # Precisión del tipo de valor pedida en el marco («como porcentaje del PBI»,
+    # «acumulado en el año»).
+    if intent.value_kind == "porcentaje_pbi":
+        unit_toks = f.paren_toks | f.group_toks
+        score += 0.12 if {"porcentaje", "pbi"} <= unit_toks else -0.08
+    elif intent.value_kind == "acumulado":
+        score += 0.1 if f.value_kind == "cumulative_pct" else -0.03
 
     # Geografía (columna «Geografía» del CSV + departamentos del nombre).
     if intent.departments:
@@ -1355,7 +1365,7 @@ def _sub_intent(intent: QueryIntent, groups: list[ConceptGroup], text: str) -> Q
         wants_annual_pct=intent.wants_annual_pct, wants_index=intent.wants_index,
         departments=list(intent.departments), period=intent.period, foreign=intent.foreign,
         excludes=intent.excludes, currency=intent.currency, wants_share=intent.wants_share,
-        measure=intent.measure,
+        measure=intent.measure, value_kind=intent.value_kind,
     )
 
 
@@ -1363,6 +1373,15 @@ def _in_catalog(idx: RankerIndex, g: ConceptGroup) -> bool:
     """Alguna alternativa del concepto usa palabras que el catálogo contiene tal cual
     (no solo por parecido: «variado» ≈ «varias» no cuenta)."""
     return any(all(t in idx.postings for t in alt) for alt in g.alternatives if alt)
+
+
+def _is_domain_word(g: ConceptGroup) -> bool:
+    """Palabra del vocabulario económico de la guardia de dominio («morosidad»)."""
+    try:
+        from app.nlq.domain_guard import _STRONG_STEMS, _token_matches
+    except Exception:
+        return False
+    return any(len(t) >= 5 and _token_matches(t, _STRONG_STEMS) for t in g.text.split())
 
 
 def _is_marker(g: ConceptGroup) -> bool:
@@ -1449,8 +1468,14 @@ def named_concepts(
     matchers = _matchers(idx, intent)
     named: list[tuple[ConceptGroup, _GroupMatcher, RankedSeries]] = []
     others: list[tuple[ConceptGroup, _GroupMatcher, set[str]]] = []
+    blocking_unknown = 0.0
     for g, m in zip(intent.groups, matchers):
         codes = _group_codes(idx, m)
+        if not codes and _is_domain_word(g):
+            # Vocabulario económico que el catálogo no usa tal cual («morosidad»): no es
+            # ruido, es un concepto sin serie; no se adivina con el resto de la frase.
+            blocking_unknown += m.weight
+            continue
         if not codes or not _in_catalog(idx, g) or _is_marker(g):
             continue  # ruido: el catálogo no usa esa palabra (o solo califica)
         sub = _sub_intent(intent, [g], g.text)
@@ -1471,7 +1496,7 @@ def named_concepts(
         for f in (idx.features.get(r.code) for _g, _m, r in named) if f is not None
     ]
     useful = [g for g, _m, _r in named]
-    blocking = 0.0
+    blocking = blocking_unknown
     for g, m, codes in others:
         if len(codes) <= _RARE_DF and not (codes & named_codes):
             continue  # palabra rara ajena a los indicadores nombrados
@@ -1491,7 +1516,8 @@ def named_concepts(
     joint_intent = _sub_intent(intent, useful, " ".join(g.text for g in useful))
     joint = rank(joint_intent.text, limit=1, intent=joint_intent) if one_reading else []
     if joint and joint[0].coverage >= 0.9 and is_confident(joint[0]):
-        return [_tag(joint[0], query)]
+        # El concepto es lo útil de la frase (no la pregunta entera con sus muletillas).
+        return [_tag(joint[0], joint_intent.text)]
     named_weight = sum(m.weight for _g, m, _r in named)
     if named_weight / (named_weight + blocking) < CONFIDENT_COVERAGE:
         return []  # calificadores importantes sin serie que los cubra: no se adivina
@@ -1510,7 +1536,8 @@ def named_concepts(
 
 
 # ---------------------------------------------------------------------------
-# Panorama, destacadas y sectores
+# Panorama y destacadas (los temas generales se resuelven por la jerarquía del
+# catálogo en ``app.nlq.retrieval_plan``)
 # ---------------------------------------------------------------------------
 
 
@@ -1524,113 +1551,6 @@ def panorama_series(limit: int = 6) -> list[str]:
         if len(codes) >= limit:
             break
     return codes
-
-
-# ---------------------------------------------------------------------------
-# Temas generales («¿cómo anda el mercado laboral?»)
-# ---------------------------------------------------------------------------
-
-# Una palabra que aparece en al menos esta fracción de las series del tema lo recorre
-# entero («BCRP» en política monetaria): califica al tema, no pide un indicador.
-_THEME_WIDE = 0.25
-
-
-@lru_cache(maxsize=32)
-def _theme_codes_cached(index_id: int, categories: tuple[str, ...]) -> frozenset[str]:
-    from app.catalog.metadata_catalog import get_catalog
-
-    wanted = {norm(c) for c in categories}
-    idx = get_index()
-    return frozenset(
-        m.code for m in get_catalog().iter_series()
-        if norm(m.category_label) in wanted and m.code in idx.features
-        and not idx.features[m.code].regional
-    )
-
-
-def theme_codes(theme: Theme) -> frozenset[str]:
-    """Series nacionales de las categorías del catálogo asociadas al tema."""
-    return _theme_codes_cached(id(get_index()), tuple(theme.categories))
-
-
-def _theme_text(query: str) -> str:
-    """Consulta normalizada con las equivalencias del vocabulario aplicadas («tasa de
-    política monetaria» → «tasa de referencia»: ya no nombra el tema)."""
-    try:
-        from app.nlq.typos import correct_query_typos
-
-        query = correct_query_typos(query)
-    except Exception:
-        pass
-    q = re.sub(r"[¿?¡!.,;:()\"'«»]", " ", norm(query))
-    for pattern, target in vocabulary().equivalences:
-        q = pattern.sub(f" {target} ", q)
-    return _WS_RE.sub(" ", q).strip()
-
-
-def detect_theme(query: str) -> Optional[Theme]:
-    """Tema general sobre el que pregunta la consulta, o None.
-
-    Solo cuenta si la pregunta es GENERAL: aparte de la frase del tema, las demás
-    palabras no están en el catálogo («¿qué está pasando con…?»), son raras y ajenas
-    al tema, o lo recorren entero («del BCRP»). «Precios del cobre», «tasa de
-    referencia de la política monetaria» o «depósitos del sistema financiero en Tacna»
-    piden un indicador concreto y no son un tema.
-    """
-    voc = vocabulary()
-    if not voc.themes:
-        return None
-    q = _theme_text(query)
-    found: Optional[tuple[Theme, str]] = None
-    for theme in voc.themes:
-        for phrase in theme.phrases:
-            if re.search(rf"\b{re.escape(phrase)}\b", q) and (
-                found is None or len(phrase) > len(found[1])
-            ):
-                found = (theme, phrase)
-    if found is None:
-        return None
-    theme, phrase = found
-    codes = theme_codes(theme)
-    rest = re.sub(rf"\b{re.escape(phrase)}\b", " ", q)
-    intent = parse_query(rest)
-    if intent.departments or intent.foreign or intent.wants_regional_breakdown:
-        return None
-    idx = get_index()
-    for g, m in zip(intent.groups, _matchers(idx, intent)):
-        gc = _group_codes(idx, m)
-        if not gc or not _in_catalog(idx, g) or _is_marker(g):
-            continue  # fuera del catálogo (verbo o muletilla) o «en general»
-        if len(gc) <= _RARE_DF and not (gc & codes):
-            continue  # palabra rara ajena al tema («resumen»)
-        if (
-            codes and len(gc & codes) >= _THEME_WIDE * len(codes)
-            and dominant_reading(g.text, intent=_sub_intent(intent, [g], g.text)) is None
-        ):
-            continue  # recorre el tema entero sin ser un indicador («del BCRP»)
-        return None  # pide algo concreto dentro (o fuera) del tema («crédito»)
-    return theme
-
-
-def theme_series(theme: Theme, *, limit: int = 6, period: Optional[tuple[str, str]] = None) -> list[str]:
-    """Series de referencia del panorama de un tema: una por concepto, buscada primero
-    en las categorías del tema y, si ahí no hay una con confianza, en todo el catálogo."""
-    codes = theme_codes(theme)
-    out: list[str] = []
-    for concept in theme.concepts:
-        intent = parse_query(concept, period=period)
-        ranked = rank(concept, limit=1, intent=intent, restrict=codes) if codes else []
-        if not ranked or not is_confident(ranked[0]):
-            ranked = rank(concept, limit=1, intent=intent)
-        if ranked and is_confident(ranked[0]) and ranked[0].code not in out:
-            out.append(ranked[0].code)
-        if len(out) >= limit:
-            break
-    if not out and codes:
-        # Tema sin conceptos en el vocabulario: las mejores series de sus categorías,
-        # una por grupo del catálogo.
-        out = [r.code for r in diversified(rank(theme.name, limit=80, restrict=codes), limit=4)]
-    return out
 
 
 def featured_series(catalog, limit: int = 6) -> list:

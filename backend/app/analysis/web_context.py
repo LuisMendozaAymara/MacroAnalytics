@@ -10,7 +10,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 from app.core.runtime_log import debug, warn
-from app.nlq.query_planner import detect_presidential_period, normalize_text
+from app.nlq.temporal import find_entity_period_expression, normalize_text
 
 _CONTEXT_SIGNALS = (
     "ilegal",
@@ -38,13 +38,6 @@ _CONTEXT_SIGNALS = (
     "formalizacion",
     "formalización",
 )
-
-_TOPIC_QUERIES: dict[str, str] = {
-    "mineria ilegal": "impacto económico minería ilegal Perú formalización",
-    "minería ilegal": "impacto económico minería ilegal Perú",
-    "pobreza": "pobreza Perú evolución indicadores",
-}
-
 
 @dataclass
 class WebSnippet:
@@ -198,14 +191,16 @@ def should_enrich_with_web(query: str, *, analysis_type: str | None = None) -> b
     if analysis_type in ("overview",):
         return True
     q = normalize_text(query)
-    if detect_presidential_period(query):
+    # Periodo que depende de una entidad o evento («durante el gobierno de …»): el
+    # contexto narrativo ayuda a interpretarlo (sin listas de nombres en el código).
+    if find_entity_period_expression(query):
         return True
     if any(sig in q for sig in _CONTEXT_SIGNALS):
         return True
     broad_topics = (
         "inflacion", "inflación", "empleo", "desempleo", "mineria", "minería",
         "exportacion", "exportación", "importacion", "importación", "pbi", "pib",
-        "crecimiento", "recesion", "recesión", "castillo", "boluarte", "vizcarra",
+        "crecimiento", "recesion", "recesión",
         "tipo de cambio", "politica monetaria", "política monetaria", "sector",
         "como evoluciono", "cómo evolucionó", "impacto", "economico", "económico",
         "economia", "economía", "ultimos", "últimos", "anos", "años",
@@ -219,21 +214,10 @@ def should_enrich_with_web(query: str, *, analysis_type: str | None = None) -> b
 
 def build_search_query(query: str) -> str:
     """Construye una consulta de búsqueda enfocada en Perú."""
-    q_norm = normalize_text(query)
-    period = detect_presidential_period(query)
-
-    for key, template in _TOPIC_QUERIES.items():
-        if normalize_text(key) in q_norm:
-            if period:
-                return f"{template} {period[2]} {period[0]}"
-            return template
-
+    period = find_entity_period_expression(query)
     if period:
         focus = _extract_focus_phrase(query)
-        if focus:
-            return f"{focus} Perú {period[2]} gobierno"
-        return f"economía Perú {period[2]} {period[0]}"
-
+        return f"{focus or 'economía'} Perú {period}"
     cleaned = re.sub(
         r"\b(dashboard|grafico|graficos|muestrame|muestra|dame|consulta|analiza)\b",
         "",

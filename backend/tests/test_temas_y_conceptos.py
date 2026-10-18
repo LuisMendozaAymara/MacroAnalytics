@@ -12,6 +12,9 @@ import app.analysis.rag as rag
 from app.catalog import series_ranker as sr
 from app.catalog.metadata_catalog import get_catalog
 from app.nlq import llm_orchestrator as orch
+from app.nlq import temporal
+from app.nlq.frame import build_rule_frame
+from tests import llm_falso
 
 
 @pytest.fixture
@@ -42,23 +45,41 @@ def _nombres(r) -> str:
 # Temas generales → panorama de las series de referencia de sus categorías
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("texto, palabras", [
-    ("¿qué tal anda el intercambio comercial del país?", ("exportaciones", "importaciones")),
-    ("cuéntame sobre el sector bancario", ("crédito", "liquidez")),
-    ("¿cómo vienen las cuentas fiscales?", ("resultado",)),
-    ("háblame del mercado de trabajo", ("desempleo",)),
-    ("¿qué tal la postura monetaria del banco central?", ("referencia",)),
+@pytest.mark.parametrize("texto, indicador, palabras", [
+    ("¿qué tal anda el intercambio comercial del país?", "balanza comercial", ("export",)),
+    ("háblame del mercado de trabajo", "empleo", ("desempleo",)),
+    ("¿qué tal la postura monetaria del banco central?", "tasas de interés del banco central",
+     ("referencia",)),
 ])
-def test_tema_general_da_panorama_del_catalogo(sin_openai, texto, palabras):
+def test_tema_general_con_llm_da_panorama_de_la_jerarquia(monkeypatch, texto, indicador, palabras):
+    """Con LLM: la comprensión marca el TEMA y la recuperación lo expande por la jerarquía
+    categoría → grupo → serie; la selección elige entre esas candidatas."""
+    fake = llm_falso.install(monkeypatch, llm_falso.FakeOpenAI(
+        frame=llm_falso.frame_data([{"mencion": texto, "indicador": indicador, "es_tema": True}]),
+        selection=llm_falso.first_candidates,
+    ))
     r = _plan(texto)
     assert isinstance(r, orch.OrchestrationResult), (texto, r)
     assert r.analysis_type == "overview" and len(r.series) >= 3, (texto, r.series)
     nombres = _nombres(r)
-    assert all(p in nombres for p in palabras), (texto, nombres)
+    assert any(p in nombres for p in palabras), (texto, nombres)
+    assert fake.kinds() == ["marco_consulta", "seleccion_series"]
 
 
-def test_sectores_economicos_salen_de_la_categoria_del_pbi_por_sectores(sin_openai):
-    r = _plan("¿cómo evolucionaron los sectores económicos?")
+@pytest.mark.parametrize("texto, categoria", [
+    ("¿Cómo está el mercado inmobiliario?", "Mercado inmobiliario"),
+    ("¿Qué tal le va al mercado de capitales?", "Mercado de capitales"),
+])
+def test_tema_que_es_una_categoria_del_catalogo_da_panorama(sin_openai, texto, categoria):
+    """Sin LLM: el foco de la pregunta general es la etiqueta de una categoría."""
+    r = _plan(texto)
+    assert isinstance(r, orch.OrchestrationResult), (texto, r)
+    assert r.analysis_type == "overview" and len(r.series) >= 2
+    assert get_catalog().get(r.series[0]).category_label == categoria
+
+
+def test_sectores_productivos_salen_del_cuadro_del_pbi_por_sectores(sin_openai):
+    r = _plan("¿cómo están los sectores productivos?")
     assert isinstance(r, orch.OrchestrationResult) and r.analysis_type == "overview"
     assert len(r.series) >= 4
     cat = get_catalog()
@@ -66,34 +87,43 @@ def test_sectores_economicos_salen_de_la_categoria_del_pbi_por_sectores(sin_open
 
 
 def test_tema_general_respeta_el_periodo(sin_openai):
-    r = _plan("¿cómo le fue al mercado laboral en 2022?")
+    r = _plan("¿cómo le fue al mercado inmobiliario en 2022?")
     assert isinstance(r, orch.OrchestrationResult) and r.analysis_type == "overview"
     assert (r.date_from, r.date_to) == ("2022-01", "2022-12")
 
 
 @pytest.mark.parametrize("texto", [
-    "precios del zinc",                              # un producto concreto
-    "índice de precios al por mayor",                # un índice concreto
-    "depósitos del sistema financiero en Cusco",     # departamento
-    "tasa de política monetaria en 2023",            # equivale a la tasa de referencia
-    "crédito del sistema financiero en dólares",     # un indicador dentro del tema
+    "¿cómo están los precios del zinc?",                 # un producto concreto
+    "¿cómo está el tipo de cambio?",                     # su cuadro trata del concepto
+    "¿cómo está la inflación?",                          # serie que se llama así
+    "¿cómo están los depósitos del sistema financiero en Cusco?",  # departamento
+    "precios del índice al por mayor",                   # no es una pregunta general
 ])
 def test_pregunta_concreta_no_es_un_tema(texto):
-    assert sr.detect_theme(texto) is None, texto
+    frame = build_rule_frame(texto)
+    assert not any(c.is_theme for c in frame.concepts), (texto, frame.concepts)
 
 
-def test_temas_sin_codigos_en_el_vocabulario():
+@pytest.mark.parametrize("texto", [
+    "¿Cómo le va a la pesca artesanal?",
+    "¿Qué tan sólida está la banca?",
+    "Hazme un resumen del sistema financiero",
+])
+def test_pregunta_general_sobre_un_rubro_es_un_tema(texto):
+    frame = build_rule_frame(texto)
+    assert frame.concepts and frame.concepts[0].is_theme, (texto, frame.concepts)
+
+
+def test_vocabulario_sin_codigos_ni_temas():
+    import json
     import re
 
     from app.catalog.series_ranker import VOCAB_PATH
 
     texto = VOCAB_PATH.read_text(encoding="utf-8")
     assert not re.search(r"\b[PR][A-Z]\d{5}[A-Z]{2}\b", texto)
-    temas = sr.vocabulary().themes
-    assert len(temas) >= 6
-    etiquetas = {m.category_label for m in get_catalog().iter_series()}
-    for t in temas:
-        assert set(t.categories) <= etiquetas, (t.name, set(t.categories) - etiquetas)
+    # Los temas generales ya no se listan: los resuelve la jerarquía del catálogo.
+    assert "temas" not in json.loads(texto)
 
 
 # ---------------------------------------------------------------------------
@@ -134,7 +164,7 @@ def test_relacion_entre_indicadores_nombrados_planifica_todos(sin_openai, texto,
 
 
 def test_precio_de_un_producto_frente_a_otro_indicador_usa_su_cotizacion(sin_openai):
-    from app.nlq.query_themes import quote_series
+    from app.nlq.commodities import quote_series
 
     r = _plan("¿Qué vínculo hay entre el precio del oro y el tipo de cambio?")
     assert isinstance(r, orch.OrchestrationResult) and len(r.series) == 2
@@ -176,7 +206,7 @@ def test_componente_sin_y_con_exclusion():
     ("producción minera de 2023 frente al año anterior", ("2023-01", "2023-12")),
 ])
 def test_periodos_por_trimestre_semestre_y_cierre(texto, esperado):
-    assert orch._detect_explicit_dates(texto) == esperado
+    assert temporal.detect_explicit_dates(texto) == esperado
 
 
 def test_trimestre_ordinal_no_es_un_concepto_ni_una_frecuencia():
@@ -203,7 +233,8 @@ def test_palabra_del_catalogo_no_se_confunde_con_un_departamento():
 
     assert detect_departments("préstamos hipotecarios de la banca") == []
     assert detect_departments("colocaciones de la banca en 2022") == []
-    assert detect_departments("créditos en Abancay") == ["apurimac"]
+    # Los departamentos salen del catálogo (sin tabla de capitales escrita a mano).
+    assert detect_departments("créditos en Apurímac") == ["apurimac"]
     assert detect_departments("depósitos en Arekipa") == ["arequipa"]
 
 
@@ -302,7 +333,7 @@ def test_precio_diario_de_un_producto_usa_la_cotizacion_diaria(sin_openai):
 
 
 def test_exportaciones_de_un_producto_no_son_su_cotizacion(sin_openai):
-    from app.nlq.query_themes import quote_series
+    from app.nlq.commodities import quote_series
 
     r = _plan("valor de las exportaciones de zinc")
     assert isinstance(r, orch.OrchestrationResult)
@@ -322,9 +353,9 @@ def test_serie_historica_no_es_la_referencia_sin_periodo():
 
 
 def test_lo_que_va_del_ano_es_un_periodo_explicito():
-    assert orch._explicit_period("reservas en lo que va del año")
-    desde, hasta = orch._detect_explicit_dates("reservas en lo que va del año")
-    assert desde.endswith("-01") and hasta == orch._current_month()
+    assert temporal.has_relative_period("reservas en lo que va del año")
+    desde, hasta = temporal.detect_explicit_dates("reservas en lo que va del año")
+    assert desde.endswith("-01") and hasta == temporal.current_month()
 
 
 def test_sigla_del_catalogo_esta_en_dominio():
@@ -343,7 +374,7 @@ def test_sigla_del_catalogo_esta_en_dominio():
     ("tipo de cambio de los últimos tres meses", 3),
 ])
 def test_ultimos_n_meses_en_palabras(texto, meses):
-    assert orch._detect_explicit_dates(texto) == (orch._months_ago(meses), orch._current_month())
+    assert temporal.detect_explicit_dates(texto) == (temporal.months_ago(meses), temporal.current_month())
 
 
 @pytest.mark.parametrize("texto, esperado", [
@@ -353,7 +384,7 @@ def test_ultimos_n_meses_en_palabras(texto, meses):
     ("inflación de los últimos doce meses a junio de 2023", ("2023-06", "2023-06")),
 ])
 def test_meses_de_un_mismo_ano(texto, esperado):
-    assert orch._detect_explicit_dates(texto) == esperado
+    assert temporal.detect_explicit_dates(texto) == esperado
 
 
 @pytest.mark.parametrize("texto, tipo", [

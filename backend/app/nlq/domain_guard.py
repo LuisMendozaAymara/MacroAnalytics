@@ -235,13 +235,16 @@ _STRONG_STEMS: tuple[str, ...] = (
     "recaud", "impuest", "tribut", "sunat", "emple", "desemple", "desocup", "salari",
     "remunerac", "sueldo", "miner", "cobre", "zinc", "plata", "plomo", "estano",
     "molibdeno", "hierro", "petrol", "pesca", "pesquer", "anchoveta", "agric",
-    "agropecuar", "construcc", "cemento", "manufactur", "electric", "energia", "turis",
+    "agropecuar", "agro", "construcc", "cemento", "manufactur", "electric", "energ", "turis",
     "hospedaj", "arribo", "bcrp", "encaje", "liquidez", "emision", "circulante",
     "embi", "bono", "canon", "regalia", "afp", "pension", "morosidad", "econom",
     "macroecon", "crecimiento", "consumo", "devaluac", "deprecia", "monetari",
     "bancari", "financier", "cotizac", "commodit", "remesa", "arancel", "presupuest",
     "pobreza", "precios", "produccion", "comercio", "expectativa",
     "recesion", "cambiari",
+    # Temas generales que antes aportaba la lista de temas del vocabulario (eliminada):
+    # «finanzas públicas», «mercado laboral», «sectores productivos», «divisas».
+    "finanz", "laboral", "productiv", "divisa", "inmobiliari", "bursatil",
     # Metodología estadística de las series del BCRP (con_05 se rechazaba).
     "desestacional",
 )
@@ -380,12 +383,11 @@ _LABEL_STOPWORDS = frozenset({"de", "del", "la", "las", "el", "los", "y", "e", "
 
 @lru_cache(maxsize=1)
 def _catalog_theme_phrases() -> tuple[re.Pattern[str], ...]:
-    """Frases de tema derivadas de los datos (no de listas en el código):
-
-    - etiquetas de «Categoría de serie» del catálogo con ≥ 2 palabras de contenido
-      («Sistema financiero», «Resultado económico», «Mercado de capitales»);
-    - frases de los temas generales de ``data/nlq_vocabulario.json`` («finanzas
-      públicas», «sectores productivos», «mercado laboral»).
+    """Frases de tema derivadas de los datos (no de listas en el código): etiquetas de
+    «Categoría de serie» del catálogo con ≥ 2 palabras de contenido («Sistema
+    financiero», «Resultado económico», «Mercado de capitales», «Mercado inmobiliario»).
+    Los temas generales («mercado laboral», «finanzas públicas») ya no se listan: con LLM
+    los interpreta la etapa de comprensión; sin LLM bastan las palabras débiles.
     """
     phrases: set[str] = set()
     try:
@@ -396,13 +398,6 @@ def _catalog_theme_phrases() -> tuple[re.Pattern[str], ...]:
             words = [w for w in _TOKEN_RE.findall(label) if w not in _LABEL_STOPWORDS]
             if len(words) >= 2 and not any(w.isdigit() for w in words):
                 phrases.add(" ".join(_TOKEN_RE.findall(label)))
-    except Exception:
-        pass
-    try:
-        from app.catalog.series_ranker import vocabulary
-
-        for theme in vocabulary().themes:
-            phrases.update(p for p in theme.phrases if " " in p)
     except Exception:
         pass
     return tuple(

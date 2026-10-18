@@ -31,6 +31,9 @@ yarn-error.log*
 # Datos BCRP (importar manualmente a PostgreSQL)
 backend/data/BCRPData-metadata.csv
 
+# Cachés locales con caducidad (periodos de entidades resueltos por la API)
+backend/data/cache/
+
 # Sistema / editor
 .DS_Store
 Thumbs.db

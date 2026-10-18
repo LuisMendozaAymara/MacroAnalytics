@@ -452,7 +452,7 @@ async def _get_sparkline(code: str, months: int = 12) -> list[dict]:
     if cached and (now - cached[0]) < _SPARKLINE_TTL:
         return cached[1]
 
-    from app.nlq.llm_orchestrator import _years_ago, _current_month, _months_ago
+    from app.nlq.temporal import current_month as _current_month, months_ago as _months_ago
     date_from = _months_ago(months)
     date_to = _current_month()
 
@@ -779,10 +779,8 @@ async def nl_query(req: NLQueryRequest, username: str = Depends(require_auth)):
         outcome = _auto_execute_from_clarification(req.query_text, outcome)
 
     result: OrchestrationResult = outcome
-    from app.analysis.rag import apply_regional_overview_if_needed
     from app.nlq.rag_enrichment import enrich_query_with_rag
 
-    result = apply_regional_overview_if_needed(req.query_text, result)
     result = await enrich_query_with_rag(
         req.query_text,
         result,
@@ -870,9 +868,9 @@ async def _build_query_response(
         value_kind=serie_meta.value_kind,
     )
     if not main_data:
-        from app.nlq.llm_orchestrator import _years_ago
+        from app.nlq.temporal import years_ago
 
-        alt_from = _years_ago(5)
+        alt_from = years_ago(5)
         alt_to = current_month()
         main_data = process_series(
             observations=raw_by_code[main_code],
@@ -1140,6 +1138,8 @@ async def _build_query_response(
         "date_to": result.date_to,
         "analysis_type": result.analysis_type,
         "planner_explanation": result.explanation,
+        # Traza del planificador por etapas (marco, latencias, periodo resuelto).
+        "planner": result.trace or {},
     }
 
     for chart in chart_dicts:
@@ -1428,6 +1428,8 @@ async def _build_overview_response(
         "date_to": result.date_to,
         "analysis_type": result.analysis_type,
         "planner_explanation": result.explanation,
+        # Traza del planificador por etapas (marco, latencias, periodo resuelto).
+        "planner": result.trace or {},
     }
 
     return QueryResponse(

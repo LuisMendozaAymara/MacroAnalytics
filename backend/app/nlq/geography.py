@@ -17,20 +17,9 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", text.strip())
 
 
-_QUERY_TYPO_FIXES: tuple[tuple[str, str], ...] = (
-    (r"\bcbre\b", "cobre"),
-    (r"\bcopr\b", "cobre"),
-    (r"\bzin\b", "zinc"),
-    (r"\bznc\b", "zinc"),
-)
-
-
 def normalize_query_tokens(query: str) -> str:
-    """Corrige typos comunes antes de detectar tema geográfico o mineral."""
-    q = _norm(query)
-    for pattern, repl in _QUERY_TYPO_FIXES:
-        q = re.sub(pattern, repl, q)
-    return q
+    """Texto normalizado para detectar departamentos y productos."""
+    return _norm(query)
 
 
 _AFTER_LOCATION = re.compile(
@@ -40,12 +29,11 @@ _AFTER_LOCATION = re.compile(
 
 
 def _all_department_aliases() -> list[tuple[str, str]]:
-    """(alias, canonical) incluyendo nombres compuestos."""
+    """(alias, canónico): las grafías con que el catálogo escribe cada departamento."""
     out: list[tuple[str, str]] = []
-    for canon, info in _DEPARTMENTS.items():
+    for canon, info in _departments().items():
         for alias in info["aliases"]:
             out.append((alias, canon))
-        out.append((canon, canon))
     return out
 
 
@@ -98,33 +86,64 @@ def _fuzzy_canonical(fragment: str) -> Optional[str]:
     return None
 
 
-_DEPARTMENTS: dict[str, dict] = {
-    "amazonas": {"display": "Amazonas", "aliases": ["amazonas", "chachapoyas"]},
-    "ancash": {"display": "Áncash", "aliases": ["ancash", "huaraz", "chimbote"]},
-    "apurimac": {"display": "Apurímac", "aliases": ["apurimac", "abancay"]},
-    "arequipa": {"display": "Arequipa", "aliases": ["arequipa"]},
-    "ayacucho": {"display": "Ayacucho", "aliases": ["ayacucho", "huamanga"]},
-    "cajamarca": {"display": "Cajamarca", "aliases": ["cajamarca"]},
-    "callao": {"display": "Callao", "aliases": ["callao"]},
-    "cusco": {"display": "Cusco", "aliases": ["cusco", "cuzco"]},
-    "huancavelica": {"display": "Huancavelica", "aliases": ["huancavelica"]},
-    "huanuco": {"display": "Huánuco", "aliases": ["huanuco"]},
-    "ica": {"display": "Ica", "aliases": ["ica"]},
-    "junin": {"display": "Junín", "aliases": ["junin", "huancayo"]},
-    "la libertad": {"display": "La Libertad", "aliases": ["la libertad", "trujillo"]},
-    "lambayeque": {"display": "Lambayeque", "aliases": ["lambayeque", "chiclayo"]},
-    "lima": {"display": "Lima", "aliases": ["lima"]},
-    "loreto": {"display": "Loreto", "aliases": ["loreto", "iquitos", "maynas"]},
-    "madre de dios": {"display": "Madre de Dios", "aliases": ["madre de dios"]},
-    "moquegua": {"display": "Moquegua", "aliases": ["moquegua", "monquegua", "moqueg"]},
-    "pasco": {"display": "Pasco", "aliases": ["pasco", "cerro de pasco"]},
-    "piura": {"display": "Piura", "aliases": ["piura"]},
-    "puno": {"display": "Puno", "aliases": ["puno"]},
-    "san martin": {"display": "San Martín", "aliases": ["san martin", "tarapoto", "moyobamba"]},
-    "tacna": {"display": "Tacna", "aliases": ["tacna"]},
-    "tumbes": {"display": "Tumbes", "aliases": ["tumbes"]},
-    "ucayali": {"display": "Ucayali", "aliases": ["ucayali", "pucallpa"]},
-}
+@lru_cache(maxsize=1)
+def _departments() -> dict[str, dict]:
+    """Departamentos del Perú derivados del catálogo (no de una lista en el código).
+
+    Un departamento es un tramo «… - <Lugar>» del nombre de series con Geografía = RE que
+    (a) aparece en al menos ``_MIN_DEPT_GROUPS`` grupos regionales distintos (las
+    familias departamentales se publican en decenas de cuadros) y (b) nombra además algún
+    grupo regional («Exportaciones por grupo de productos de Arequipa»). Los rubros que
+    también se repiten («Productos tradicionales», «Textiles») no cumplen (b). La grafía
+    mostrada es la del catálogo (la acentuada si existe).
+    """
+    from collections import Counter, defaultdict
+
+    from app.catalog.series_ranker import _split_raw_name
+
+    groups_of: dict[str, set[str]] = defaultdict(set)
+    spellings: dict[str, Counter] = defaultdict(Counter)
+    regional_groups: set[str] = set()
+    for meta in get_catalog().iter_series():
+        if not meta.is_regional:
+            continue
+        group = _norm(meta.group or "")
+        regional_groups.add(group)
+        for piece in _split_raw_name(meta).split(" - "):
+            label = re.sub(r"\s+", " ", piece.split("(")[0]).strip()
+            key = _norm(label)
+            if key and not key.isdigit():
+                groups_of[key].add(group)
+                spellings[key][label] += 1
+    titles = " | ".join(sorted(regional_groups))
+    out: dict[str, dict] = {}
+    for key, groups in groups_of.items():
+        if len(groups) < _MIN_DEPT_GROUPS:
+            continue
+        if not re.search(r"\b(?:de|del|en)\s+" + re.escape(key) + r"\b", titles):
+            continue
+        variants = spellings[key]
+        accented = [v for v in variants if v != _ascii(v)]
+        display = max(accented or variants, key=lambda v: variants[v])
+        out[key] = {"display": display, "aliases": [key]}
+    return out
+
+
+_MIN_DEPT_GROUPS = 10
+
+
+def _ascii(text: str) -> str:
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+
+
+def canonical_department(name: str) -> Optional[str]:
+    """Departamento canónico para un nombre (exacto o con typo); None si no es uno."""
+    key = _norm(name or "")
+    if not key:
+        return None
+    if key in _departments():
+        return key
+    return _fuzzy_canonical(key)
 
 
 # Los temas con y sin desagregación departamental ya no son listas escritas a mano:
@@ -139,7 +158,7 @@ def department_alias_patterns() -> list[tuple[str, re.Pattern]]:
     """(departamento canónico, patrón de sus alias) para reconocerlos en los nombres y
     grupos del catálogo (texto ya normalizado sin tildes)."""
     out: list[tuple[str, re.Pattern]] = []
-    for canon, info in _DEPARTMENTS.items():
+    for canon, info in _departments().items():
         aliases = sorted({_norm(a) for a in [*info["aliases"], canon]}, key=len, reverse=True)
         out.append((canon, re.compile(r"\b(" + "|".join(re.escape(a) for a in aliases) + r")\b")))
     return out
@@ -179,7 +198,7 @@ class GeoAnalysis:
 def _alias_index() -> list[tuple[str, str, re.Pattern]]:
     """Lista de (canonical, alias, patrón word-boundary) ordenada por longitud desc."""
     items: list[tuple[str, str, re.Pattern]] = []
-    for canon, info in _DEPARTMENTS.items():
+    for canon, info in _departments().items():
         for alias in info["aliases"]:
             pat = re.compile(r"\b" + re.escape(alias) + r"\b")
             items.append((canon, alias, pat))
@@ -234,11 +253,11 @@ def is_lima_macro_reference(depts: list[str], theme: Optional[object]) -> bool:
 
 
 def _display(canon: str) -> str:
-    return _DEPARTMENTS.get(canon, {}).get("display", canon.title())
+    return _departments().get(canon, {}).get("display", canon.title())
 
 
 def _dept_aliases(canon: str) -> list[str]:
-    return _DEPARTMENTS.get(canon, {}).get("aliases", [canon])
+    return _departments().get(canon, {}).get("aliases", [canon])
 
 
 @dataclass
@@ -383,7 +402,12 @@ def _best_member(theme: RegionalTheme, dept: str) -> Optional[str]:
     return monthly.get(dept) or theme.members.get(dept)
 
 
-def analyze_geography(query: str) -> GeoAnalysis:
+def detect_regional_family(query: str, depts: Optional[list[str]] = None) -> Optional[RegionalTheme]:
+    """Familia regional del catálogo que mejor cubre la consulta (o None)."""
+    return _detect_theme(normalize_query_tokens(query), depts)
+
+
+def analyze_geography(query: str, depts: Optional[list[str]] = None) -> GeoAnalysis:
     """
     Analiza la intención geográfica de la consulta (con datos del catálogo):
     - "unsupported": lo pedido existe solo a nivel nacional (no hay familia regional).
@@ -393,7 +417,7 @@ def analyze_geography(query: str) -> GeoAnalysis:
     """
     from app.catalog import series_ranker as sr
 
-    depts = detect_departments(query)
+    depts = list(depts) if depts else detect_departments(query)
     if not depts:
         return GeoAnalysis(status="none")
 

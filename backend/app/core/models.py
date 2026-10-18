@@ -114,6 +114,21 @@ class SystemEvent(Base):
     )
 
 
+class EntityPeriodCache(Base):
+    """Periodos de entidades o eventos («gobierno de X», «la pandemia») resueltos por el
+    LLM con búsqueda web. Es una caché con caducidad, no una tabla de referencia: el
+    programa no guarda gobiernos ni eventos (ver ``app.nlq.temporal``)."""
+
+    __tablename__ = "entity_period_cache"
+
+    key: Mapped[str] = mapped_column(String(160), primary_key=True)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), nullable=False
+    )
+
+
 class SeriesPopularity(Base):
     """Contador de popularidad de cada serie (por cuántas consultas fue solicitada)."""
 
