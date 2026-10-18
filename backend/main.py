@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import os
+import re
 import time
 from contextlib import asynccontextmanager
 from typing import Literal, Optional
@@ -1596,6 +1597,19 @@ async def _build_overview_response(
     )
 
 
+_TRAILING_PARENS = re.compile(r"\s*\([^()]*\)\s*$")
+
+
+def _popular_card_name(meta) -> str:
+    """«Grupo: serie» del catálogo sin la unidad entre paréntesis (p. ej. «Producción de
+    productos mineros según departamentos: Cobre - Arequipa»)."""
+    group = _TRAILING_PARENS.sub("", (meta.group or "").strip())
+    short = _TRAILING_PARENS.sub("", (meta.name_short or "").strip())
+    if group and short and short.lower() not in group.lower():
+        return f"{group}: {short}"
+    return short or group or meta.name
+
+
 @app.get("/popular")
 async def popular_series(limit: int = Query(8, ge=1, le=20)):
     """
@@ -1612,12 +1626,18 @@ async def popular_series(limit: int = Query(8, ge=1, le=20)):
     for item, sparkline in zip(top, sparklines):
         code = item["series_code"]
         meta = cat.get(code)
-        unit = item.get("unit") or (meta.unit if meta else "")
+        # Nombre, categoría y unidad desde el catálogo vigente: lo guardado en
+        # series_popularity es la etiqueta del momento de la consulta (versiones
+        # anteriores llamaban «cotización del cobre» a series de producción regional).
+        if meta:
+            name, category, unit = _popular_card_name(meta), meta.category_label, meta.unit
+        else:
+            name, category, unit = item["series_name"], item.get("category", ""), item.get("unit", "")
 
         results.append({
             "series_code": code,
-            "series_name": item["series_name"],
-            "category": item.get("category", ""),
+            "series_name": name,
+            "category": category,
             "unit": unit,
             "query_count": item["query_count"],
             "sparkline": sparkline,

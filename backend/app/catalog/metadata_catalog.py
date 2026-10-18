@@ -142,10 +142,13 @@ def _is_basis_points(name: str, group: str) -> bool:
 # confundirlo con aclaraciones como «(moneda nacional)» o «(Arequipa)».
 _PAREN_UNIT_RE = re.compile(r"\(([^()]{1,40})\)\s*$")
 _UNIT_TERMS_RE = re.compile(
-    r"us\$|s/|¢|%|mill|miles|miles de|tonelad|tm[sf]?|barril|libra|onza|"
-    r"kg|kilo|gramo|litro|galon|m3|metro|hectar|gwh|mwh|kwh|"
-    r"puntos|indice|unidades|personas|dias|tasa"
+    r"us\$|s/|¢|%|\bmill|\bmiles\b|\bmiles de\b|tonelad|\btm[sf]?\b|barril|libra|onza|"
+    r"\bkg\b|kilo|gramo|litro|galon|\bm3\b|metro|hectar|\bgwh\b|\bmwh\b|\bkwh\b|"
+    r"puntos|indice|unidades|personas|dias|\btasa\b"
 )
+
+
+_RATE_RE = re.compile(r"\btasas? de (interes|referencia|encaje)\b|\btasa de la politica monetaria\b")
 
 
 def unit_from_name(name: str) -> str:
@@ -170,7 +173,13 @@ def _infer_unit(name: str, group: str, unit_col: str) -> str:
         return "%"
     if "indice" in combined:
         return "Índice"
-    return unit_from_name(name) or unit_from_name(group) or "—"
+    paren = unit_from_name(name) or unit_from_name(group)
+    if paren:
+        return paren
+    # Las tasas de interés y de encaje se publican en porcentaje.
+    if _RATE_RE.search(combined):
+        return "%"
+    return "—"
 
 
 def _infer_value_kind(name: str, group: str) -> str:
@@ -206,7 +215,9 @@ def refine_unit_and_kind(name: str, group: str, unit: str, value_kind: str) -> t
     if kind != "level" and unit in ("", "—", "-"):
         unit = "%"
     if unit in ("", "—", "-"):
-        unit = unit_from_name(name) or unit_from_name(group) or unit
+        unit = _infer_unit(name, group, "")
+        if unit == "—":
+            unit = "—"
     return unit, kind
 
 

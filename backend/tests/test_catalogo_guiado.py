@@ -331,3 +331,30 @@ def test_unidad_desde_el_nombre(nombre, unidad):
     from app.catalog.metadata_catalog import unit_from_name
 
     assert unit_from_name(nombre) == unidad
+
+
+@pytest.mark.parametrize(
+    ("grupo", "nombre", "unidad"),
+    [
+        ("Tasas de interés del Banco Central de Reserva", "Tasa de Referencia de la Política Monetaria", "%"),
+        ("Pesca", "Desembarque (miles de TM)", "miles de TM"),
+        ("Depósitos por departamentos", "Lima (Callao)", "—"),
+    ],
+)
+def test_unidad_inferida_del_catalogo(grupo, nombre, unidad):
+    from app.catalog.metadata_catalog import _infer_unit
+
+    assert _infer_unit(nombre, grupo, "") == unidad
+
+
+def test_tarjeta_popular_usa_el_nombre_del_catalogo():
+    from types import SimpleNamespace
+
+    import main
+
+    meta = SimpleNamespace(
+        group="Producción de productos mineros según departamentos (tm.f)",
+        name_short="Cobre - Arequipa",
+        name="Producción de productos mineros según departamentos — Cobre - Arequipa",
+    )
+    assert main._popular_card_name(meta) == "Producción de productos mineros según departamentos: Cobre - Arequipa"
