@@ -214,3 +214,38 @@ def test_glosario_para_la_interfaz():
     assert "IPC" in by_term and "Índice de Precios al Consumidor" in by_term["IPC"]["aliases"]
     # Las equivalencias del vocabulario NLQ también marcan el término.
     assert "dolar" in by_term["Tipo de cambio"]["aliases"]
+
+
+# ---------------------------------------------------------------------------
+# Tabla importada antes de las columnas nuevas: el arranque la completa
+# ---------------------------------------------------------------------------
+
+def test_arranque_completa_catalogo_sin_geografia(monkeypatch):
+    import asyncio
+
+    from app.catalog import catalog_store as cs
+
+    llamadas: list[dict] = []
+
+    async def importar(path=None, *, replace=False, reindex=True):
+        llamadas.append({"replace": replace, "reindex": reindex})
+        return {"imported": 3}
+
+    async def cargar():
+        return cs.MetadataCatalog.from_csv(cs.DEFAULT_CSV)
+
+    async def filas():
+        return 16922
+
+    async def con_detalle():
+        return 0
+
+    monkeypatch.setattr(cs, "is_db_available", lambda: True)
+    monkeypatch.setattr(cs, "count_metadata_rows", filas)
+    monkeypatch.setattr(cs, "count_rows_with_catalog_details", con_detalle)
+    monkeypatch.setattr(cs, "import_csv_to_db", importar)
+    monkeypatch.setattr(cs, "load_catalog_from_db", cargar)
+
+    asyncio.run(cs.bootstrap_metadata_catalog())
+    # Upsert (sin vaciar la tabla) y sin reindexar el RAG.
+    assert llamadas == [{"replace": False, "reindex": False}]

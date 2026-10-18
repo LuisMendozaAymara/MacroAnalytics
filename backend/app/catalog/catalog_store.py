@@ -99,8 +99,23 @@ def _row_to_meta(row) -> SeriesMeta:
     )
 
 
-async def import_csv_to_db(csv_path: Path | None = None, *, replace: bool = False) -> dict[str, Any]:
-    """Importa el CSV BCRP a la tabla series_metadata en PostgreSQL."""
+async def count_rows_with_catalog_details() -> int:
+    """Filas con geografía o descripción: 0 indica una tabla importada antes de esas columnas."""
+    if not is_db_available():
+        return 0
+    from app.core.models import SeriesMetadata
+
+    async with get_session() as session:
+        stmt = select(func.count()).select_from(SeriesMetadata).where(
+            (SeriesMetadata.geography != "") | (SeriesMetadata.description != "")
+        )
+        return int(await session.scalar(stmt) or 0)
+
+
+async def import_csv_to_db(
+    csv_path: Path | None = None, *, replace: bool = False, reindex: bool = True
+) -> dict[str, Any]:
+    """Importa el CSV BCRP a la tabla series_metadata en PostgreSQL (upsert por código)."""
     if not is_db_available():
         raise RuntimeError("PostgreSQL no disponible. Configure DATABASE_URL.")
 
@@ -153,7 +168,7 @@ async def import_csv_to_db(csv_path: Path | None = None, *, replace: bool = Fals
     catalog = await load_catalog_from_db()
     set_catalog_instance(catalog)
 
-    rag_stats = await _reindex_rag_after_import(replace=replace)
+    rag_stats = await _reindex_rag_after_import(replace=replace) if reindex else None
     if rag_stats is not None:
         result["rag_reindex"] = rag_stats
 
@@ -202,6 +217,7 @@ async def bootstrap_metadata_catalog() -> MetadataCatalog:
     Carga el catálogo al arrancar:
     1. Si hay filas en series_metadata → Supabase
     2. Si la tabla está vacía y existe CSV → importa y carga desde Supabase
+       (si tiene filas sin geografía/descripción, las completa desde el CSV)
     3. Si no hay BD → CSV local (solo desarrollo)
     """
     csv_path = Path(os.environ.get("BCRP_METADATA_CSV", DEFAULT_CSV))
@@ -214,6 +230,13 @@ async def bootstrap_metadata_catalog() -> MetadataCatalog:
             stats = await import_csv_to_db(csv_path)
             debug(f"Importadas {stats['imported']} series a series_metadata")
             count = stats["imported"]
+        elif count > 0 and auto_import and csv_path.is_file() and await count_rows_with_catalog_details() == 0:
+            # Tabla importada antes de las columnas geografía/descripción/fecha: la migración
+            # las crea vacías y el ranker las necesita. Upsert idempotente desde el CSV; sin
+            # reindexar el RAG (los textos de las series no cambian y requeriría OpenAI).
+            debug(f"series_metadata sin geografía ni descripción; completando desde {csv_path.name}…")
+            stats = await import_csv_to_db(csv_path, reindex=False)
+            debug(f"Actualizadas {stats['imported']} series en series_metadata")
 
         if count > 0:
             catalog = await load_catalog_from_db()
