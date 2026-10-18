@@ -571,11 +571,10 @@ async def auth_logout(authorization: Optional[str] = Header(None)):
 @app.get("/ratings")
 async def read_ratings_batch(codes: str = Query(...), voter_id: str = Query("")):
     """Resumen de valoraciones para varios indicadores (códigos separados por coma)."""
-    code_list = [c.strip().upper() for c in codes.split(",") if c.strip()][:12]
-    result: dict[str, dict] = {}
-    for code in code_list:
-        result[code] = await get_rating_summary(code, voter_id)
-    return result
+    code_list = list(dict.fromkeys(c.strip().upper() for c in codes.split(",") if c.strip()))[:12]
+    # En paralelo: cada resumen es una lectura independiente en la BD remota.
+    summaries = await asyncio.gather(*(get_rating_summary(code, voter_id) for code in code_list))
+    return dict(zip(code_list, summaries))
 
 
 @app.get("/ratings/{series_code}")
@@ -1601,14 +1600,16 @@ async def popular_series(limit: int = Query(8, ge=1, le=20)):
     """
     top = await get_top_series(limit=limit)
     cat = get_catalog()
+    # Sparklines en paralelo (BCRPData acota la concurrencia y guarda las respuestas).
+    sparklines = await asyncio.gather(
+        *(_get_sparkline(item["series_code"], months=12) for item in top)
+    )
 
     results = []
-    for item in top:
+    for item, sparkline in zip(top, sparklines):
         code = item["series_code"]
         meta = cat.get(code)
         unit = item.get("unit") or (meta.unit if meta else "")
-
-        sparkline = await _get_sparkline(code, months=12)
 
         results.append({
             "series_code": code,

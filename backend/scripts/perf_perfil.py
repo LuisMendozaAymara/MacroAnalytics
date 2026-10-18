@@ -6,6 +6,7 @@ Uso (desde la raíz del repositorio; el backend/.env se carga sin leerlo ni most
     env\\Scripts\\python.exe backend/scripts/perf_perfil.py --etiqueta antes --salida perfil_antes.json
     env\\Scripts\\python.exe backend/scripts/perf_perfil.py --etiqueta despues --modo-informe diferido \\
         --salida perfil_despues.json
+    env\\Scripts\\python.exe backend/scripts/perf_perfil.py comparar perfil_antes.json perfil_despues.json
 
 Muestra fija de 12 preguntas de los conjuntos de DESARROLLO (``detalle_v1`` y ``detalle_v2``: dos por
 nivel N1–N6). Se ejecutan en serie con ``main.nl_query`` (misma función del endpoint), en modo LLM, con
@@ -308,7 +309,40 @@ async def _esperar_informe(main_mod, payload: dict, timeout: float = 90.0) -> Op
     return time.perf_counter()
 
 
+def tabla_comparacion(antes: dict, despues: dict, pasada: int = 1) -> str:
+    """Mediana por etapa (unión de intervalos, ms) antes y después, y tiempos de respuesta."""
+    def regs(doc):
+        return [r for r in doc["registros"] if r.get("spans") and r.get("pasada", 1) == pasada]
+
+    ra, rb = regs(antes), regs(despues)
+    etapas = sorted({e for r in ra + rb for e in r["spans"]})
+    out = [f"| Etapa | Antes: mediana (ms) | Después: mediana (ms) | Antes: llamadas | Después: llamadas |",
+           "|---|---:|---:|---:|---:|"]
+    for e in etapas:
+        va = [r["spans"][e]["union_ms"] for r in ra if e in r["spans"]]
+        vb = [r["spans"][e]["union_ms"] for r in rb if e in r["spans"]]
+        na = sum(r["spans"][e]["n"] for r in ra if e in r["spans"])
+        nb = sum(r["spans"][e]["n"] for r in rb if e in r["spans"])
+        fa = f"{statistics.median(va):.0f}" if va else "—"
+        fb = f"{statistics.median(vb):.0f}" if vb else "—"
+        out.append(f"| {e} | {fa} | {fb} | {na} | {nb} |")
+    for nombre, doc, rr in (("antes", antes, ra), ("después", despues, rb)):
+        pared = [r["pared_s"] for r in rr]
+        linea = (f"- {nombre} ({doc['modo_informe']}): respuesta p50 {_pct(pared, .5):.1f} s · "
+                 f"p95 {_pct(pared, .95):.1f} s")
+        listos = [r["informe_listo_s"] for r in rr if r.get("informe_listo_s") is not None]
+        if listos:
+            linea += f" · informe listo p50 {_pct(listos, .5):.1f} s · p95 {_pct(listos, .95):.1f} s"
+        out.append(linea)
+    return "\n".join(out)
+
+
 def main() -> None:
+    if len(sys.argv) >= 4 and sys.argv[1] == "comparar":
+        a = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+        b = json.loads(Path(sys.argv[3]).read_text(encoding="utf-8"))
+        print(tabla_comparacion(a, b, pasada=int(sys.argv[4]) if len(sys.argv) > 4 else 1))
+        return
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--etiqueta", required=True)
     ap.add_argument("--salida", required=True, help="Ruta del JSON de resultados (fuera del repositorio)")
