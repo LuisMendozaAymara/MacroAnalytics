@@ -10,23 +10,22 @@ async def _fetch_series_rag_docs(codes: list[str]) -> list[dict]:
         return []
     try:
         from sqlalchemy import select
-        from app.core.db import get_session, is_db_available
+        from app.core.db import is_db_available, run_with_retry
         from app.core.models import RagDocument
     except Exception:
         return []
     if not is_db_available():
         return []
 
-    out: list[dict] = []
-    async with get_session() as session:
+    async def _read(session) -> list[dict]:
         rows = await session.execute(
             select(RagDocument).where(
                 RagDocument.doc_type == "series",
                 RagDocument.ref_id.in_([c.upper() for c in codes]),
             )
         )
-        for doc in rows.scalars().all():
-            out.append({
+        return [
+            {
                 "doc_type": doc.doc_type,
                 "ref_id": doc.ref_id,
                 "title": doc.title,
@@ -34,8 +33,11 @@ async def _fetch_series_rag_docs(codes: list[str]) -> list[dict]:
                 "category": doc.category,
                 "distance": 0.0,
                 "similarity": 1.0,
-            })
-    return out
+            }
+            for doc in rows.scalars().all()
+        ]
+
+    return await run_with_retry(_read)
 
 
 async def enrich_query_with_rag(
@@ -92,7 +94,11 @@ async def enrich_query_with_rag(
 
     result.rag_used = True
     source = "structured_query" if is_structured else "query_pipeline"
-    await save_rag_log(
+    # En segundo plano: la escritura de la traza abre una sesión en la BD remota y no
+    # cambia la respuesta (antes se esperaba aquí, en el camino crítico de /query).
+    from app.core.background import spawn
+
+    spawn(save_rag_log(
         query_text=query_text or (series_codes[0] if series_codes else ""),
         source=source,
         docs=docs,
@@ -101,5 +107,5 @@ async def enrich_query_with_rag(
         search_ms=metrics.get("search_ms"),
         username=username,
         session_id=session_id or None,
-    )
+    ))
     return result

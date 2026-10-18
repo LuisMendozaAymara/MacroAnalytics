@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import calendar
+import os
 import re
+import time
+from collections import OrderedDict
 from datetime import date
 from typing import Optional
 
@@ -12,6 +15,17 @@ import httpx
 BCRP_API_BASE = "https://estadisticas.bcrp.gob.pe/estadisticas/series/api"
 DEFAULT_TIMEOUT = 45.0
 MAX_SERIES_PER_REQUEST = 10
+
+# Caché en memoria de las respuestas por serie (clave = URL: código, periodo en el formato
+# BCRP de su frecuencia e idioma). El BCRP publica con rezago de días o semanas, así que
+# reutilizar una respuesta unas horas no cambia las cifras y evita pedir de nuevo la misma
+# serie en consultas repetidas o solapadas (popular, vistas previas, comparaciones).
+_CACHE_TTL_S = float(os.getenv("BCRP_CACHE_TTL_S", str(6 * 3600)))
+# «Sin datos para ese rango» se guarda menos tiempo (puede publicarse un dato nuevo).
+_CACHE_NODATA_TTL_S = float(os.getenv("BCRP_CACHE_NODATA_TTL_S", "900"))
+_CACHE_MAX = int(os.getenv("BCRP_CACHE_MAX", "512"))
+# Peticiones simultáneas a BCRPData por proceso (una por código; cortesía con la API).
+_MAX_CONCURRENCY = max(1, int(os.getenv("BCRP_MAX_CONCURRENCY", "4")))
 
 # Abreviaturas de mes que usa BCRPData. Septiembre aparece como "Sep" en las series
 # mensuales y como "Set" (de "setiembre") en las diarias ("15.Set.25"); se aceptan
@@ -256,32 +270,134 @@ def _validate_codes(codes: list[str]) -> None:
         )
 
 
+_cache: "OrderedDict[str, tuple[float, object]]" = OrderedDict()
+_cache_stats = {"aciertos": 0, "fallos": 0}
+
+
+def clear_cache() -> None:
+    """Vacía la caché de respuestas (pruebas o tras reindexar)."""
+    _cache.clear()
+    _cache_stats.update(aciertos=0, fallos=0)
+
+
+def cache_stats() -> dict:
+    return {**_cache_stats, "entradas": len(_cache)}
+
+
+def _copy_result(res: tuple[dict, dict]) -> tuple[dict, dict]:
+    """Copia de (observaciones, nombres): quien llama puede modificar las listas."""
+    obs, names = res
+    return {c: [dict(p) for p in pts] for c, pts in obs.items()}, dict(names)
+
+
+def _cache_get(url: str):
+    entry = _cache.get(url)
+    if entry is None:
+        _cache_stats["fallos"] += 1
+        return None
+    expires, value = entry
+    if time.monotonic() >= expires:
+        _cache.pop(url, None)
+        _cache_stats["fallos"] += 1
+        return None
+    _cache.move_to_end(url)
+    _cache_stats["aciertos"] += 1
+    if isinstance(value, BcrpNoDataError):
+        return BcrpNoDataError(str(value))
+    return _copy_result(value)
+
+
+def _cache_put(url: str, value) -> None:
+    if _CACHE_TTL_S <= 0:
+        return
+    if isinstance(value, BcrpNoDataError):
+        ttl = _CACHE_NODATA_TTL_S
+    elif isinstance(value, BcrpApiError):
+        return  # errores de red/HTTP: no se guardan
+    else:
+        ttl = _CACHE_TTL_S
+        value = _copy_result(value)
+    if ttl <= 0:
+        return
+    _cache[url] = (time.monotonic() + ttl, value)
+    _cache.move_to_end(url)
+    while len(_cache) > _CACHE_MAX:
+        _cache.popitem(last=False)
+
+
+# Cliente HTTP compartido (conexiones keep-alive a BCRPData) y semáforo de concurrencia.
+# Se recrean si cambia el bucle de eventos (scripts con varios asyncio.run) o la clase
+# del cliente (pruebas que la sustituyen por una con transporte simulado).
+_shared: dict = {"loop": None, "factory": None, "client": None, "sem": None}
+
+
+def _shared_client() -> tuple[httpx.AsyncClient, asyncio.Semaphore]:
+    loop = asyncio.get_running_loop()
+    factory = httpx.AsyncClient
+    client = _shared["client"]
+    if (
+        client is None
+        or _shared["loop"] is not loop
+        or _shared["factory"] is not factory
+        or getattr(client, "is_closed", False)
+    ):
+        client = factory(
+            timeout=DEFAULT_TIMEOUT,
+            limits=httpx.Limits(max_keepalive_connections=8, keepalive_expiry=120),
+        )
+        _shared.update(loop=loop, factory=factory, client=client,
+                       sem=asyncio.Semaphore(_MAX_CONCURRENCY))
+    return client, _shared["sem"]
+
+
+async def aclose_shared_client() -> None:
+    """Cierra el cliente compartido (apagado de la API)."""
+    client = _shared.get("client")
+    _shared.update(loop=None, factory=None, client=None, sem=None)
+    if client is not None:
+        try:
+            await client.aclose()
+        except Exception:
+            pass
+
+
 async def fetch_series_async(
     codes: list[str],
     date_from: str,
     date_to: str,
     language: str = "esp",
 ) -> dict:
-    """Consulta cada código por separado (en paralelo) y une los resultados."""
+    """Consulta cada código por separado (en paralelo, acotado) y une los resultados.
+
+    Una petición por código (la API reordena las columnas de una petición múltiple). Las
+    respuestas válidas se guardan en caché unas horas (``BCRP_CACHE_TTL_S``).
+    """
     _validate_codes(codes)
+    client, sem = _shared_client()
 
-    async def _one(client: httpx.AsyncClient, code: str):
+    async def _one(code: str):
         url = _build_get_url([code], date_from, date_to, language)
+        cached = _cache_get(url)
+        if cached is not None:
+            return cached
+        async with sem:
+            try:
+                response = await client.get(url)
+                response.raise_for_status()
+                payload = _check_payload(response.json())
+            except (httpx.HTTPError, ValueError) as exc:
+                return _http_error(exc)
+            except BcrpApiError as exc:
+                return exc
         try:
-            response = await client.get(url)
-            response.raise_for_status()
-            payload = _check_payload(response.json())
-        except (httpx.HTTPError, ValueError) as exc:
-            return _http_error(exc)
+            result = _parse_response(payload, [code])
         except BcrpApiError as exc:
+            _cache_put(url, exc)
             return exc
-        try:
-            return _parse_response(payload, [code])
-        except BcrpApiError as exc:
-            return exc
+        _cache_put(url, result)
+        return result
 
-    async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as client:
-        results = await asyncio.gather(*(_one(client, c) for c in codes))
+    results = await asyncio.gather(*(_one(c) for c in codes))
     return _merge_per_code(codes, list(results))
 
 

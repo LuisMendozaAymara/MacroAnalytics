@@ -29,7 +29,7 @@ def proveedor_caido(monkeypatch):
         raise httpx.ConnectError("Connection refused", request=request)
 
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-simulado")
-    monkeypatch.setattr(orch.httpx, "AsyncHTTPTransport", lambda: httpx.MockTransport(handler))
+    monkeypatch.setattr(orch.httpx, "AsyncHTTPTransport", lambda **_kw: httpx.MockTransport(handler))
     orch._build_openai_client.cache_clear()
     orch.reset_openai_circuit()
     # RAG "configurado" (BD presente) para recorrer la misma ruta que en producción.
@@ -315,5 +315,9 @@ def test_fix4_traza_reutiliza_tiempos_del_planificador(monkeypatch):
            "category": "precios", "distance": 0.2, "similarity": 0.8}
     res = orch.OrchestrationResult(["PN01273PM"], "2023-01", "2023-12", "evolution", 0.9, "x",
                                    rag_docs=[doc], rag_metrics={"embed_ms": 140, "search_ms": 35})
-    asyncio.run(enrich_query_with_rag("inflación 2023", res))
+    async def run():
+        await enrich_query_with_rag("inflación 2023", res)
+        await asyncio.sleep(0)  # la traza se escribe en segundo plano
+
+    asyncio.run(run())
     assert guardados[0]["embed_ms"] == 140 and guardados[0]["search_ms"] == 35

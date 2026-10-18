@@ -525,7 +525,7 @@ def _write_file_cache(key: str, entry: dict) -> None:
 
 async def _db_get(key: str) -> Optional[dict]:
     try:
-        from app.core.db import get_session, is_db_available
+        from app.core.db import is_db_available, run_with_retry
 
         if not is_db_available():
             return None
@@ -533,11 +533,13 @@ async def _db_get(key: str) -> Optional[dict]:
 
         from app.core.models import EntityPeriodCache
 
-        async with get_session() as session:
+        async def _read(session) -> Optional[dict]:
             row = (await session.execute(
                 select(EntityPeriodCache).where(EntityPeriodCache.key == key)
             )).scalar_one_or_none()
             return json.loads(row.payload) if row else None
+
+        return await run_with_retry(_read)
     except Exception as exc:  # la caché nunca debe romper la consulta
         debug(f"Caché de periodos (BD) no disponible: {type(exc).__name__}")
         return None

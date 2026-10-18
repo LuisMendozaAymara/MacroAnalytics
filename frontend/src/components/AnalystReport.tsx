@@ -332,3 +332,46 @@ export default function AnalystReport({ response, main }: Props) {
     </div>
   )
 }
+
+/** Marcador mientras el informe diferido se genera (los gráficos ya están en pantalla). */
+export function AnalystReportPending() {
+  const { info } = useLearningProfile()
+  return (
+    <div
+      className="card border-l-4 px-4 py-3.5 space-y-3"
+      style={{ borderLeftColor: info.accent }}
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="card-section-title">Informe del analista</p>
+        <span className="text-[11px] text-bcrp-dark-subtle flex items-center gap-1.5">
+          <span className="inline-block w-1.5 h-1.5 rounded-full bg-bcrp-blue animate-pulse" />
+          Generando informe…
+        </span>
+      </div>
+      <div className="rounded-card border border-bcrp-dark-border/70 bg-bcrp-dark-elevated/20 px-3 py-3 space-y-2 animate-pulse">
+        <div className="h-2.5 rounded bg-bcrp-dark-elevated/70 w-11/12" />
+        <div className="h-2.5 rounded bg-bcrp-dark-elevated/70 w-full" />
+        <div className="h-2.5 rounded bg-bcrp-dark-elevated/70 w-10/12" />
+        <div className="h-2.5 rounded bg-bcrp-dark-elevated/70 w-7/12" />
+      </div>
+      <p className="text-[11px] text-bcrp-dark-subtle">
+        Los gráficos y los datos ya están listos; el informe aparecerá aquí en unos segundos.
+      </p>
+    </div>
+  )
+}
+
+/** El informe diferido no llegó (error o tiempo agotado): los gráficos siguen siendo válidos. */
+export function AnalystReportUnavailable({ message }: { message?: string }) {
+  return (
+    <div className="card px-4 py-3 border-amber-900/50 bg-amber-950/20" role="status">
+      <p className="card-section-title">Informe del analista</p>
+      <p className="text-xs text-amber-100/90 mt-1 leading-relaxed">
+        {message ?? 'No se pudo generar el informe. Los gráficos y los datos siguen siendo válidos.'}
+      </p>
+    </div>
+  )
+}

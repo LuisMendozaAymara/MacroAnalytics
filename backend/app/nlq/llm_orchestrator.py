@@ -139,7 +139,16 @@ class _CircuitBreakerTransport(httpx.AsyncBaseTransport):
     las peticiones mientras dura el enfriamiento (incluidos los reintentos del SDK)."""
 
     def __init__(self) -> None:
-        self._inner = httpx.AsyncHTTPTransport()
+        # Conexiones keep-alive reutilizadas entre llamadas (marco → selección → informe):
+        # con el vencimiento por defecto de httpx (5 s) la conexión TLS se cerraba entre
+        # etapas y cada llamada pagaba un nuevo apretón de manos.
+        self._inner = httpx.AsyncHTTPTransport(
+            limits=httpx.Limits(
+                max_connections=50,
+                max_keepalive_connections=20,
+                keepalive_expiry=float(os.getenv("OPENAI_KEEPALIVE_S", "90")),
+            ),
+        )
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         if openai_circuit_open():

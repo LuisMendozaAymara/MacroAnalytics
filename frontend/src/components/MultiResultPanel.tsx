@@ -9,12 +9,13 @@ import ComparisonChart from './ComparisonChart'
 import SecondaryViews from './SecondaryViews'
 import PerceptionRating from './PerceptionRating'
 import PerceptionGapPanel from './PerceptionGapPanel'
-import AnalystReport from './AnalystReport'
+import AnalystReport, { AnalystReportPending, AnalystReportUnavailable } from './AnalystReport'
 import FeaturedCharts from './FeaturedCharts'
 import AnalysisMap, { type AnalysisMapItem } from './AnalysisMap'
 import { extractAllSeries, extractMainSeries } from '@/lib/seriesAnalytics'
 import { CHART_TYPE_LABELS, sortBySection, splitFeatured } from '@/lib/chartPickers'
 import { useLearningProfile } from '@/context/LearningProfileContext'
+import { useDeferredReport } from '@/lib/useDeferredReport'
 import { CHART_COLORS, timeExtent, toTimeRows } from '@/lib/chartTheme'
 import {
   COMPARISON_VIEW_ID,
@@ -30,7 +31,12 @@ interface Props {
 }
 
 export default function MultiResultPanel({ response }: Props) {
-  const { charts, economist_analysis, metadata } = response
+  const { charts, metadata } = response
+  // Informe diferido: los gráficos se pintan ya y el informe se incorpora al llegar. Solo el
+  // panel del informe usa la respuesta enriquecida (el resto conserva su identidad y no se
+  // reinicia la interacción con los gráficos cuando llega el texto).
+  const deferred = useDeferredReport(response)
+  const { economist_analysis } = deferred.response
   // Memoizadas por respuesta: evitan recalcular (y dar nuevas identidades a) las
   // series en cada render, lo que reiniciaría los useMemo de los gráficos hijos.
   const main = useMemo(() => extractMainSeries(response), [response])
@@ -77,7 +83,13 @@ export default function MultiResultPanel({ response }: Props) {
 
   // Encabezado ejecutivo (contexto + KPIs del perfil) e informe adaptado al nivel.
   const header = main ? <DashboardHeader response={response} main={main} layout={layout} /> : null
-  const report = economist_analysis ? <AnalystReport response={response} main={main} /> : null
+  const report = economist_analysis ? (
+    <AnalystReport response={deferred.response} main={main} />
+  ) : deferred.status === 'pending' ? (
+    <AnalystReportPending />
+  ) : deferred.status === 'error' ? (
+    <AnalystReportUnavailable message={deferred.error} />
+  ) : null
   const isOverview = metadata.overview === true
   const isComparison = metadata.analysis_type === 'comparison' || (canCompare && !isOverview)
 

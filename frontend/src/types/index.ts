@@ -137,7 +137,35 @@ export interface QueryResponse {
     date_from?: string
     date_to?: string
     planner_explanation?: string
+    /** Informe diferido (report_mode="deferred"): se recoge con GET /query/{query_id}/report. */
+    report?: DeferredReportInfo
   }
+}
+
+export type ReportStatus = 'pending' | 'ready' | 'error'
+
+/** metadata.report de una respuesta cuyo informe se genera en segundo plano. */
+export interface DeferredReportInfo {
+  mode: 'deferred'
+  status: ReportStatus
+  query_id: string
+  url?: string
+}
+
+/** Campos de metadata que llegan con el informe diferido. */
+export type ReportMetadata = Pick<
+  QueryResponse['metadata'],
+  'economist_used_llm' | 'openai_usage' | 'web_sources' | 'web_context_used' | 'report_sources' | 'report_checks'
+>
+
+/** Cuerpo de GET /query/{query_id}/report. */
+export interface DeferredReport {
+  query_id: string
+  status: ReportStatus
+  economist_analysis?: string
+  metadata?: ReportMetadata
+  error?: string
+  elapsed_ms?: number
 }
 
 export interface OpenAIUsageDetail {
@@ -195,6 +223,8 @@ export interface NLQueryRequest {
   /** Respuesta a una aclaración previa (id de la opción elegida). */
   clarification_answer?: string
   clarification_context?: Record<string, unknown>
+  /** 'deferred': gráficos al instante y el informe del analista después (por defecto en la app). */
+  report_mode?: 'sync' | 'deferred'
 }
 
 /** La consulta no trata de estadísticas del BCRP (POST /query, kind=out_of_domain). */
