@@ -260,10 +260,11 @@ def test_como_maximo_dos_llamadas_y_prompt_sin_codigos_en_la_comprension(monkeyp
     r = _plan("¿Con qué demora reacciona la inflación a la tasa de referencia?")
     assert isinstance(r, orch.OrchestrationResult)
     assert r.analysis_type == "comparison" and len(r.series) == 2
-    assert fake.kinds() == ["marco_consulta", "seleccion_series"]
+    # La selección por LLM se omite si cada concepto tiene una lectura con margen.
+    assert fake.kinds()[0] == "marco_consulta" and fake.kinds()[1:] in ([], ["seleccion_series"])
     marco = fake.calls[0]["messages"]
     assert not any(code in m["content"] for m in marco for code in ("PD04722MM", "PN01273PM"))
-    assert r.openai_tokens["calls"] == 2
+    assert r.openai_tokens["calls"] == len(fake.kinds())
     assert set(r.trace["etapas_ms"]) >= {"comprension", "periodo", "recuperacion", "seleccion"}
 
 

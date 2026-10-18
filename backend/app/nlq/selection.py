@@ -59,15 +59,21 @@ def selection_skip_mode() -> str:
 def decisive_reason(frame: QueryFrame, concepts: list[ConceptCandidates]) -> str:
     """Motivo para omitir el LLM de selección ('' si hace falta).
 
-    Solo con UN concepto de indicador concreto (sin tema, geografía, desglose, componente
-    ni ambigüedad) cuya elección del ranker:
+    Con 1 a 3 conceptos de indicador concreto (sin tema, geografía, desglose, componente
+    ni ambigüedad, y sin panorama) en los que, para CADA uno, la elección del ranker:
     - coincide con la serie de un plan validado para una consulta casi idéntica, o
     - es la primera candidata, cubre el concepto (≥ 0,9) y aventaja en ≥ ``SKIP_MARGIN``
       a la mejor serie de otra lectura (las variantes de la misma serie no compiten).
     """
-    if len(concepts) != 1 or frame.overview:
+    if not 1 <= len(concepts) <= 3 or frame.overview:
         return ""
-    cc = concepts[0]
+    reasons = [_concept_decisive(cc) for cc in concepts]
+    if not all(reasons):
+        return ""
+    return reasons[0] if len(set(reasons)) == 1 else "ranker con margen"
+
+
+def _concept_decisive(cc: ConceptCandidates) -> str:
     c = cc.concept
     if (c.is_theme or c.departments or c.regional_breakdown or c.ambiguous or c.component
             or cc.status != "ok" or not cc.pick or cc.max_pick != 1):
@@ -112,6 +118,7 @@ sin lectura dominante; indica su índice en concepto_a_aclarar (si no, -1). Una 
 nombra un indicador concreto no se aclara: elige la mejor candidata.
 - tipo_analisis: evolution, variation (variaciones), comparison (2 series), point (un \
 valor puntual) u overview (3 a 6 series).
+- Sé breve: justificacion de 15 palabras como máximo por concepto; explicacion, una frase.
 """
 
 

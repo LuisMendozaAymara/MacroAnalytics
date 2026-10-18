@@ -294,6 +294,10 @@ def test_seleccion_decisiva_solo_con_margen_y_un_concepto():
     cc.margin = 0.3
     otro = rp.ConceptCandidates(concept=fr.Concept(text="tipo de cambio"), pick=["PN01207PM"], margin=0.3)
     assert sel.decisive_reason(frame, [cc, otro]) == ""
+    otro.candidates = [rp.Candidate("PN01207PM", coverage=1.0)]
+    assert sel.decisive_reason(frame, [cc, otro]) == "ranker con margen", "cada concepto decisivo"
+    otro.margin = 0.01
+    assert sel.decisive_reason(frame, [cc, otro]) == ""
     cc.cache_hint = {"series": ["PN00028MM"], "similitud": 0.95}
     assert sel.decisive_reason(frame, [cc]) == "", "un plan similar distinto: decide el LLM"
 

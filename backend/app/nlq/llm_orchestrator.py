@@ -668,7 +668,7 @@ async def plan_query(
         reason = decisive_reason(frame, concepts)
         skip_mode = selection_skip_mode()
         if reason:
-            trace["seleccion_decisiva"] = {"motivo": reason, "margen": concepts[0].margin,
+            trace["seleccion_decisiva"] = {"motivo": reason, "margen": [cc.margin for cc in concepts],
                                            "modo": skip_mode}
         if reason and skip_mode == "omitir":
             selection = select_without_llm(frame, concepts)
@@ -723,9 +723,9 @@ async def plan_query(
 
     trace.update(outcome.trace or {})
     if "seleccion_decisiva" in trace and selection.used_llm:
-        first = selection.codes[0] if selection.codes else []
-        trace["seleccion_decisiva"]["llm_coincide"] = first[:1] == list(concepts[0].pick[:1])
-        trace["seleccion_decisiva"]["llm_eligio"] = first[:1]
+        chosen = [list(codes[:1]) for codes in selection.codes]
+        trace["seleccion_decisiva"]["llm_coincide"] = chosen == [list(cc.pick[:1]) for cc in concepts]
+        trace["seleccion_decisiva"]["llm_eligio"] = [c[0] if c else None for c in chosen]
     outcome.used_llm = used_llm or selection.used_llm
     outcome.openai_tokens = tokens
     outcome.rag_used = bool(retrieval.rag_docs) or any(
