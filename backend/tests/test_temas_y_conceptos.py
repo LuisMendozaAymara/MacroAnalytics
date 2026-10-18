@@ -229,3 +229,123 @@ def test_temas_ajenos_y_otros_paises_siguen_rechazados_sin_llm(texto):
     from app.nlq.domain_guard import pre_planning_refusal
 
     assert pre_planning_refusal(texto, llm_available=False) is not None, texto
+
+
+# ---------------------------------------------------------------------------
+# Serie exacta: moneda, variantes, frecuencia y medida (señales de los metadatos)
+# ---------------------------------------------------------------------------
+
+def _f(code: str):
+    return sr.get_index().features[code]
+
+
+@pytest.mark.parametrize("texto, moneda", [
+    ("depósitos en dólares", "ME"),
+    ("depósitos de las empresas bancarias en soles", "MN"),
+    ("crédito hipotecario en moneda nacional", "MN"),
+    ("colocaciones en moneda extranjera de la banca", "ME"),
+])
+def test_moneda_pedida_elige_la_serie_de_esa_moneda(texto, moneda):
+    intent = sr.parse_query(texto)
+    assert intent.currency == moneda
+    # «en dólares» es la moneda, no el concepto «tipo de cambio».
+    assert all("cambio" not in g.text for g in intent.groups), intent.groups
+    top = sr.rank(texto, limit=1)[0]
+    assert _f(top.code).currency == moneda, (texto, top.code)
+
+
+def test_sin_moneda_pedida_una_serie_de_una_sola_moneda_cuenta_menos():
+    idx = sr.get_index()
+    code = next(c for c, f in idx.features.items() if f.currency == "MN" and "credito" in f.name_toks)
+    sin = sr.parse_query("crédito al sector privado")
+    con = sr.parse_query("crédito al sector privado en soles")
+    assert sin.currency == "" and con.currency == "MN"
+    s_sin = sr.score_series(idx, idx.features[code], sin, sr._matchers(idx, sin)).score
+    s_con = sr.score_series(idx, idx.features[code], con, sr._matchers(idx, con)).score
+    assert s_con > s_sin
+
+
+def test_saldo_de_un_credito_no_su_tasa_de_interes():
+    top = sr.rank("crédito hipotecario en moneda nacional", limit=1)[0]
+    assert get_catalog().get(top.code).category_label != "Tasas de interés"
+    tasa = sr.rank("tasa de interés del crédito hipotecario en moneda nacional", limit=1)[0]
+    assert get_catalog().get(tasa.code).category_label == "Tasas de interés"
+
+
+def test_estructura_porcentual_solo_si_se_pide():
+    top = sr.rank("exportaciones no tradicionales", limit=1)[0]
+    assert not _f(top.code).share
+    pedido = sr.rank("estructura porcentual de las exportaciones no tradicionales", limit=1)[0]
+    assert _f(pedido.code).share
+
+
+def test_valor_frente_a_volumen_de_un_producto():
+    valor = sr.rank("valor exportado de zinc", limit=1)[0]
+    volumen = sr.rank("volumen exportado de zinc", limit=1)[0]
+    assert _f(valor.code).measure == "valor", valor.code
+    assert _f(volumen.code).measure == "volumen", volumen.code
+
+
+def test_frecuencia_pedida_mantiene_la_variante_de_referencia():
+    mensual = sr.rank("tipo de cambio", limit=1)[0]
+    diario = sr.rank("tipo de cambio diario", limit=1)[0]
+    assert _f(diario.code).frequency == "diaria"
+    palabras = sr._residual(_f(mensual.code), {"tipo", "cambio"})
+    assert palabras & sr._residual(_f(diario.code), {"tipo", "cambio"})
+
+
+def test_precio_diario_de_un_producto_usa_la_cotizacion_diaria(sin_openai):
+    r = _plan("cotización diaria de la plata en mayo de 2024")
+    assert isinstance(r, orch.OrchestrationResult)
+    meta = get_catalog().get(r.series[0])
+    assert meta.frequency == "diaria" and "plata" in meta.name.lower()
+
+
+def test_exportaciones_de_un_producto_no_son_su_cotizacion(sin_openai):
+    from app.nlq.query_themes import quote_series
+
+    r = _plan("valor de las exportaciones de zinc")
+    assert isinstance(r, orch.OrchestrationResult)
+    assert r.series[0] != quote_series("zinc")
+    assert "export" in get_catalog().get(r.series[0]).group.lower()
+
+
+def test_sigla_del_catalogo_esta_en_dominio():
+    from app.nlq.domain_guard import pre_planning_refusal
+
+    assert pre_planning_refusal("TIPMN", llm_available=False) is None
+    assert pre_planning_refusal("¿Qué es la NASA?", llm_available=False) is not None
+
+
+# ---------------------------------------------------------------------------
+# Periodos en palabras y tipo de análisis
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("texto, meses", [
+    ("reservas en los últimos nueve meses", 9),
+    ("tipo de cambio de los últimos tres meses", 3),
+])
+def test_ultimos_n_meses_en_palabras(texto, meses):
+    assert orch._detect_explicit_dates(texto) == (orch._months_ago(meses), orch._current_month())
+
+
+@pytest.mark.parametrize("texto, esperado", [
+    ("desempleo de marzo a agosto de 2023", ("2023-03", "2023-08")),
+    ("IPC entre febrero y mayo de 2022", ("2022-02", "2022-05")),
+    # Un año escrito manda sobre «los últimos doce meses» (variación a 12 meses).
+    ("inflación de los últimos doce meses a junio de 2023", ("2023-06", "2023-06")),
+])
+def test_meses_de_un_mismo_ano(texto, esperado):
+    assert orch._detect_explicit_dates(texto) == esperado
+
+
+@pytest.mark.parametrize("texto, tipo", [
+    ("¿Cuánto marcaron las reservas internacionales a fines de marzo de 2024?", "point"),
+    ("tasa de referencia en noviembre de 2023", "point"),
+    ("tipo de cambio diario en abril de 2024", "evolution"),
+    ("tasa de referencia durante 2023", "evolution"),
+])
+def test_un_mes_concreto_es_un_valor_puntual(sin_openai, texto, tipo):
+    r = _plan(texto)
+    assert isinstance(r, orch.OrchestrationResult)
+    assert r.analysis_type == tipo, (texto, r.analysis_type, r.date_from, r.date_to)
