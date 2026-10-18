@@ -1,4 +1,4 @@
-import { AssistantAnswer, ChartConfig, NLQueryOutcome, NLQueryRequest, PopularSeries, QueryRequest, QueryResponse, RatingSummary, SeriesMeta, SeriesSuggestResponse } from '@/types'
+import { AssistantAnswer, ChartConfig, DeferredReport, NLQueryOutcome, NLQueryRequest, PopularSeries, QueryRequest, QueryResponse, RatingSummary, SeriesMeta, SeriesSuggestResponse } from '@/types'
 import { getAuthHeaders, notifyAuthExpired, type AuthUser } from '@/lib/auth'
 import { getStoredLevel, type LearningLevel } from '@/lib/learningProfile'
 import { friendlyApiError, SERVICE_UNAVAILABLE } from '@/lib/userText'
@@ -178,6 +178,8 @@ export async function submitNLQuery(req: NLQueryRequest): Promise<NLQueryOutcome
   const payload = {
     ...req,
     audience_level: req.audience_level ?? getAudienceLevel(),
+    // Gráficos al instante; el informe del analista llega después (fetchDeferredReport).
+    report_mode: req.report_mode ?? 'deferred',
   }
   const res = await fetch(`${BASE}/query`, {
     method: 'POST',
@@ -223,6 +225,82 @@ export async function submitNLQuery(req: NLQueryRequest): Promise<NLQueryOutcome
     return data as NLQueryOutcome
   }
   return normalizeQueryResponse(data, req.query_text) as QueryResponse
+}
+
+/** Espera máxima por petición del informe diferido (sondeo largo en el servidor). */
+const REPORT_WAIT_S = 20
+/** Plazo total para recibir el informe diferido antes de rendirse. */
+const REPORT_DEADLINE_MS = 120_000
+const REPORT_UNAVAILABLE =
+  'No pudimos obtener el informe del analista. Los gráficos y los datos siguen siendo válidos.'
+
+function waitMs(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms)
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer)
+        reject(new DOMException('Cancelado', 'AbortError'))
+      },
+      { once: true },
+    )
+  })
+}
+
+/**
+ * Informe del analista de una consulta con report_mode="deferred".
+ * Sondea GET /query/{id}/report (el servidor espera hasta REPORT_WAIT_S por petición)
+ * hasta que el informe esté listo o falle; tolera cortes de red puntuales.
+ */
+export async function fetchDeferredReport(queryId: string, signal?: AbortSignal): Promise<DeferredReport> {
+  const deadline = Date.now() + REPORT_DEADLINE_MS
+  let failures = 0
+  while (Date.now() < deadline) {
+    let res: Response
+    try {
+      res = await fetch(
+        `${BASE}/query/${encodeURIComponent(queryId)}/report?wait=${REPORT_WAIT_S}`,
+        { headers: { ...getAuthHeaders() }, cache: 'no-store', signal },
+      )
+    } catch (e) {
+      if (signal?.aborted) throw e
+      if (++failures >= 3) throw new Error(REPORT_UNAVAILABLE)
+      await waitMs(1500, signal)
+      continue
+    }
+    if (res.status === 401) {
+      notifyAuthExpired()
+      throw new Error('Tu sesión expiró. Vuelve a iniciar sesión.')
+    }
+    if (res.status === 404) {
+      throw new Error('El informe ya no está disponible. Vuelve a realizar la consulta para generarlo.')
+    }
+    if (!res.ok) {
+      if (++failures >= 3) throw new Error(REPORT_UNAVAILABLE)
+      await waitMs(1500, signal)
+      continue
+    }
+    const data = (await res.json()) as DeferredReport
+    if (data.status !== 'pending') return data
+  }
+  throw new Error(
+    'El informe está tardando más de lo esperado. Los gráficos y los datos ya son válidos; vuelve a intentarlo en unos momentos.',
+  )
+}
+
+/** Respuesta con el informe diferido incorporado (texto + campos de metadata del informe). */
+export function mergeDeferredReport(response: QueryResponse, report: DeferredReport): QueryResponse {
+  const info = response.metadata.report
+  return {
+    ...response,
+    economist_analysis: report.economist_analysis ?? '',
+    metadata: {
+      ...response.metadata,
+      ...(report.metadata ?? {}),
+      report: info ? { ...info, status: report.status } : info,
+    },
+  }
 }
 
 function normalizeQueryResponse(data: unknown, queryText: string): QueryResponse {
