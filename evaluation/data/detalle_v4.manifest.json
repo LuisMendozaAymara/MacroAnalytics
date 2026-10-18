@@ -1,0 +1,118 @@
+{
+  "conjunto": "detalle_v4",
+  "archivo": "evaluation/data/detalle_v4.jsonl",
+  "sha256": "24c0e1e02406d0ee715e9fc8c72505ecb31955c004a915a6536afdc107c933d3",
+  "estado": "conjunto de prueba (held-out) v4, borrador para revisión del asesor",
+  "fecha_congelado_utc": "2026-10-18T04:35:15+00:00",
+  "commit_al_congelar": "72b8b9617cca2b7637dbd667cb3a46f6d65bff30",
+  "rama": "mejora-rag",
+  "fecha_referencia_frases_relativas": "2026-10-17",
+  "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+  "n_items": 90,
+  "por_nivel": {
+    "N1": 15,
+    "N2": 15,
+    "N3": 15,
+    "N4": 15,
+    "N5": 15,
+    "N6": 15
+  },
+  "n_codigos_distintos": 490,
+  "validacion": {
+    "errores": 0,
+    "advertencias": [
+      "k1_12: grupo 1: ninguna serie principal vigente (fin >= 2025-06)",
+      "k4_13: grupo 1: periodo relativo hasta 2026-10 posterior al fin registrado en el catálogo (2025-12); la API puede tener datos más recientes",
+      "k5_03: grupo 1: ninguna serie principal vigente (fin >= 2025-06)"
+    ],
+    "similitud_maxima_con_golden_v1": {
+      "ratio": 0.691,
+      "jaccard": 0.444,
+      "ratio_detalle_v1": 0.684,
+      "jaccard_detalle_v1": 0.4,
+      "ratio_detalle_v2": 0.69,
+      "jaccard_detalle_v2": 0.556,
+      "ratio_detalle_v3": 0.691,
+      "jaccard_detalle_v3": 0.538
+    },
+    "umbrales_similitud": {
+      "ratio": 0.7,
+      "jaccard": 0.7
+    },
+    "subgrupo_conocimiento": {
+      "n": 15,
+      "ids": [
+        "k1_13",
+        "k1_14",
+        "k3_09",
+        "k3_10",
+        "k3_11",
+        "k3_12",
+        "k4_12",
+        "k4_13",
+        "k4_14",
+        "k5_13",
+        "k5_14",
+        "k5_15",
+        "k6_11",
+        "k6_12",
+        "k6_13"
+      ],
+      "por_nivel": {
+        "N1": 2,
+        "N2": 0,
+        "N3": 4,
+        "N4": 3,
+        "N5": 3,
+        "N6": 3
+      },
+      "sin_periodo_etiquetado": []
+    },
+    "subgrupo_simple": {
+      "n": 20,
+      "ids": [
+        "k2_01",
+        "k2_02",
+        "k2_04",
+        "k2_05",
+        "k2_08",
+        "k3_01",
+        "k3_02",
+        "k3_03",
+        "k3_06",
+        "k3_13",
+        "k4_01",
+        "k4_02",
+        "k4_03",
+        "k4_06",
+        "k4_11",
+        "k5_01",
+        "k5_02",
+        "k5_03",
+        "k5_04",
+        "k5_11"
+      ],
+      "por_nivel": {
+        "N1": 0,
+        "N2": 5,
+        "N3": 5,
+        "N4": 5,
+        "N5": 5,
+        "N6": 0
+      }
+    }
+  },
+  "protocolo": [
+    "Preguntas redactadas por el autor del arnés (no copiadas de los golden sets); se verificó la similitud con el golden set v1 (umbrales de config.yaml). El golden set v2 no se abrió.",
+    "Etiquetas (relevantes, principal_aceptable) tomadas SOLO del catálogo backend/data/BCRPData-metadata.csv (búsquedas por nombre/grupo con scripts propios) y de la nomenclatura pública del BCRP; no se usó la salida del sistema.",
+    "Ninguna pregunta se ejecutó en el sistema antes de congelar este archivo (sha256 arriba).",
+    "relevantes = series que responden la pregunta AL NIVEL DE DETALLE PEDIDO (en N4/N5 la serie agregada no cuenta); principal_aceptable = series válidas como primera serie del plan (medida precisa en N3). N6: relevantes es lista de grupos, uno por concepto.",
+    "Frases relativas («últimos seis meses», «desde 2020») resueltas contra la fecha de referencia, con tolerancia_meses declarada por ítem.",
+    "Conjunto de PRUEBA (held-out) v4: 90 preguntas nuevas (15 por nivel), redactadas cuando detalle_v1, detalle_v2 y detalle_v3 ya eran conjuntos de desarrollo, con redacción y temas distintos (deuda externa, operaciones de reporte, sistemas de pagos LBTR/CCE, historia 1950–1959 y colonial, cuenta financiera, Loreto, salarios, construcción, alimentos importados, empresas estatales, fondos mutuos, tarifas; otros commodities, departamentos y periodos).",
+    "Similitud (difflib y Jaccard de palabras) < 0,70 frente a detalle_v1, detalle_v2, detalle_v3 y el golden set v1 (= ítems dev del golden set v2); los ítems de prueba del golden set v2 no se abrieron.",
+    "Para no contaminarlo: no se abrieron golden_set_v2 ni resultados *v2test*, no se comparte con quien modifica la plataforma, y se congela y confirma en git ANTES de cualquier ejecución del sistema sobre él.",
+    "N1 (tema general): relevantes = series de referencia principales del tema (etiquetado amplio); principal_aceptable = varias series representativas del tema.",
+    "Subgrupo periodo_depende_de_conocimiento: el periodo se infiere de conocimiento del mundo solo con hechos anteriores a 2025 y de fecha cierta (gobiernos de García I y II, Fujimori, Paniagua, Merino, Humala y Castillo; estado de emergencia por la COVID-19; Reactiva Perú; quiebra de Lehman Brothers; Segunda Guerra Mundial) o fechado con los datos de la propia serie (tasa de referencia en su mínimo). Cada ítem lleva fuente_periodo; no hay ítems «actual presidente».",
+    "Subgrupo pregunta_simple (N2–N5): preguntas de un solo indicador claro, sin ambigüedad de serie, para medir la sobre-aclaración (aclarar cuando no hace falta)."
+  ]
+}
