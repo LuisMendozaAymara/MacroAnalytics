@@ -370,6 +370,18 @@ def agregar_simple(registros: list[dict], reps: int, seed: int) -> Optional[dict
 # Subgrupo «orden explícito» (detalle_v5): N6 con indicadores nombrados en un orden
 # ---------------------------------------------------------------------------
 
+def huella_plan_cache() -> dict:
+    """Estado de la variable PLAN_CACHE (caché semántica de planes, si la plataforma la tiene) en este proceso y si
+    el código medido la referencia (búsqueda de texto en backend/**/*.py, solo lectura)."""
+    backend = common.REPO_DIR / "backend"
+    ref = sorted(str(f.relative_to(common.REPO_DIR)).replace("\\", "/") for f in backend.rglob("*.py")
+                 if "PLAN_CACHE" in f.read_text(encoding="utf-8", errors="ignore"))
+    return {"PLAN_CACHE_en_entorno": os.environ.get("PLAN_CACHE"), "referenciada_en_backend": bool(ref),
+            "archivos": ref[:10],
+            "nota": ("Si el backend no referencia PLAN_CACHE, la caché semántica de planes no existe en el código "
+                     "medido y la variable no tiene efecto.")}
+
+
 CAMPO_ORDEN = vd.CAMPO_ORDEN
 CLAVES_ORDEN = [
     ("respondida", "Respondida (kind=result)"),
@@ -1113,6 +1125,7 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
                            "expresiones_con_entrada_vigente_al_iniciar":
                                (info_cache.get("sistema_al_iniciar") or {}).get("n_expresiones_con_entrada_vigente")},
         "presupuesto_usd": presupuesto_usd,
+        "plan_cache": huella_plan_cache(),
         "backend_env": ("externo vía EVAL_BACKEND_ENV (árbol medido sin .env propio; no se lee ni se muestra)"
                         if os.environ.get("EVAL_BACKEND_ENV") else "backend/.env del árbol medido"),
         "arbol_medido": common.REPO_DIR.name,
