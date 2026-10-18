@@ -1,0 +1,86 @@
+{
+  "conjunto": "detalle_v3",
+  "archivo": "evaluation/data/detalle_v3.jsonl",
+  "sha256": "262daf6aad3a2e7103bcbca407e6c9579ba08d586b687f8d742c203f356eb537",
+  "estado": "conjunto de prueba (held-out) v3, borrador para revisión del asesor",
+  "fecha_congelado_utc": "2026-10-18T01:53:15+00:00",
+  "commit_al_congelar": "cc8c6211f63d7be3b575ebc0fe59b6828ac3f9c8",
+  "rama": "mejora-rag",
+  "fecha_referencia_frases_relativas": "2026-10-17",
+  "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+  "n_items": 90,
+  "por_nivel": {
+    "N1": 15,
+    "N2": 15,
+    "N3": 15,
+    "N4": 15,
+    "N5": 15,
+    "N6": 15
+  },
+  "n_codigos_distintos": 468,
+  "validacion": {
+    "errores": 0,
+    "advertencias": [
+      "h1_10: grupo 1: ninguna serie principal vigente (fin >= 2025-06)",
+      "h3_07: grupo 1: periodo relativo hasta 2026-10 posterior al fin registrado en el catálogo (2025-12); la API puede tener datos más recientes",
+      "h3_14: grupo 1: periodo relativo hasta 2026-10 posterior al fin registrado en el catálogo (2026-05); la API puede tener datos más recientes",
+      "h6_11: grupo 1: periodo relativo hasta 2026-10 posterior al fin registrado en el catálogo (2026-05); la API puede tener datos más recientes",
+      "h6_11: grupo 2: periodo relativo hasta 2026-10 posterior al fin registrado en el catálogo (2025-12); la API puede tener datos más recientes"
+    ],
+    "similitud_maxima_con_golden_v1": {
+      "ratio": 0.678,
+      "jaccard": 0.364,
+      "ratio_detalle_v1": 0.69,
+      "jaccard_detalle_v1": 0.455,
+      "ratio_detalle_v2": 0.69,
+      "jaccard_detalle_v2": 0.571
+    },
+    "umbrales_similitud": {
+      "ratio": 0.7,
+      "jaccard": 0.7
+    },
+    "subgrupo_conocimiento": {
+      "n": 14,
+      "ids": [
+        "h1_14",
+        "h1_15",
+        "h3_12",
+        "h3_13",
+        "h3_14",
+        "h4_14",
+        "h4_15",
+        "h5_14",
+        "h5_15",
+        "h6_11",
+        "h6_12",
+        "h6_13",
+        "h6_14",
+        "h6_15"
+      ],
+      "por_nivel": {
+        "N1": 2,
+        "N2": 0,
+        "N3": 3,
+        "N4": 2,
+        "N5": 2,
+        "N6": 5
+      },
+      "sin_periodo_etiquetado": [
+        "h5_15",
+        "h6_14"
+      ]
+    }
+  },
+  "protocolo": [
+    "Preguntas redactadas por el autor del arnés (no copiadas de los golden sets); se verificó la similitud con el golden set v1 (umbrales de config.yaml). El golden set v2 no se abrió.",
+    "Etiquetas (relevantes, principal_aceptable) tomadas SOLO del catálogo backend/data/BCRPData-metadata.csv (búsquedas por nombre/grupo con scripts propios) y de la nomenclatura pública del BCRP; no se usó la salida del sistema.",
+    "Ninguna pregunta se ejecutó en el sistema antes de congelar este archivo (sha256 arriba).",
+    "relevantes = series que responden la pregunta AL NIVEL DE DETALLE PEDIDO (en N4/N5 la serie agregada no cuenta); principal_aceptable = series válidas como primera serie del plan (medida precisa en N3). N6: relevantes es lista de grupos, uno por concepto.",
+    "Frases relativas («últimos seis meses», «desde 2020») resueltas contra la fecha de referencia, con tolerancia_meses declarada por ítem.",
+    "Conjunto de PRUEBA (held-out) v3: 90 preguntas nuevas (15 por nivel), redactadas cuando detalle_v1 y detalle_v2 ya eran conjuntos de desarrollo, con redacción y temas distintos de ambos (otros indicadores, departamentos, commodities, frecuencias y periodos).",
+    "Similitud (difflib y Jaccard de palabras) < 0,70 frente a detalle_v1, detalle_v2 y el golden set v1 (= ítems dev del golden set v2); los ítems de prueba del golden set v2 no se abrieron.",
+    "Para no contaminarlo: no se abrieron golden_set_v2 ni resultados *v2test*, no se comparte con quien modifica la plataforma, y se congela y confirma en git ANTES de cualquier ejecución del sistema sobre él.",
+    "N1 (tema general): relevantes = series de referencia principales del tema (etiquetado amplio); principal_aceptable = varias series representativas del tema.",
+    "Subgrupo periodo_depende_de_conocimiento: el periodo se infiere de conocimiento del mundo (gobiernos, cuarentena 2020, El Niño costero 2017, guerra en Ucrania, ciclo de alzas del BCRP). periodo_esperado lo etiquetó el autor con su conocimiento y la fuente en fuente_periodo; cuando las fechas son recientes (2025–2026) e inciertas, periodo_esperado = null y fuente_periodo explica por qué (no se adivina)."
+  ]
+}

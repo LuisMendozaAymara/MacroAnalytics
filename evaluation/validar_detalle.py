@@ -1,10 +1,10 @@
-"""Validador y congelamiento de los conjuntos «nivel de detalle» (``data/detalle_v1.jsonl`` y
-``data/detalle_v2.jsonl``, este último de prueba held-out).
+"""Validador y congelamiento de los conjuntos «nivel de detalle» (``data/detalle_v1.jsonl``,
+``data/detalle_v2.jsonl`` — ambos ya de desarrollo — y ``data/detalle_v3.jsonl``, de prueba held-out).
 
 Uso (desde la raíz del repositorio):
     env\\Scripts\\python.exe evaluation/validar_detalle.py             # solo valida (detalle_v1)
     env\\Scripts\\python.exe evaluation/validar_detalle.py --conjunto detalle_v2
-    env\\Scripts\\python.exe evaluation/validar_detalle.py --conjunto detalle_v2 --congelar
+    env\\Scripts\\python.exe evaluation/validar_detalle.py --conjunto detalle_v3 --congelar
 
 Comprobaciones (independientes del backend: se lee el CSV del catálogo directamente):
 1. Esquema de cada ítem (campos, nivel N1–N6, tipos de análisis válidos, periodo AAAA-MM).
@@ -18,6 +18,11 @@ Comprobaciones (independientes del backend: se lee el CSV del catálogo directam
 5. Casi duplicados frente a las preguntas del golden set v1 (``data/golden_set.jsonl``) con los
    umbrales de config.yaml (difflib >= 0,80 o Jaccard de palabras >= 0,70) → error. Para un
    conjunto distinto de detalle_v1 (p. ej. el held-out detalle_v2) también frente a detalle_v1.
+   detalle_v3 se compara además con detalle_v2 y con un umbral más estricto (``UMBRAL_ESTRICTO``:
+   difflib o Jaccard >= 0,70 → error) frente a todas las referencias. El golden set v2 no se abre
+   (sus ítems dev son el golden set v1 completo; los de prueba no se tocan).
+6. Subgrupo ``periodo_depende_de_conocimiento`` (solo si el campo existe): debe ser ``true`` y
+   llevar ``fuente_periodo`` (texto con la fuente o, si ``periodo_esperado`` es null, el motivo).
 
 ``--congelar`` (solo si no hay errores) escribe ``data/detalle_v1.manifest.json`` con el sha256 del
 archivo (canónico: fin de línea LF, ver ``data/.gitattributes``). ``run_detalle.py`` se niega a correr si el sha256 actual no coincide con el manifiesto.
@@ -43,7 +48,13 @@ CONJUNTO_DEFECTO = "detalle_v1"
 ESTADOS = {
     "detalle_v1": "borrador para revisión del asesor",
     "detalle_v2": "conjunto de prueba (held-out), borrador para revisión del asesor",
+    "detalle_v3": "conjunto de prueba (held-out) v3, borrador para revisión del asesor",
 }
+# Conjuntos «nivel de detalle» previos contra los que se buscan casi duplicados (además del golden v1).
+PREVIOS = {"detalle_v2": ["detalle_v1"], "detalle_v3": ["detalle_v1", "detalle_v2"]}
+# Umbral único (difflib y Jaccard) más estricto que config.yaml para conjuntos nuevos.
+UMBRAL_ESTRICTO = {"detalle_v3": 0.70}
+CAMPO_CONOCIMIENTO = "periodo_depende_de_conocimiento"
 
 
 def rutas_conjunto(nombre: str = CONJUNTO_DEFECTO) -> tuple[Path, Path]:
@@ -194,6 +205,12 @@ def validar(items: list[dict], conjunto: str = CONJUNTO_DEFECTO) -> dict:
         if fuera:
             errores.append(f"{iid}: principal_aceptable fuera de relevantes: {fuera}")
 
+        if CAMPO_CONOCIMIENTO in it:
+            if it[CAMPO_CONOCIMIENTO] is not True:
+                errores.append(f"{iid}: {CAMPO_CONOCIMIENTO} debe ser true (omitir el campo si no aplica)")
+            if not str(it.get("fuente_periodo") or "").strip():
+                errores.append(f"{iid}: falta fuente_periodo (fuente del periodo o motivo de dejarlo null)")
+
         per = it["periodo_esperado"]
         principales = set(it["principal_aceptable"])
         # En N6 se exige cobertura por grupo (con los principales de cada grupo).
@@ -227,6 +244,9 @@ def validar(items: list[dict], conjunto: str = CONJUNTO_DEFECTO) -> dict:
     # Casi duplicados frente al golden set v1 (solo v1; nunca se abre v2).
     cfg = common.load_config()["golden_set_v2"]
     u_ratio, u_jac = float(cfg["umbral_similitud_ratio"]), float(cfg["umbral_similitud_jaccard"])
+    if conjunto in UMBRAL_ESTRICTO:
+        u_ratio = min(u_ratio, UMBRAL_ESTRICTO[conjunto])
+        u_jac = min(u_jac, UMBRAL_ESTRICTO[conjunto])
     v1 = common.load_golden_set(path=common.eval_path("data", "golden_set.jsonl"))
     max_sim = {"ratio": 0.0, "jaccard": 0.0}
     for it in items:
@@ -243,29 +263,39 @@ def validar(items: list[dict], conjunto: str = CONJUNTO_DEFECTO) -> dict:
                 errores.append(f"{it['id']}: casi duplicado de {g['id']} del golden set v1 "
                                f"(ratio={r:.2f}, jaccard={j:.2f})")
 
-    # Held-out: además, distinto del conjunto de desarrollo detalle_v1.
-    if conjunto != CONJUNTO_DEFECTO:
-        max_sim["ratio_detalle_v1"] = 0.0
-        max_sim["jaccard_detalle_v1"] = 0.0
-        previos = cargar_conjunto(SET_PATH)
+    # Held-out: además, distinto de los conjuntos «nivel de detalle» previos (v2: detalle_v1;
+    # v3: detalle_v1 y detalle_v2). Claves ratio_<conjunto> / jaccard_<conjunto>.
+    previos_nombres = PREVIOS.get(conjunto, [CONJUNTO_DEFECTO] if conjunto != CONJUNTO_DEFECTO else [])
+    for nombre_previo in previos_nombres:
+        kr, kj = f"ratio_{nombre_previo}", f"jaccard_{nombre_previo}"
+        max_sim[kr] = 0.0
+        max_sim[kj] = 0.0
+        previos = cargar_conjunto(rutas_conjunto(nombre_previo)[0])
         for it in items:
             a, pa = _texto(it["pregunta"]), _palabras(it["pregunta"])
             for g in previos:
                 b, pb = _texto(g["pregunta"]), _palabras(g["pregunta"])
                 r = difflib.SequenceMatcher(None, a, b).ratio()
                 j = len(pa & pb) / len(pa | pb) if pa | pb else 0.0
-                max_sim["ratio_detalle_v1"] = max(max_sim["ratio_detalle_v1"], r)
-                max_sim["jaccard_detalle_v1"] = max(max_sim["jaccard_detalle_v1"], j)
+                max_sim[kr] = max(max_sim[kr], r)
+                max_sim[kj] = max(max_sim[kj], j)
                 if r >= u_ratio or j >= u_jac:
-                    errores.append(f"{it['id']}: casi duplicado de {g['id']} de detalle_v1 "
+                    errores.append(f"{it['id']}: casi duplicado de {g['id']} de {nombre_previo} "
                                    f"(ratio={r:.2f}, jaccard={j:.2f})")
 
     por_nivel = {n: sum(1 for i in items if i.get("nivel") == n) for n in NIVELES}
     codigos = sorted({c for i in items for c in relevantes_planos(i)})
-    return {"n_items": len(items), "por_nivel": por_nivel, "n_codigos_distintos": len(codigos),
-            "errores": errores, "advertencias": advertencias,
-            "similitud_maxima_con_golden_v1": {k: round(v, 3) for k, v in max_sim.items()},
-            "umbrales_similitud": {"ratio": u_ratio, "jaccard": u_jac}}
+    informe = {"n_items": len(items), "por_nivel": por_nivel, "n_codigos_distintos": len(codigos),
+               "errores": errores, "advertencias": advertencias,
+               "similitud_maxima_con_golden_v1": {k: round(v, 3) for k, v in max_sim.items()},
+               "umbrales_similitud": {"ratio": u_ratio, "jaccard": u_jac}}
+    conoc = [i for i in items if i.get(CAMPO_CONOCIMIENTO) is True]
+    if conoc:
+        informe["subgrupo_conocimiento"] = {
+            "n": len(conoc), "ids": [i["id"] for i in conoc],
+            "por_nivel": {n: sum(1 for i in conoc if i.get("nivel") == n) for n in NIVELES},
+            "sin_periodo_etiquetado": [i["id"] for i in conoc if i["periodo_esperado"] is None]}
+    return informe
 
 
 def congelar(informe: dict, conjunto: str = CONJUNTO_DEFECTO) -> dict:
@@ -273,7 +303,25 @@ def congelar(informe: dict, conjunto: str = CONJUNTO_DEFECTO) -> dict:
     sha = sha256_canonico(set_path)
     git = common.git_info()
     protocolo_extra: list[str] = []
-    if conjunto != CONJUNTO_DEFECTO:
+    if conjunto == "detalle_v3":
+        protocolo_extra = [
+            "Conjunto de PRUEBA (held-out) v3: 90 preguntas nuevas (15 por nivel), redactadas cuando "
+            "detalle_v1 y detalle_v2 ya eran conjuntos de desarrollo, con redacción y temas distintos de "
+            "ambos (otros indicadores, departamentos, commodities, frecuencias y periodos).",
+            "Similitud (difflib y Jaccard de palabras) < 0,70 frente a detalle_v1, detalle_v2 y el golden "
+            "set v1 (= ítems dev del golden set v2); los ítems de prueba del golden set v2 no se abrieron.",
+            "Para no contaminarlo: no se abrieron golden_set_v2 ni resultados *v2test*, no se comparte con "
+            "quien modifica la plataforma, y se congela y confirma en git ANTES de cualquier ejecución del "
+            "sistema sobre él.",
+            "N1 (tema general): relevantes = series de referencia principales del tema (etiquetado amplio); "
+            "principal_aceptable = varias series representativas del tema.",
+            "Subgrupo periodo_depende_de_conocimiento: el periodo se infiere de conocimiento del mundo "
+            "(gobiernos, cuarentena 2020, El Niño costero 2017, guerra en Ucrania, ciclo de alzas del BCRP). "
+            "periodo_esperado lo etiquetó el autor con su conocimiento y la fuente en fuente_periodo; "
+            "cuando las fechas son recientes (2025–2026) e inciertas, periodo_esperado = null y "
+            "fuente_periodo explica por qué (no se adivina).",
+        ]
+    elif conjunto != CONJUNTO_DEFECTO:
         protocolo_extra = [
             "Conjunto de PRUEBA (held-out): redactado después de las corridas de detalle_v1, con "
             "redacción y temas distintos (indicadores, regiones, commodities y periodos no usados en "
@@ -298,7 +346,10 @@ def congelar(informe: dict, conjunto: str = CONJUNTO_DEFECTO) -> dict:
         "por_nivel": informe["por_nivel"],
         "n_codigos_distintos": informe["n_codigos_distintos"],
         "validacion": {"errores": len(informe["errores"]), "advertencias": informe["advertencias"],
-                       "similitud_maxima_con_golden_v1": informe["similitud_maxima_con_golden_v1"]},
+                       "similitud_maxima_con_golden_v1": informe["similitud_maxima_con_golden_v1"],
+                       **({"umbrales_similitud": informe["umbrales_similitud"],
+                           "subgrupo_conocimiento": informe["subgrupo_conocimiento"]}
+                          if "subgrupo_conocimiento" in informe else {})},
         "protocolo": [
             "Preguntas redactadas por el autor del arnés (no copiadas de los golden sets); se verificó "
             "la similitud con el golden set v1 (umbrales de config.yaml). El golden set v2 no se abrió.",
@@ -320,7 +371,7 @@ def congelar(informe: dict, conjunto: str = CONJUNTO_DEFECTO) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--congelar", action="store_true", help="escribe el manifiesto si no hay errores")
-    ap.add_argument("--conjunto", default=CONJUNTO_DEFECTO, help="detalle_v1 (defecto) o detalle_v2")
+    ap.add_argument("--conjunto", default=CONJUNTO_DEFECTO, help="detalle_v1 (defecto), detalle_v2 o detalle_v3")
     a = ap.parse_args()
     set_path, manifest_path = rutas_conjunto(a.conjunto)
     informe = validar(cargar_conjunto(set_path), a.conjunto)
