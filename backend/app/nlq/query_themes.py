@@ -78,11 +78,18 @@ def _wants_comparison(q: str) -> bool:
 def quote_series(root: str) -> str | None:
     """Cotización internacional de un producto (serie de referencia del catálogo)."""
     label = commodity_label(root)
-    for r in sr.rank(f"cotizacion internacional {label}", limit=15):
-        f = sr.get_index().features.get(r.code)
-        if f and ("cotizacion" in f.group_toks or "cotizacion" in f.cat_toks) and root in f.name_toks:
-            return r.code
-    return None
+    idx = sr.get_index()
+    matches = [
+        (r, idx.features[r.code]) for r in sr.rank(f"cotizacion {label}", limit=25)
+        if r.code in idx.features
+        and ("cotizacion" in idx.features[r.code].group_toks or "cotizacion" in idx.features[r.code].cat_toks)
+        and root in idx.features[r.code].name_toks
+    ]
+    if not matches:
+        return None
+    # Mensual primero (gráficos de varios años); dentro de cada frecuencia, el ranking.
+    best = min(matches, key=lambda m: (sr._FREQ_ORDER.get(m[1].frequency, 4), -m[0].score))
+    return best[0].code
 
 
 def production_series(root: str) -> str | None:

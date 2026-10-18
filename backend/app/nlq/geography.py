@@ -383,6 +383,31 @@ def analyze_geography(query: str) -> GeoAnalysis:
         return GeoAnalysis(status="none", departments=dept_displays)
 
     if theme is None:
+        # «crédito y depósitos en Arequipa»: cada tramo puede tener su familia regional.
+        parts = [p.strip() for p in sr._SPLIT_RE.split(q) if p and p.strip()]
+        if len(parts) >= 2:
+            picks: list[str] = []
+            for part in parts:
+                part_theme = _detect_theme(part, depts)
+                code = _best_member(part_theme, depts[0]) if part_theme else None
+                if not code:
+                    picks = []
+                    break
+                if code not in picks:
+                    picks.append(code)
+            if len(picks) >= 2:
+                return GeoAnalysis(
+                    departments=dept_displays[:1],
+                    status="specific",
+                    primary_series=picks[:6],
+                    analysis_type="comparison" if len(picks) == 2 else "overview",
+                    theme_label="indicadores regionales",
+                    interpretation=(
+                        f"Indicadores del BCRP por departamento para {dept_displays[0]}: "
+                        + ", ".join(cat.get(c).name_short for c in picks[:4] if cat.get(c))
+                        + "."
+                    ),
+                )
         intent = sr.parse_query(q)
         national = sr.reference_series(q) if intent.groups else None
         if national is not None and not sr.get_index().features[national.code].regional:

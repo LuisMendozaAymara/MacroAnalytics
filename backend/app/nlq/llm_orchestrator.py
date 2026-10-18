@@ -771,6 +771,22 @@ async def plan_query(
         if theme is not None:
             return _finalize_plan_outcome(query_text, theme)
 
+        # Término genérico sin lectura dominante en el catálogo («tasas de interés»,
+        # «expectativas») y sin LLM que desambigüe: se pregunta con las lecturas del
+        # catálogo en vez de graficar la primera.
+        from app.catalog.series_ranker import parse_query
+        from app.nlq.clarification_policy import is_generic_short_query
+
+        intent = parse_query(query_text)
+        if (
+            len(intent.groups) == 1
+            and not intent.wants_regional_breakdown
+            and is_generic_short_query(query_text)
+        ):
+            clar = _catalog_clarification(query_text, ambiguous=True)
+            if len(clar.options) >= 3:
+                return clar
+
         rag_outcome = await _plan_with_rag(query_text)
         if rag_outcome is not None:
             return _finalize_plan_outcome(query_text, rag_outcome)
@@ -943,16 +959,36 @@ def _plan_catalog_reference(
     )
 
 
-def _catalog_clarification(query_text: str) -> ClarificationNeeded:
-    """Ninguna serie cubre la consulta con confianza: se pregunta con opciones del
-    catálogo (las más cercanas, una por grupo; o el panorama de referencia) en lugar de
-    graficar una serie que no se pidió."""
+def _catalog_clarification(query_text: str, *, ambiguous: bool = False) -> ClarificationNeeded:
+    """Se pregunta con opciones del catálogo en lugar de graficar una serie que no se
+    pidió: ninguna serie cubre la consulta con confianza (opciones cercanas o, si no hay,
+    el panorama de referencia) o, con ``ambiguous``, el término abarca varias lecturas
+    (una opción por grupo del catálogo)."""
     from app.catalog import series_ranker as sr
     from app.catalog.metadata_catalog import get_catalog
 
     cat = get_catalog()
     date_from, date_to = _detect_dates_from_text(query_text)
-    picks = [r.code for r in sr.diversified(sr.rank(query_text, limit=40), limit=4, min_coverage=0.25)]
+    min_cov = sr.CONFIDENT_COVERAGE if ambiguous else 0.25
+    picks = [r.code for r in sr.diversified(sr.rank(query_text, limit=60), limit=4, min_coverage=min_cov)]
+    if ambiguous:
+        interpretation = (
+            f"«{query_text.strip()}» abarca varios indicadores distintos del catálogo del BCRP."
+        )
+        options = [
+            ClarificationOption(
+                id=f"cat{i + 1}", label=cat.get(c).name_short[:100],
+                description=f"{cat.get(c).group} · {cat.get(c).frequency}"[:280],
+                series=[c], date_from=date_from, date_to=date_to, analysis_type="evolution",
+            )
+            for i, c in enumerate(picks) if cat.get(c)
+        ]
+        clar = _build_user_clarification(
+            query_text, options, interpretation=interpretation,
+            question="¿Cuál de estos indicadores quieres ver?",
+        )
+        clar.used_llm = False
+        return clar
     from_panorama = not picks
     if from_panorama:
         picks = sr.panorama_series(limit=4)
