@@ -19,7 +19,8 @@ import AnimatedChart from '@/components/charts/AnimatedChart'
 
 interface Props {
   item: PopularSeries
-  onClick: (queryText: string) => void
+  /** Recibe la serie: el padre la consulta por su código (consulta estructurada). */
+  onClick: (item: PopularSeries) => void
 }
 
 type Trend = 'up' | 'down' | 'flat'
@@ -106,7 +107,7 @@ export default function PopularCard({ item, onClick }: Props) {
   return (
     <button
       type="button"
-      onClick={() => onClick(`Evolución de ${item.series_name} en los últimos 5 años`)}
+      onClick={() => onClick(item)}
       className="card p-4 text-left hover:border-bcrp-blue/60 hover:bg-bcrp-dark-elevated/80 transition-all duration-150 group"
     >
       {/* Encabezado */}
