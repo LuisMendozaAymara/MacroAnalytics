@@ -1,0 +1,47 @@
+{
+  "conjunto": "detalle_v2",
+  "archivo": "evaluation/data/detalle_v2.jsonl",
+  "sha256": "3b05b420dbb19d9caeb8b9a251a9fcaefd5fd45606d7eef71bdbc439b603676b",
+  "estado": "conjunto de prueba (held-out), borrador para revisión del asesor",
+  "fecha_congelado_utc": "2026-10-18T00:37:16+00:00",
+  "commit_al_congelar": "f394288a3f0d1ec8c8f34d9a233d4ea32693a0f7",
+  "rama": "mejora-rag",
+  "fecha_referencia_frases_relativas": "2026-10-17",
+  "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+  "n_items": 60,
+  "por_nivel": {
+    "N1": 10,
+    "N2": 10,
+    "N3": 10,
+    "N4": 10,
+    "N5": 10,
+    "N6": 10
+  },
+  "n_codigos_distintos": 225,
+  "validacion": {
+    "errores": 0,
+    "advertencias": [
+      "p3_10: grupo 1: periodo relativo hasta 2026-10 posterior al fin registrado en el catálogo (2026-05); la API puede tener datos más recientes",
+      "p6_06: grupo 1: periodo relativo hasta 2026-10 posterior al fin registrado en el catálogo (2025-12); la API puede tener datos más recientes",
+      "p6_06: grupo 2: periodo relativo hasta 2026-10 posterior al fin registrado en el catálogo (2026-05); la API puede tener datos más recientes",
+      "p6_08: grupo 1: periodo relativo hasta 2026-10 posterior al fin registrado en el catálogo (2026-05); la API puede tener datos más recientes",
+      "p6_08: grupo 2: periodo relativo hasta 2026-10 posterior al fin registrado en el catálogo (2025-12); la API puede tener datos más recientes"
+    ],
+    "similitud_maxima_con_golden_v1": {
+      "ratio": 0.667,
+      "jaccard": 0.5,
+      "ratio_detalle_v1": 0.667,
+      "jaccard_detalle_v1": 0.571
+    }
+  },
+  "protocolo": [
+    "Preguntas redactadas por el autor del arnés (no copiadas de los golden sets); se verificó la similitud con el golden set v1 (umbrales de config.yaml). El golden set v2 no se abrió.",
+    "Etiquetas (relevantes, principal_aceptable) tomadas SOLO del catálogo backend/data/BCRPData-metadata.csv (búsquedas por nombre/grupo con scripts propios) y de la nomenclatura pública del BCRP; no se usó la salida del sistema.",
+    "Ninguna pregunta se ejecutó en el sistema antes de congelar este archivo (sha256 arriba).",
+    "relevantes = series que responden la pregunta AL NIVEL DE DETALLE PEDIDO (en N4/N5 la serie agregada no cuenta); principal_aceptable = series válidas como primera serie del plan (medida precisa en N3). N6: relevantes es lista de grupos, uno por concepto.",
+    "Frases relativas («últimos seis meses», «desde 2020») resueltas contra la fecha de referencia, con tolerancia_meses declarada por ítem.",
+    "Conjunto de PRUEBA (held-out): redactado después de las corridas de detalle_v1, con redacción y temas distintos (indicadores, regiones, commodities y periodos no usados en detalle_v1); similitud con detalle_v1 y con el golden set v1 por debajo de los umbrales.",
+    "Para no contaminarlo: no se abrieron golden_set_v2 ni resultados *v2test*, no se comparte con quien modifica la plataforma, y se congela y confirma en git ANTES de cualquier ejecución del sistema sobre él.",
+    "N1 (tema general): relevantes = series de referencia principales del tema (etiquetado amplio); principal_aceptable = las más representativas del tema."
+  ]
+}
