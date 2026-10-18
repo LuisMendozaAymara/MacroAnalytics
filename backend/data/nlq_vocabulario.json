@@ -73,6 +73,7 @@
     "explica", "explicame", "define", "evolucionado", "comparar", "compara", "comparacion",
     "versus", "vs", "frente", "contra", "relacion", "le", "les", "ido", "va", "vamos",
     "anda", "andan", "subio", "bajo", "aumento", "cayo", "paso", "pasado", "anterior",
+    "nivel", "niveles", "monto", "montos", "cantidad", "magnitud", "ritmo", "velocidad",
     "en dia", "en dolares", "en soles", "en millones"
   ],
   "pais_propio": "peru",
@@ -84,5 +85,79 @@
     "tasa de referencia",
     "tasa de desempleo",
     "expectativas de la economia"
-  ]
+  ],
+  "_temas": [
+    "Temas generales: una pregunta general sobre el tema («¿cómo anda el mercado laboral?»)",
+    "se responde con un panorama de sus series de referencia. frases: expresiones que lo",
+    "nombran; categorias: etiquetas de 'Categoría de serie' del catálogo donde se buscan",
+    "las series; conceptos: palabras del catálogo de cada serie del panorama (sin códigos)."
+  ],
+  "temas": {
+    "comercio exterior": {
+      "frases": ["comercio exterior", "sector externo", "comercio internacional",
+                 "intercambio comercial", "comercio con el exterior"],
+      "categorias": ["Balanza comercial", "Términos de intercambio"],
+      "conceptos": ["exportaciones", "importaciones", "balanza comercial",
+                    "terminos de intercambio"]
+    },
+    "sistema financiero": {
+      "frases": ["sistema financiero", "sistema bancario", "sector financiero",
+                 "sector bancario"],
+      "categorias": ["Otras cuentas monetarias", "Sociedades creadoras de depósito",
+                     "Empresas bancarias", "Tasas de interés"],
+      "conceptos": ["credito del sistema financiero al sector privado",
+                    "liquidez del sistema financiero",
+                    "coeficiente de dolarizacion del credito del sistema financiero",
+                    "tasa activa en moneda nacional"]
+    },
+    "precios": {
+      "frases": ["precios", "nivel de precios", "nivel general de precios"],
+      "categorias": ["Inflación", "Precios"],
+      "conceptos": ["inflacion 12 meses", "inflacion subyacente 12 meses",
+                    "ipc alimentos y energia 12 meses", "ipc sin alimentos y energia 12 meses"]
+    },
+    "mercado laboral": {
+      "frases": ["mercado laboral", "mercado de trabajo", "situacion laboral"],
+      "categorias": ["Remuneraciones y empleo"],
+      "conceptos": ["tasa de desempleo", "puestos de trabajo del sector formal",
+                    "pea ocupada", "ingreso promedio del sector formal"]
+    },
+    "politica monetaria": {
+      "frases": ["politica monetaria", "postura monetaria"],
+      "categorias": ["Tasas de interés", "Inflación", "Banco Central de Reserva",
+                     "Expectativas Macroeconómicas"],
+      "conceptos": ["tasa de referencia", "tasa interbancaria promedio", "inflacion 12 meses",
+                    "expectativa de inflacion a 12 meses"]
+    },
+    "finanzas publicas": {
+      "frases": ["finanzas publicas", "cuentas fiscales", "cuentas publicas",
+                 "situacion fiscal", "politica fiscal", "sector publico"],
+      "categorias": ["Resultado económico", "Ingresos", "Gastos", "Deuda pública",
+                     "Sector público"],
+      "conceptos": ["resultado economico del sector publico no financiero",
+                    "resultado primario del sector publico no financiero",
+                    "ingresos corrientes del gobierno general",
+                    "gasto no financiero del gobierno general", "deuda publica"]
+    },
+    "sectores productivos": {
+      "frases": ["sectores productivos", "sectores economicos", "sectores de la economia",
+                 "sectores de actividad", "actividad sectorial", "pbi por sectores"],
+      "categorias": ["PBI por sectores"],
+      "conceptos": ["pbi agropecuario", "pbi pesca", "pbi mineria e hidrocarburos",
+                    "pbi manufactura", "pbi construccion", "pbi comercio"]
+    },
+    "mineria": {
+      "frases": ["mineria", "sector minero", "actividad minera", "sector mineria"],
+      "categorias": ["PBI por sectores", "Balanza comercial", "Cotizaciones internacionales"],
+      "conceptos": ["pbi mineria e hidrocarburos", "mineria metalica",
+                    "exportaciones mineras", "cotizacion cobre"]
+    },
+    "mercado cambiario": {
+      "frases": ["mercado cambiario", "mercado de divisas", "mercado de cambios"],
+      "categorias": ["Tipo de cambio nominal", "Tipo de cambio real", "Tipo de cambio",
+                     "Banco Central de Reserva"],
+      "conceptos": ["tipo de cambio interbancario", "tipo de cambio real multilateral",
+                    "reservas internacionales netas"]
+    }
+  }
 }

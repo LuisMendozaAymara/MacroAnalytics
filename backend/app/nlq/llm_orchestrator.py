@@ -823,6 +823,29 @@ def _plan_overview(query_text: str) -> OrchestrationResult | None:
     )
 
 
+def _plan_theme_overview(query_text: str) -> OrchestrationResult | None:
+    """Pregunta general sobre un tema («¿cómo anda el mercado laboral?») → panorama de
+    las series de referencia de sus categorías del catálogo (lectura dominante)."""
+    from app.nlq.query_themes import plan_theme_overview
+
+    plan = plan_theme_overview(query_text)
+    if plan is None:
+        return None
+    valid, _ = validate_codes(plan.codes)
+    if len(valid) < 2:
+        return None
+    date_from, date_to = _detect_dates_from_text(query_text)
+    return OrchestrationResult(
+        series=valid[:6],
+        date_from=date_from,
+        date_to=date_to,
+        analysis_type="overview",
+        confidence=0.9,
+        explanation=plan.interpretation,
+        used_llm=False,
+    )
+
+
 def _commodity_clarification(query_text: str, commodity: str) -> ClarificationNeeded | None:
     """«cobre» a secas: ¿cotización internacional o producción (nacional / por región)?
 
@@ -893,6 +916,9 @@ def _plan_by_clarification_policy(
     overview = _plan_overview(query_text)
     if overview is not None:
         return overview
+    theme_overview = _plan_theme_overview(query_text)
+    if theme_overview is not None:
+        return theme_overview
     if not is_short_unqualified_query(query_text):
         return None
     commodity = ambiguous_commodity(query_text)
@@ -934,7 +960,7 @@ def _plan_catalog_reference(
     concepts = sr.resolve_concepts(text, period=period, retrieval=retrieval)
     if not concepts:
         return None
-    codes = [c.code for c in concepts]
+    codes = _concept_codes(concepts)
     valid, _ = validate_codes(codes)
     if not valid:
         return None
@@ -957,6 +983,33 @@ def _plan_catalog_reference(
         used_llm=False,
         alternatives=alternatives,
     )
+
+
+def _concept_codes(concepts: list) -> list[str]:
+    """Código por concepto; con varios conceptos, el que pide explícitamente la
+    cotización o la producción de un producto («el precio del cobre») usa la misma
+    serie que la consulta temática de ese producto."""
+    from app.nlq.query_themes import commodity_series_for
+
+    codes: list[str] = []
+    for c in concepts:
+        code = c.code
+        if len(concepts) >= 2:
+            code = commodity_series_for(str(c.explain.get("concepto") or "")) or code
+        if code not in codes:
+            codes.append(code)
+    return codes
+
+
+def _multi_concept_codes(query_text: str) -> list[str]:
+    """Series de la consulta si nombra ≥ 2 indicadores distintos (si no, [])."""
+    from app.catalog import series_ranker as sr
+    from app.nlq.typos import correct_query_typos
+
+    date_from, date_to = _detect_dates_from_text(query_text)
+    period = (date_from, date_to) if _explicit_period(query_text) else None
+    concepts = sr.resolve_concepts(correct_query_typos(query_text), period=period)
+    return _concept_codes(concepts) if len(concepts) >= 2 else []
 
 
 def _catalog_clarification(query_text: str, *, ambiguous: bool = False) -> ClarificationNeeded:
@@ -1060,6 +1113,12 @@ def _plan_thematic(query_text: str) -> OrchestrationResult | None:
     valid, _ = validate_codes(plan.codes)
     if not valid:
         return None
+    if len(valid) == 1:
+        # «¿Cómo reaccionan las exportaciones ante el precio del cobre?»: el producto es
+        # solo uno de los indicadores nombrados; lo resuelve la ruta de varios conceptos.
+        multi = _multi_concept_codes(query_text)
+        if len(multi) >= 2 and valid[0] in multi:
+            return None
 
     date_from, date_to = _detect_dates_from_text(query_text)
     analysis_type = _validate_analysis_type(plan.analysis_type)
@@ -1191,7 +1250,11 @@ def _plan_canonical(query_text: str) -> OrchestrationResult | None:
     except Exception:
         return None
 
-    plan = canonical_plan(query_text)
+    date_from, date_to = _detect_dates_from_text(query_text)
+    # Con periodo explícito, la referencia debe tener datos en él («exportaciones del
+    # primer trimestre de 2024» no es una serie de 1898-1933).
+    period = (date_from, date_to) if _explicit_period(query_text) else None
+    plan = canonical_plan(query_text, period=period)
     if plan is None:
         return None
 
@@ -1199,7 +1262,6 @@ def _plan_canonical(query_text: str) -> OrchestrationResult | None:
     if not valid:
         return None
 
-    date_from, date_to = _detect_dates_from_text(query_text)
     analysis_type = _validate_analysis_type(plan.analysis_type)
     if analysis_type == "comparison" and len(valid) < 2:
         analysis_type = "evolution"
@@ -2046,6 +2108,23 @@ _MONTHS_ES = {
 }
 
 
+_ORDINALS = {
+    "primer": 1, "primero": 1, "primera": 1, "1er": 1, "1ro": 1, "1": 1, "i": 1,
+    "segundo": 2, "segunda": 2, "2do": 2, "2": 2, "ii": 2,
+    "tercer": 3, "tercero": 3, "tercera": 3, "3er": 3, "3ro": 3, "3": 3, "iii": 3,
+    "cuarto": 4, "cuarta": 4, "4to": 4, "4": 4, "iv": 4,
+}
+
+
+def _ordinal_period(n: int, unit: str, year: str) -> tuple[str, str] | None:
+    """(desde, hasta) de un trimestre o semestre numerado de un año."""
+    if unit == "trimestre":
+        return f"{year}-{3 * n - 2:02d}", f"{year}-{3 * n:02d}"
+    if n > 2:
+        return None
+    return (f"{year}-01", f"{year}-06") if n == 1 else (f"{year}-07", f"{year}-12")
+
+
 def _current_month() -> str:
     today = date.today()
     return f"{today.year}-{today.month:02d}"
@@ -2125,8 +2204,18 @@ def _detect_explicit_dates(text: str) -> tuple[str, str] | None:
                 lambda m: (f"{current_year}-01", today),
             ),
             (
+                # Con un año explícito, «el año anterior» es relativo a ese año («cada mes
+                # de 2024 frente al mismo mes del año anterior»): manda el año escrito.
                 r"ano pasado|ano anterior",
-                lambda m: (f"{current_year - 1}-01", f"{current_year - 1}-12"),
+                lambda m: None if re.search(r"(?<!\d)(19|20)\d{2}(?!\d)", m.string) else (
+                    f"{current_year - 1}-01", f"{current_year - 1}-12"
+                ),
+            ),
+            # «primer trimestre de 2024», «segundo semestre del 2023», «III trimestre 2022».
+            (
+                r"\b(" + "|".join(sorted(_ORDINALS, key=len, reverse=True)) + r")\s+"
+                r"(trimestre|semestre|mitad)\s+(?:de\s+|del\s+)?(?:ano\s+)?((?:19|20)\d{2})\b",
+                lambda m: _ordinal_period(_ORDINALS[m.group(1)], m.group(2), m.group(3)),
             ),
             (r"ultimos?\s+(\d+)\s*anos?", lambda m: (_years_ago(int(m.group(1))), today)),
             (r"ultimos?\s+(\d+)\s*meses?", lambda m: (_months_ago(int(m.group(1))), today)),
@@ -2160,6 +2249,11 @@ def _detect_explicit_dates(text: str) -> tuple[str, str] | None:
                     f"{m.group(2)}-{_MONTHS_ES[m.group(1)]}",
                     f"{m.group(2)}-{_MONTHS_ES[m.group(1)]}",
                 ),
+            ),
+            # Cierre de un año: «a fines de 2023», «al cierre del 2022».
+            (
+                r"\b(?:fines|finales|cierre)\s+(?:de|del)\s+(?:ano\s+)?((?:19|20)\d{2})\b",
+                lambda m: (f"{m.group(1)}-12", f"{m.group(1)}-12"),
             ),
             (
                 # \b: sin él, «de» casaba dentro de «desde 2015» y daba solo ese año.

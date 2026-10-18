@@ -102,6 +102,21 @@ def production_series(root: str) -> str | None:
     return None
 
 
+def commodity_series_for(text: str) -> str | None:
+    """Serie de un producto cuando el texto pide explícitamente su cotización («el
+    precio del cobre») o su producción nacional; None en otro caso. Sirve para resolver
+    cada concepto de una consulta con varios («precio del cobre y tipo de cambio»)."""
+    q = normalize_text(text)
+    commodities = detect_commodities(q)
+    if len(commodities) != 1:
+        return None
+    if _wants_quotes(q):
+        return quote_series(commodities[0])
+    if _wants_production(q) and not _wants_regional(q):
+        return production_series(commodities[0])
+    return None
+
+
 def extract_focus_terms(query: str) -> list[str]:
     """Conceptos con contenido de la consulta (sin palabras genéricas ni fechas)."""
     return [g.text for g in sr.parse_query(query).groups][:10]
@@ -154,6 +169,29 @@ def thematic_candidates(query: str, limit: int = 8) -> list[dict]:
     plan = plan_thematic(query)
     codes = plan.codes if plan else [r.code for r in sr.rank(query, limit=limit)]
     return [cat.get(c).to_api_dict() for c in codes[:limit] if cat.get(c)]
+
+
+def plan_theme_overview(query: str) -> ThematicPlan | None:
+    """Panorama de un tema general («¿qué pasa con el comercio exterior?», «resumen del
+    sistema financiero»): las series de referencia de sus categorías del catálogo
+    (``temas`` en ``data/nlq_vocabulario.json``; sin códigos)."""
+    theme = sr.detect_theme(query)
+    if theme is None:
+        return None
+    codes = sr.theme_series(theme)
+    if len(codes) < 2:
+        return None
+    labels = [_label(c) for c in codes]
+    return ThematicPlan(
+        codes=codes[:6],
+        labels=labels[:6],
+        analysis_type="overview",
+        interpretation=(
+            f"Panorama de {theme.name} con sus indicadores de referencia del BCRP: "
+            + ", ".join(labels[:6]) + "."
+        ),
+        theme_key=f"tema_{theme.name.replace(' ', '_')}",
+    )
 
 
 def plan_thematic(query: str) -> ThematicPlan | None:
