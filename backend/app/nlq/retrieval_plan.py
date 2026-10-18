@@ -496,6 +496,10 @@ def _geography(cc: ConceptCandidates, frame: QueryFrame) -> None:
     cat = get_catalog()
     if geo.status == "unsupported" and _regional_indicator(cc, frame):
         return
+    if geo.status == "unsupported" and geo.options and _general_question(frame.query):
+        # «¿Cómo le va a la economía de Loreto?»: una pregunta general sobre la región se
+        # responde con los indicadores que el BCRP publica para ese departamento.
+        geo.status = "clarify"
     if geo.status == "clarify" and _named_regional_series(cc, frame):
         return
     if geo.status == "specific" and geo.primary_series:
@@ -537,6 +541,12 @@ def _geography(cc: ConceptCandidates, frame: QueryFrame) -> None:
     cc.max_pick = len(cc.pick)
     cc.analysis = "overview" if len(cc.pick) >= 3 else ("comparison" if len(cc.pick) == 2 else "")
     cc.note = geo.interpretation or geo.note or "Indicadores geográficos relacionados."
+
+
+def _general_question(query: str) -> bool:
+    from app.nlq.frame import is_general_form
+
+    return is_general_form(query)
 
 
 def _regional_indicator(cc: ConceptCandidates, frame: QueryFrame) -> bool:

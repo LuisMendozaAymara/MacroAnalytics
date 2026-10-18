@@ -842,11 +842,14 @@ def _expand(idx: RankerIndex, tok: str) -> set[str]:
             common = len(os_commonprefix(tok, cand))
             if common >= 5 and common >= min(len(tok), len(cand)) - 1:
                 out.add(cand)
-    if len(tok) >= 6 and _PARTICIPLE_RE.search(tok):
-        # Participio → sustantivo de acción del catálogo (morfología del español):
-        # «recaudado» ≈ «recaudacion», «generada» ≈ «generacion», «extraido» ≈ «extraccion».
+    if len(tok) >= 6 and (_PARTICIPLE_RE.search(tok) or _AGENT_RE.search(tok)):
+        # Participio o adjetivo agente → sustantivo de acción del catálogo (morfología
+        # del español): «recaudado» ≈ «recaudacion», «generada» ≈ «generacion»,
+        # «extraido» ≈ «extraccion», «constructora» ≈ «construccion», «exportadora» ≈
+        # «exportacion».
+        slack = 4 if _AGENT_RE.search(tok) else 3
         for cand in idx.prefix.get(tok[:5], ()):
-            if cand.endswith("cion") and len(os_commonprefix(tok, cand)) >= max(5, len(tok) - 3):
+            if cand.endswith("cion") and len(os_commonprefix(tok, cand)) >= max(5, len(tok) - slack):
                 out.add(cand)
     if not out and len(tok) >= 7:
         # Typo de una palabra del catálogo («internasionales» → «internacionales»):
@@ -861,6 +864,7 @@ def _expand(idx: RankerIndex, tok: str) -> set[str]:
 
 
 _PARTICIPLE_RE = re.compile(r"(ado|ada|ido|ida)$")
+_AGENT_RE = re.compile(r"(dor|dora|tor|tora)$")
 
 
 def os_commonprefix(a: str, b: str) -> str:

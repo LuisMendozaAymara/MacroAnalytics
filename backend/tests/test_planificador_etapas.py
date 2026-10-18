@@ -226,6 +226,8 @@ def test_sin_llm_usa_la_cache_resuelta_antes(sin_openai, cache_temporal):
 # ---------------------------------------------------------------------------
 
 def test_seleccion_rechaza_codigos_fuera_de_las_candidatas(monkeypatch):
+    monkeypatch.setenv("SELECTION_SKIP", "nunca")  # se fuerza la llamada de selección
+
     def seleccion(enum, user):
         return {"selecciones": [{"concepto": 0, "codigos": ["PN99999ZZ", "PN01207PM"],
                                  "justificacion": "x"}],

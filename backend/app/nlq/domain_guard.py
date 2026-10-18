@@ -288,6 +288,8 @@ _FALSE_FRIENDS: frozenset[str] = frozenset({
     "previo", "previos", "previa", "previas",
     # A una edición de «dolar»: «dolor de cabeza» no es una consulta cambiaria.
     "dolor", "dolores",
+    # A una edición de «minera»: «¿de qué manera…?» es una construcción del idioma.
+    "manera", "maneras",
 })
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
@@ -420,6 +422,59 @@ def _catalog_theme_phrases() -> tuple[re.Pattern[str], ...]:
     )
 
 
+# Palabras de etiqueta demasiado genéricas para que un par de ellas nombre un tema.
+_LABEL_GENERIC = frozenset({
+    "total", "totales", "otros", "otras", "indice", "variacion", "porcentual", "millones",
+    "miles", "soles", "dolares", "promedio", "periodo", "nacional", "segun", "valores",
+    "anual", "mensual", "trimestral", "nominal", "real", "precios", "general",
+})
+
+
+@lru_cache(maxsize=1)
+def _catalog_label_pairs() -> frozenset[tuple[str, str]]:
+    """Pares de palabras contiguas (sin vacías) de las etiquetas de categoría y del tema de
+    los grupos (antes de « - » o «(»): «fondos mutuos», «sistemas pagos». Derivado del
+    catálogo: un par así nombra un tema que el BCRP publica."""
+    pairs: set[tuple[str, str]] = set()
+    try:
+        from app.catalog.metadata_catalog import get_catalog
+
+        labels: set[str] = set()
+        for meta in get_catalog().iter_series():
+            labels.add(meta.category_label or "")
+            labels.add(re.split(r" - |\(|:", meta.group or "", maxsplit=1)[0])
+        for label in labels:
+            words = [w for w in _TOKEN_RE.findall(normalize_text(label)) if w not in _LABEL_STOPWORDS]
+            for a, b in zip(words, words[1:]):
+                if (len(a) >= 4 and len(b) >= 4 and not (a.isdigit() or b.isdigit())
+                        and a not in _LABEL_GENERIC and b not in _LABEL_GENERIC):
+                    pairs.add((a, b))
+    except Exception:
+        pass
+    return frozenset(pairs)
+
+
+def _names_catalog_label_pair(query: str) -> bool:
+    """El foco de la pregunta (sin el relleno del idioma: «¿cómo les va a…?», «en el
+    Perú») está formado SOLO por pares de palabras de etiquetas del catálogo: «¿cómo les
+    va a los fondos mutuos?» sí; «horario del banco de la nación» no («horario» sobra)."""
+    try:
+        from app.nlq.frame import general_focus
+
+        focus = general_focus(query)
+    except Exception:
+        return False
+    words = [w for w in _TOKEN_RE.findall(normalize_text(focus)) if w not in _LABEL_STOPWORDS]
+    if len(words) < 2:
+        return False
+    pairs = _catalog_label_pairs()
+    covered: set[int] = set()
+    for i, (a, b) in enumerate(zip(words, words[1:])):
+        if (a, b) in pairs:
+            covered.update((i, i + 1))
+    return len(covered) == len(words)
+
+
 _ACRONYM_RE = re.compile(r"\b[A-ZÁÉÍÓÚÑ]{3,7}\b")
 
 
@@ -476,7 +531,7 @@ def assess_domain(query: str) -> DomainAssessment:
         or bool(_commodity_price_re().search(q))
     )
     if not strong and not topic:
-        strong = catalog_names_query(query or "")
+        strong = catalog_names_query(query or "") or _names_catalog_label_pair(query or "")
     weak = any(_token_matches(t, _WEAK_STEMS) for t in tokens if len(t) >= 4)
     return DomainAssessment(
         out_of_scope_topic=topic,

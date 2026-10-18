@@ -333,3 +333,43 @@ def test_recuperacion_especulativa_se_reutiliza(monkeypatch):
     # los densos de la pregunta: no hay una segunda ronda de embeddings.
     assert all(not t or len(t) == 1 for t in llamadas)
     assert res.metrics["especulativa"]["nuevos"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Modo sin LLM: temas por la jerarquía del catálogo
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def sin_openai(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    orch.reset_openai_circuit()
+    yield
+
+
+def test_foco_formado_por_pares_de_etiquetas_del_catalogo_esta_en_dominio():
+    from app.nlq.domain_guard import _names_catalog_label_pair
+
+    assert _names_catalog_label_pair("¿Cómo les va a los fondos mutuos?")
+    assert not _names_catalog_label_pair("¿Cuál es el horario de los fondos mutuos?")
+    assert not _names_catalog_label_pair("receta de pastel de chocolate")
+
+
+def test_de_que_manera_no_se_corrige_a_minera():
+    from app.nlq.typos import correct_query_typos
+
+    assert "minera" not in correct_query_typos("¿De qué manera crece la liquidez del banco central?")
+
+
+def test_pregunta_general_sobre_un_departamento_da_sus_indicadores(sin_openai):
+    from app.catalog.metadata_catalog import get_catalog
+
+    r = _plan("¿Cómo le va a la economía de Cusco?")
+    assert isinstance(r, orch.OrchestrationResult) and len(r.series) >= 2
+    assert all(get_catalog().get(c).is_regional for c in r.series)
+
+
+def test_adjetivo_agente_equivale_al_sustantivo_de_accion():
+    from app.catalog import series_ranker as sr
+
+    assert "construccion" in sr._expand(sr.get_index(), "constructora")
+    assert "exportacion" in sr._expand(sr.get_index(), "exportadora")
