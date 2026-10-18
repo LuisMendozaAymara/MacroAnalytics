@@ -461,6 +461,22 @@ sistema. Frases relativas resueltas contra 2026-10-18.
   primer indicador pedido. El arnés agrega `subgrupo_orden` (cobertura, primera serie = primer indicador, orden
   correcto; total y por n.º de indicadores) y `comparar` su tabla pareada. Las métricas existentes no cambian y
   v1–v4 no llevan la marca.
+- La procedencia registra `plan_cache` (valor de `PLAN_CACHE` en el entorno y si `backend/` la referencia). En las
+  líneas base no existía esa caché de planes en el código medido.
+
+Líneas base «antes» (HEAD `15860b7`; último commit en `backend/`/`frontend/`: `b4ac37b`; caché aislada):
+`results/detalle_v5_antes_20261018-115729_15860b7.json` (sin LLM) y
+`results/detalle_v5_antes_llm_20261018-122817_15860b7.json` (con LLM, costo estimado 0,330 USD central);
+lectura en `results/detalle_v5_antes_RESUMEN.md`. Corridas «después» con `PLAN_CACHE=0`:
+
+```powershell
+$env:PYTHONIOENCODING="utf-8"
+$env:PLAN_CACHE="0"
+env\Scripts\python.exe evaluation/run_detalle.py ejecutar --etiqueta despues --conjunto detalle_v5 --cache-periodos aislada
+env\Scripts\python.exe evaluation/run_detalle.py ejecutar --etiqueta despues_llm --modo llm --conjunto detalle_v5 --cache-periodos aislada --presupuesto-usd 0.55
+env\Scripts\python.exe evaluation/run_detalle.py comparar results/detalle_v5_antes_20261018-115729_15860b7.json results/detalle_v5_despues_<ts>_<commit>.json
+env\Scripts\python.exe evaluation/run_detalle.py comparar results/detalle_v5_antes_llm_20261018-122817_15860b7.json results/detalle_v5_despues_llm_<ts>_<commit>.json
+```
 
 ## Costos
 
