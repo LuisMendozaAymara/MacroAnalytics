@@ -1227,9 +1227,11 @@ async def _build_overview_response(
             combined["metadata"]["section_order"] = order
             chart_dicts.append(combined)
             order += 1
-        # Vista analítica del primer par (regresión o rezagos) si cabe sin
-        # desplazar indicadores del límite de vistas; nunca para ciudadanos.
-        if len(series_payload) + 2 <= _MAX_VIEWS:
+        # Vista analítica del primer par (regresión o rezagos); nunca para ciudadanos.
+        # Va antes de los paneles individuales: si no caben todos en el límite de
+        # vistas, se recortan los últimos paneles (sus series siguen en el gráfico
+        # conjunto y en la síntesis), no la relación.
+        if len(series_payload) >= 2:
             pair_rel = relation_from_points(
                 series_payload[0][2], series_payload[0][1],
                 series_payload[1][2], series_payload[1][1],

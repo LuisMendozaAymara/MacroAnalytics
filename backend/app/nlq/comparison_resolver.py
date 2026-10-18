@@ -120,6 +120,13 @@ async def _rag_series_for_subject(subject: str) -> dict[str, Any] | None:
     return None
 
 
+def _catalog_label(code: str) -> str:
+    from app.catalog.metadata_catalog import get_catalog
+
+    meta = get_catalog().get(code)
+    return (meta.name_short or meta.name) if meta else code
+
+
 async def resolve_comparison_query(query_text: str) -> OrchestrationResult | None:
     """
     Resuelve «compara X con Y» a dos series BCRP vía RAG (+ GPT para desambiguar conceptos).
@@ -137,7 +144,24 @@ async def resolve_comparison_query(query_text: str) -> OrchestrationResult | Non
         pass
 
     from app.catalog.series_catalog import validate_codes
-    from app.nlq.llm_orchestrator import _detect_dates_from_text
+    from app.nlq.llm_orchestrator import _detect_dates_from_text, _multi_concept_codes
+
+    # Indicadores nombrados según el catálogo («relación entre el precio del cobre y el
+    # tipo de cambio»): más fiable que recortar sujetos con expresiones regulares
+    # («el tipo» a secas no es un indicador).
+    multi, _ = validate_codes(_multi_concept_codes(query_text)[:6])
+    if len(multi) >= 2:
+        date_from, date_to = _detect_dates_from_text(query_text)
+        labels = [_catalog_label(c) for c in multi]
+        return OrchestrationResult(
+            series=multi,
+            date_from=date_from,
+            date_to=date_to,
+            analysis_type="comparison" if len(multi) == 2 else "overview",
+            confidence=0.9,
+            explanation=f"Comparación de {', '.join(labels[:-1])} y {labels[-1]} (series BCRP).",
+            used_llm=False,
+        )
 
     subjects = _split_comparison_subjects(query_text)
     if len(subjects) < 2:

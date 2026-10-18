@@ -119,6 +119,17 @@ def token_set(text: str) -> frozenset[str]:
 
 
 @dataclass(frozen=True)
+class Theme:
+    """Tema general del vocabulario («comercio exterior»): frases que lo nombran,
+    categorías del catálogo donde viven sus series y conceptos de su panorama."""
+
+    name: str
+    phrases: tuple[str, ...]
+    categories: tuple[str, ...]
+    concepts: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Vocabulary:
     equivalences: tuple[tuple[re.Pattern[str], str], ...]
     synonyms: dict[str, tuple[str, ...]]
@@ -127,6 +138,7 @@ class Vocabulary:
     aggregate_markers: frozenset[str]
     panorama: tuple[str, ...]
     home_country: str = ""
+    themes: tuple[Theme, ...] = ()
 
 
 @lru_cache(maxsize=1)
@@ -156,6 +168,17 @@ def vocabulary() -> Vocabulary:
         aggregate_markers=frozenset(stem(norm(m)) for m in raw.get("marcadores_agregado") or []),
         panorama=tuple(raw.get("panorama") or ()),
         home_country=stem(norm(raw.get("pais_propio") or "")),
+        themes=tuple(
+            Theme(
+                name=norm(name),
+                phrases=tuple(sorted({norm(p) for p in spec.get("frases") or []} | {norm(name)},
+                                     key=len, reverse=True)),
+                categories=tuple(spec.get("categorias") or ()),
+                concepts=tuple(spec.get("conceptos") or ()),
+            )
+            for name, spec in (raw.get("temas") or {}).items()
+            if isinstance(spec, dict)
+        ),
     )
 
 
@@ -227,6 +250,15 @@ class SeriesFeatures:
     is_base_index: bool
     children: int
     order: int  # posición del código dentro de su grupo (orden de publicación)
+    # El nombre excluye algo («IPC sin alimentos y energía»): es otra lectura que la
+    # serie del componente («IPC alimentos y energía») salvo que la consulta diga «sin».
+    excludes: bool = False
+    # Moneda de denominación del nombre o grupo («… en MN», «ME - …»): "MN", "ME" o "".
+    currency: str = ""
+    # Estructura porcentual o participación (reparto de un total, no el indicador).
+    share: bool = False
+    # Medida de las variantes «valor / precio / volumen» de un mismo producto.
+    measure: str = ""
 
 
 @dataclass
@@ -277,6 +309,35 @@ def _strip_departments(text: str, depts: Iterable[str], alias_pats) -> str:
     return re.sub(r"\s+", " ", out).strip(" -")
 
 
+_MN_RE = re.compile(r"\bmn\b|moneda nacional")
+_ME_RE = re.compile(r"\bme\b|moneda extranjera")
+_SHARE_RE = re.compile(r"estructura porcentual|composicion porcentual|\bparticipacion\b")
+_SHARE_QUERY_RE = re.compile(r"\b(estructura|participacion|composicion|porcentaje|peso)\b")
+
+
+_MEASURE_RES = (
+    ("volumen", re.compile(r"\bvolumen(es)?\b")),
+    ("precio", re.compile(r"\bprecios?\b")),
+    ("valor", re.compile(r"\bvalor(es)?\b")),
+)
+
+
+def _measure_of(text: str) -> str:
+    return next((m for m, pat in _MEASURE_RES if pat.search(text)), "")
+
+
+def _currency_of(text: str) -> str:
+    mn, me = bool(_MN_RE.search(text)), bool(_ME_RE.search(text))
+    return "MN" if mn and not me else "ME" if me and not mn else ""
+
+
+# Moneda pedida en la consulta («en dólares», «en moneda nacional»). Se extrae antes de
+# las equivalencias: «en dólares» no es el concepto «tipo de cambio».
+_QUERY_ME_RE = re.compile(r"\b(en|de)\s+(dolares|moneda extranjera|me)\b|\bmoneda extranjera\b")
+_QUERY_MN_RE = re.compile(r"\b(en|de)\s+(soles|moneda nacional|mn)\b|\bmoneda nacional\b")
+
+
+_EXCLUDES_RE = re.compile(r"\b(sin|excluye|excluido|excluyendo)\b")
 _BASE_INDEX_RE = re.compile(r"=\s*100|\bbase\s*(19|20)\d\d")
 
 
@@ -349,6 +410,10 @@ def _build_index(catalog) -> RankerIndex:
             is_base_index=_is_base_index(name_n) or _is_base_index(group_key),
             children=children,
             order=order[code],
+            excludes=bool(_EXCLUDES_RE.search(bare)),
+            currency=_currency_of(f"{name_n} {group_key}"),
+            share=bool(_SHARE_RE.search(f"{name_n} {group_key}")),
+            measure=_measure_of(f"{name_n} {group_key}"),
         )
         features[code] = f
         all_toks = f.name_toks | f.paren_toks | f.group_toks | f.cat_toks
@@ -505,6 +570,10 @@ class QueryIntent:
     wants_regional_breakdown: bool = False
     period: Optional[tuple[str, str]] = None
     foreign: bool = False  # la consulta nombra otro país
+    excludes: bool = False  # la consulta pide una serie «sin …»
+    currency: str = ""  # "MN" / "ME" si la consulta fija la moneda
+    wants_share: bool = False  # pide estructura/participación
+    measure: str = ""  # «valor» o «volumen» pedidos explícitamente
 
     @property
     def content(self) -> list[str]:
@@ -517,7 +586,31 @@ _REGIONAL_BREAKDOWN_RE = re.compile(
 )
 
 
+# «primer trimestre», «segundo semestre», «1er trimestre», «III trimestre»: es un periodo
+# (lo resuelve el detector de fechas), no una preferencia de frecuencia ni un concepto
+# («primer» casaba con la categoría «Primera centuria independiente»).
+_ORDINAL_PERIOD_RE = re.compile(
+    r"\b(primer|primero|primera|segundo|segunda|tercer|tercero|tercera|cuarto|cuarta|"
+    r"1er|1ro|2do|3er|3ro|4to|[1-4]|i{1,3}|iv)\s+(trimestre|semestre|mitad)\b"
+)
+
+
+# «a fines de 2023», «al cierre de», «a inicios del año»: marcas de momento del periodo.
+_PERIOD_POINT_RE = re.compile(
+    # Sin «fin» a secas: «a fin de periodo» es la variante de la serie, no un momento.
+    r"\b(a|al|hacia|para|desde|hasta)\s+(fines|finales|cierre|inicios|comienzos|"
+    r"principios|mediados)\b(\s+del?)?"
+)
+
+
 def _remove_dates(q: str) -> str:
+    q = _ORDINAL_PERIOD_RE.sub(" ", q)
+    q = _PERIOD_POINT_RE.sub(" ", q)
+    # «la última semana», «este mes», «lo que va del año»: periodo relativo.
+    q = re.sub(
+        r"\b(ultim[oa]s?|est[ea]|pasad[oa])\s+(semanas?|mes|ano|trimestre|semestre)\b"
+        r"|\blo que va del?\s+(ano|mes)\b", " ", q,
+    )
     q = re.sub(r"\b(19|20)\d{2}\b", " ", q)
     return re.sub(r"\bultim[oa]s?\s+(\d+|[a-z]+)\s*(anos?|meses?|dias?|trimestres?)\b", " ", q)
 
@@ -571,6 +664,8 @@ def parse_query(query: str, *, period: Optional[tuple[str, str]] = None) -> Quer
     q = re.sub(r"\b(12|doce) meses\b|\binteranual\b|\banualizada\b", " ", q)
     q = _remove_dates(q)
     q = _remove_government(q)
+    currency = "ME" if _QUERY_ME_RE.search(q) else "MN" if _QUERY_MN_RE.search(q) else ""
+    q = _QUERY_MN_RE.sub(" ", _QUERY_ME_RE.sub(" ", q))
     for phrase in voc.generic_phrases:
         q = re.sub(rf"\b{re.escape(phrase)}\b", " ", q)
     targets: list[str] = []
@@ -648,6 +743,9 @@ def parse_query(query: str, *, period: Optional[tuple[str, str]] = None) -> Quer
         frequency = None
     if frequency == "mensual" and not wants_annual_pct:
         wants_pct = wants_pct or False
+    # «nivel del índice de precios»: el nivel (índice base), no la variación.
+    if not (wants_pct or wants_annual_pct) and re.search(r"\bnivel(es)?\b", q0):
+        wants_index = True
     return QueryIntent(
         text=query,
         groups=groups,
@@ -658,6 +756,10 @@ def parse_query(query: str, *, period: Optional[tuple[str, str]] = None) -> Quer
         departments=list(depts),
         wants_regional_breakdown=regional,
         foreign=_names_foreign_country(q0),
+        excludes=bool(_EXCLUDES_RE.search(q0)),
+        currency=currency,
+        wants_share=bool(_SHARE_QUERY_RE.search(q0)),
+        measure=next((m for m, pat in _MEASURE_RES if m != "precio" and pat.search(q0)), ""),
         period=period,
     )
 
@@ -681,6 +783,8 @@ def _is_department_word(tok: str, depts: list[str]) -> bool:
 # premia que el concepto aparezca en varios campos a la vez («saliencia»).
 _W_NAME, _W_PAREN, _W_GROUP, _W_CAT, _W_DESC = 1.0, 0.6, 0.8, 0.6, 0.2
 _MAX_SALIENCE = 1.4
+_RATE_CATEGORY = token_set("Tasas de interés")
+_STALE_YEARS = 15
 CONFIDENT_COVERAGE = 0.6
 
 
@@ -877,6 +981,34 @@ def score_series(
         score += 0.02
     if "total" in f.group_toks:  # «Expectativas empresariales totales»
         score += 0.02
+    # «sin …» en el nombre y no en la consulta (o al revés): otra lectura del concepto.
+    if f.excludes != intent.excludes:
+        score -= 0.06
+    # Moneda: la pedida suma; la otra resta. Sin moneda pedida, una serie de una sola
+    # moneda es un sub-ítem del total («crédito al sector privado» → el total).
+    if intent.currency:
+        if f.currency == intent.currency:
+            score += 0.12
+        elif f.currency:
+            score -= 0.2
+        else:
+            score -= 0.05
+    elif f.currency:
+        score -= 0.07
+    if f.share and not intent.wants_share:
+        score -= 0.08
+    # Variantes de tratamiento o de medida que la consulta no pidió: serie
+    # desestacionalizada; tasa de interés de un producto («crédito hipotecario» pide el
+    # saldo, no su tasa: la categoría «Tasas de interés» es otra lectura).
+    if "desestacionalizad" in f"{f.raw_name} {' '.join(f.group_toks)}".lower() and not (
+        "desestacionaliz" in intent.text.lower()
+    ):
+        score -= 0.15
+    if f.cat_toks == _RATE_CATEGORY and not (query_toks & _RATE_CATEGORY):
+        score -= 0.1
+    # «valor de las exportaciones de cobre»: la variante en valores, no precio/volumen.
+    if intent.measure and f.measure:
+        score += 0.04 if f.measure == intent.measure else -0.05
 
     # Frecuencia.
     if intent.frequency:
@@ -887,10 +1019,17 @@ def score_series(
     # Vigencia relativa al corte del catálogo y cobertura del periodo pedido.
     if intent.period:
         p0, p1 = ym_to_index(intent.period[0]), ym_to_index(intent.period[1])
+        # Los metadatos tienen un corte: una serie vigente a esa fecha cubre también un
+        # periodo posterior («últimos seis meses»); no se prefiere por ello una diaria.
+        p0 = min(p0, idx.latest_end - 12) if p0 else p0
         if f.end and p0 and f.end < p0 or f.start and p1 and f.start > p1:
             score -= 0.6
     lag_years = max(0, idx.latest_end - f.end) / 12 if f.end else 30
     score -= min(0.35, 0.025 * lag_years)
+    if lag_years > _STALE_YEARS and not intent.period:
+        # Serie histórica (terminó hace décadas: «Ingresos fiscales, 1883-1888») ante una
+        # consulta sin periodo: no es la referencia de un concepto vigente.
+        score -= 0.4
     if f.discontinued:
         score -= 0.15
     if f.start and f.end and f.end > f.start:
@@ -903,7 +1042,7 @@ def score_series(
     elif intent.wants_pct:
         score += 0.1 if is_pct else -0.05
     elif intent.wants_index:
-        score += 0.08 if f.is_base_index else 0.0
+        score += 0.08 if f.is_base_index else (-0.06 if is_pct else 0.0)
     else:
         if f.is_base_index:
             score -= 0.05
@@ -1024,8 +1163,38 @@ def rank(
         if f is None:
             continue
         out.append(score_series(idx, f, intent, matchers, retrieval_rank=pos.get(code)))
+    if intent.frequency and out:
+        _align_with_reference_variant(idx, intent, matchers, out, pos)
     out.sort(key=lambda r: (-r.score, r.code))
     return out[:limit]
+
+
+def _align_with_reference_variant(
+    idx: RankerIndex, intent: QueryIntent, matchers: list[_GroupMatcher],
+    out: list[RankedSeries], pos: dict[str, int],
+) -> None:
+    """Con una frecuencia pedida («tipo de cambio diario»), la serie de esa frecuencia
+    debe ser la MISMA variante que la referencia sin frecuencia («Interbancario»), no
+    otra variante del concepto («TC 11:00 AM»): se premian las que comparten las
+    palabras propias de la referencia."""
+    from dataclasses import replace
+
+    base_intent = replace(intent, frequency=None)
+    base = max(
+        (score_series(idx, idx.features[r.code], base_intent, matchers, retrieval_rank=pos.get(r.code))
+         for r in out),
+        key=lambda r: (r.score, r.code),
+    )
+    fb = idx.features[base.code]
+    if fb.frequency == intent.frequency:
+        return
+    qt = {t for m in matchers for alt in m.alts for opts in alt for t in opts}
+    words = _residual(fb, qt)
+    if not words:
+        return
+    for r in out:
+        if _residual(idx.features[r.code], qt) & words:
+            r.score += 0.05
 
 
 def is_confident(r: Optional[RankedSeries]) -> bool:
@@ -1107,7 +1276,8 @@ def reference_series(query: str, **kw) -> Optional[RankedSeries]:
 
 _SPLIT_RE = re.compile(
     r"\s*(?:,|;|\by\b|\be\b|\bvs\.?\b|\bversus\b|\bfrente a(?:l)?\b|\bcontra\b|"
-    r"\bcon (?:el|la|los|las)\b|\bcomparad[oa] con\b)\s*"
+    r"\bcon (?:el|la|los|las)\b|\bcomparad[oa] con\b|\bante\b|\brespecto (?:a|al|de|del)\b|"
+    r"\ben relacion (?:a|al|con)\b)\s*"
 )
 
 
@@ -1124,25 +1294,219 @@ def resolve_concepts(
     («inflación sin alimentos y energía») es UN concepto. Si no, se separa por
     conjunciones/comparaciones y cada tramo debe resolverse con confianza.
     """
-    whole = rank(query, limit=1, period=period, retrieval=retrieval)
+    whole_intent = parse_query(query, period=period)
+    whole = rank(query, limit=1, intent=whole_intent, retrieval=retrieval)
     top = whole[0] if whole else None
     if top is not None and top.coverage >= 0.9 and is_confident(top):
-        return [top]
+        return [_tag(top, query)]
+    fallback = [_tag(top, query)] if is_confident(top) else []
+    idx = get_index()
     parts = [p.strip() for p in _SPLIT_RE.split(norm(query)) if p and p.strip()]
     if len(parts) >= 2:
         picked: list[RankedSeries] = []
         for part in parts:
             intent = parse_query(part, period=period)
-            if not intent.groups:
-                continue
+            if not any(_in_catalog(idx, g) for g in intent.groups):
+                continue  # tramo sin conceptos del catálogo («… frente al mismo mes»)
             ref = rank(part, limit=1, intent=intent)
-            if not ref or not is_confident(ref[0]):
-                return [top] if is_confident(top) else []
-            if all(ref[0].code != p.code for p in picked):
-                picked.append(ref[0])
+            found = [_tag(ref[0], part)] if ref and is_confident(ref[0]) else (
+                named_concepts(part, intent=intent)
+            )
+            if not found:
+                # El corte partió una frase («alimentos y energía»): se analiza entera.
+                picked = []
+                break
+            for r in found:
+                if all(r.code != p.code for p in picked):
+                    picked.append(r)
         if len(picked) >= 2:
             return picked[:max_concepts]
-    return [top] if is_confident(top) else []
+    named = named_concepts(query, intent=whole_intent)
+    if named and (not fallback or (len(named) >= 2 and not _covers_all(top, named))):
+        return named[:max_concepts]
+    return fallback
+
+
+def _tag(r: Optional[RankedSeries], text: str) -> Optional[RankedSeries]:
+    """Anota en la serie el texto del concepto al que responde (para etiquetas)."""
+    if r is not None:
+        r.explain.setdefault("concepto", text.strip())
+    return r
+
+
+# ---------------------------------------------------------------------------
+# Indicadores nombrados dentro de una pregunta («¿con qué rezago responde la
+# inflación a la tasa de referencia?»)
+# ---------------------------------------------------------------------------
+
+# Una palabra del catálogo que aparece en pocas series (≤ este número) y nunca junto a
+# los indicadores nombrados es ajena a ellos («cerró» → «Cerro de Pasco», «ritmo»).
+_RARE_DF = 50
+# Una palabra presente en más series que esto («moneda», «tasa») solo NOMBRA un
+# indicador si alguna serie se llama exactamente así («crédito», «exportaciones»).
+_BROAD_DF = 500
+
+
+def _sub_intent(intent: QueryIntent, groups: list[ConceptGroup], text: str) -> QueryIntent:
+    """Misma consulta (preferencias de frecuencia, tipo de valor, periodo, geografía)
+    restringida a algunos de sus conceptos."""
+    return QueryIntent(
+        text=text, groups=groups, frequency=intent.frequency, wants_pct=intent.wants_pct,
+        wants_annual_pct=intent.wants_annual_pct, wants_index=intent.wants_index,
+        departments=list(intent.departments), period=intent.period, foreign=intent.foreign,
+        excludes=intent.excludes, currency=intent.currency, wants_share=intent.wants_share,
+        measure=intent.measure,
+    )
+
+
+def _in_catalog(idx: RankerIndex, g: ConceptGroup) -> bool:
+    """Alguna alternativa del concepto usa palabras que el catálogo contiene tal cual
+    (no solo por parecido: «variado» ≈ «varias» no cuenta)."""
+    return any(all(t in idx.postings for t in alt) for alt in g.alternatives if alt)
+
+
+def _is_marker(g: ConceptGroup) -> bool:
+    """Concepto formado solo por marcadores de agregado («visión general», «en total»):
+    califica la pregunta, no nombra un indicador («general» no es «Gobierno General»)."""
+    markers = vocabulary().aggregate_markers
+    return bool(g.alternatives) and all(t in markers for t in g.alternatives[0])
+
+
+def _covers_all(r: Optional[RankedSeries], named: list[RankedSeries]) -> bool:
+    """La serie ``r`` ya contiene (en nombre, grupo o categoría) todos los indicadores
+    nombrados: es UNA serie que los cruza, no dos lecturas distintas."""
+    if r is None:
+        return False
+    f = get_index().features.get(r.code)
+    if f is None:
+        return False
+    fields = (f.name_toks, f.paren_toks, f.group_toks, f.cat_toks)
+    return all(
+        n.code == r.code
+        or any(_alt_in(alt, fld) for alt in n.explain.get("alts", ()) for fld in fields)
+        for n in named
+    )
+
+
+def _features_contain(idx: RankerIndex, code: str, matchers: list[_GroupMatcher]) -> bool:
+    """La serie ``code`` contiene (nombre, paréntesis o grupo) todos los conceptos."""
+    f = idx.features.get(code)
+    if f is None:
+        return False
+    fields = (f.name_toks, f.paren_toks, f.group_toks)
+    return all(any(_alt_in(alt, fld) for alt in m.alts for fld in fields) for m in matchers)
+
+
+_GENITIVE_RE = re.compile(r"^\s*(de|del)(\s+(la|las|los|el))?\s*$")
+
+
+def _modifies(query: str, groups: list[ConceptGroup]) -> bool:
+    """Dos indicadores nombrados seguidos y unidos solo por «de/del» («importaciones de
+    petróleo», «PBI de la minería»): el segundo especifica al primero."""
+    q = re.sub(r"[^a-z0-9 ]", " ", norm(query))
+    words = q.split()
+    spans: list[tuple[int, int]] = []
+    for g in groups:
+        first, last = g.text.split()[0], g.text.split()[-1]
+        try:
+            i = words.index(first)
+            j = words.index(last, i)
+        except ValueError:
+            return False
+        spans.append((i, j))
+    spans.sort()
+    return any(
+        _GENITIVE_RE.match(" ".join(words[a_end + 1:b_start]))
+        for (_a0, a_end), (b_start, _b1) in zip(spans, spans[1:])
+    )
+
+
+def named_concepts(
+    query: str, *, intent: Optional[QueryIntent] = None, period: Optional[tuple[str, str]] = None
+) -> list[RankedSeries]:
+    """Indicadores que la consulta NOMBRA aunque el resto de la frase no esté en el
+    catálogo («¿cómo se movió la tasa de referencia…?», «¿con qué rezago responde la
+    inflación a la tasa de referencia?»).
+
+    Cada concepto de la consulta se clasifica:
+
+    - **nombrado**: por sí solo tiene una lectura dominante en el catálogo («inflación»,
+      «tasa de referencia», «PBI», «TAMN»);
+    - **ruido**: no existe en el catálogo (verbos y muletillas: «movió», «rezago»,
+      «juntos») o es una palabra rara del catálogo que nunca aparece junto a los
+      indicadores nombrados («cerró» ≈ «Cerro de Pasco»);
+    - **calificador**: el resto. Debe quedar explicado por la serie elegida; si pesa
+      demasiado sin estarlo, la consulta no se adivina (devuelve []).
+
+    Si una sola serie cubre todos los conceptos útiles («componente de alimentos y
+    energía del IPC» → «IPC Alimentos y Energía») se devuelve esa. Si no, una serie por
+    indicador nombrado, en orden de aparición. ``[]`` si no hay indicador nombrado.
+    """
+    idx = get_index()
+    intent = intent or parse_query(query, period=period)
+    if len(intent.groups) < 2:
+        return []
+    matchers = _matchers(idx, intent)
+    named: list[tuple[ConceptGroup, _GroupMatcher, RankedSeries]] = []
+    others: list[tuple[ConceptGroup, _GroupMatcher, set[str]]] = []
+    for g, m in zip(intent.groups, matchers):
+        codes = _group_codes(idx, m)
+        if not codes or not _in_catalog(idx, g) or _is_marker(g):
+            continue  # ruido: el catálogo no usa esa palabra (o solo califica)
+        sub = _sub_intent(intent, [g], g.text)
+        ref = dominant_reading(g.text, intent=sub)
+        if ref is not None and (
+            ref.explain.get("exact", 0.0) >= EXACT_DOMINANT or len(codes) <= _BROAD_DF
+        ):
+            named.append((g, m, ref))
+        else:
+            others.append((g, m, codes))
+    if not named:
+        return []
+    named_codes: set[str] = set()
+    for _g, m, _r in named:
+        named_codes |= _group_codes(idx, m)
+    named_fields = [
+        (f.name_toks, f.paren_toks, f.group_toks)
+        for f in (idx.features.get(r.code) for _g, _m, r in named) if f is not None
+    ]
+    useful = [g for g, _m, _r in named]
+    blocking = 0.0
+    for g, m, codes in others:
+        if len(codes) <= _RARE_DF and not (codes & named_codes):
+            continue  # palabra rara ajena a los indicadores nombrados
+        useful.append(g)
+        if any(_alt_in(alt, fld) for alt in m.alts for flds in named_fields for fld in flds):
+            continue  # la serie nombrada ya lo cumple («reservas internacionales»)
+        blocking += m.weight
+    useful.sort(key=lambda g: intent.groups.index(g))
+
+    # ¿Una sola serie cubre todo lo útil? Con varios indicadores nombrados, solo si uno
+    # de ellos ya contiene a los demás («alimentos y energía» del «IPC» es la serie «IPC
+    # Alimentos y Energía»); «PBI» y «términos de intercambio» son dos indicadores
+    # aunque exista una serie de cuentas nacionales que mencione ambos.
+    one_reading = len(named) == 1 or any(
+        _features_contain(idx, r.code, [m for _g, m, _r in named]) for _g, _m, r in named
+    )
+    joint_intent = _sub_intent(intent, useful, " ".join(g.text for g in useful))
+    joint = rank(joint_intent.text, limit=1, intent=joint_intent) if one_reading else []
+    if joint and joint[0].coverage >= 0.9 and is_confident(joint[0]):
+        return [_tag(joint[0], query)]
+    named_weight = sum(m.weight for _g, m, _r in named)
+    if named_weight / (named_weight + blocking) < CONFIDENT_COVERAGE:
+        return []  # calificadores importantes sin serie que los cubra: no se adivina
+    if len(named) >= 2 and _modifies(intent.text, [g for g, _m, _r in named]):
+        # «importaciones de petróleo»: un indicador modifica al otro (UN concepto
+        # compuesto), no dos indicadores que comparar.
+        return []
+    out: list[RankedSeries] = []
+    qt = query_tokens(idx, intent)
+    for g, m, ref in named:
+        if any(ref.code == r.code or _same_reading(idx, ref.code, r.code, qt) for r in out):
+            continue
+        ref.explain["alts"] = m.alts
+        out.append(_tag(ref, g.text))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1160,6 +1524,113 @@ def panorama_series(limit: int = 6) -> list[str]:
         if len(codes) >= limit:
             break
     return codes
+
+
+# ---------------------------------------------------------------------------
+# Temas generales («¿cómo anda el mercado laboral?»)
+# ---------------------------------------------------------------------------
+
+# Una palabra que aparece en al menos esta fracción de las series del tema lo recorre
+# entero («BCRP» en política monetaria): califica al tema, no pide un indicador.
+_THEME_WIDE = 0.25
+
+
+@lru_cache(maxsize=32)
+def _theme_codes_cached(index_id: int, categories: tuple[str, ...]) -> frozenset[str]:
+    from app.catalog.metadata_catalog import get_catalog
+
+    wanted = {norm(c) for c in categories}
+    idx = get_index()
+    return frozenset(
+        m.code for m in get_catalog().iter_series()
+        if norm(m.category_label) in wanted and m.code in idx.features
+        and not idx.features[m.code].regional
+    )
+
+
+def theme_codes(theme: Theme) -> frozenset[str]:
+    """Series nacionales de las categorías del catálogo asociadas al tema."""
+    return _theme_codes_cached(id(get_index()), tuple(theme.categories))
+
+
+def _theme_text(query: str) -> str:
+    """Consulta normalizada con las equivalencias del vocabulario aplicadas («tasa de
+    política monetaria» → «tasa de referencia»: ya no nombra el tema)."""
+    try:
+        from app.nlq.typos import correct_query_typos
+
+        query = correct_query_typos(query)
+    except Exception:
+        pass
+    q = re.sub(r"[¿?¡!.,;:()\"'«»]", " ", norm(query))
+    for pattern, target in vocabulary().equivalences:
+        q = pattern.sub(f" {target} ", q)
+    return _WS_RE.sub(" ", q).strip()
+
+
+def detect_theme(query: str) -> Optional[Theme]:
+    """Tema general sobre el que pregunta la consulta, o None.
+
+    Solo cuenta si la pregunta es GENERAL: aparte de la frase del tema, las demás
+    palabras no están en el catálogo («¿qué está pasando con…?»), son raras y ajenas
+    al tema, o lo recorren entero («del BCRP»). «Precios del cobre», «tasa de
+    referencia de la política monetaria» o «depósitos del sistema financiero en Tacna»
+    piden un indicador concreto y no son un tema.
+    """
+    voc = vocabulary()
+    if not voc.themes:
+        return None
+    q = _theme_text(query)
+    found: Optional[tuple[Theme, str]] = None
+    for theme in voc.themes:
+        for phrase in theme.phrases:
+            if re.search(rf"\b{re.escape(phrase)}\b", q) and (
+                found is None or len(phrase) > len(found[1])
+            ):
+                found = (theme, phrase)
+    if found is None:
+        return None
+    theme, phrase = found
+    codes = theme_codes(theme)
+    rest = re.sub(rf"\b{re.escape(phrase)}\b", " ", q)
+    intent = parse_query(rest)
+    if intent.departments or intent.foreign or intent.wants_regional_breakdown:
+        return None
+    idx = get_index()
+    for g, m in zip(intent.groups, _matchers(idx, intent)):
+        gc = _group_codes(idx, m)
+        if not gc or not _in_catalog(idx, g) or _is_marker(g):
+            continue  # fuera del catálogo (verbo o muletilla) o «en general»
+        if len(gc) <= _RARE_DF and not (gc & codes):
+            continue  # palabra rara ajena al tema («resumen»)
+        if (
+            codes and len(gc & codes) >= _THEME_WIDE * len(codes)
+            and dominant_reading(g.text, intent=_sub_intent(intent, [g], g.text)) is None
+        ):
+            continue  # recorre el tema entero sin ser un indicador («del BCRP»)
+        return None  # pide algo concreto dentro (o fuera) del tema («crédito»)
+    return theme
+
+
+def theme_series(theme: Theme, *, limit: int = 6, period: Optional[tuple[str, str]] = None) -> list[str]:
+    """Series de referencia del panorama de un tema: una por concepto, buscada primero
+    en las categorías del tema y, si ahí no hay una con confianza, en todo el catálogo."""
+    codes = theme_codes(theme)
+    out: list[str] = []
+    for concept in theme.concepts:
+        intent = parse_query(concept, period=period)
+        ranked = rank(concept, limit=1, intent=intent, restrict=codes) if codes else []
+        if not ranked or not is_confident(ranked[0]):
+            ranked = rank(concept, limit=1, intent=intent)
+        if ranked and is_confident(ranked[0]) and ranked[0].code not in out:
+            out.append(ranked[0].code)
+        if len(out) >= limit:
+            break
+    if not out and codes:
+        # Tema sin conceptos en el vocabulario: las mejores series de sus categorías,
+        # una por grupo del catálogo.
+        out = [r.code for r in diversified(rank(theme.name, limit=80, restrict=codes), limit=4)]
+    return out
 
 
 def featured_series(catalog, limit: int = 6) -> list:

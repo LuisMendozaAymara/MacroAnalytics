@@ -38,10 +38,12 @@ def _label(code: str) -> str:
     return f"{meta.name_short} — {meta.group}" if meta.group else meta.name_short
 
 
-def _alternatives(query: str, top: sr.RankedSeries, *, limit: int = 4) -> tuple[str, ...]:
+def _alternatives(
+    query: str, top: sr.RankedSeries, *, limit: int = 4, period: Optional[tuple[str, str]] = None
+) -> tuple[str, ...]:
     """Referencia y, después, otras variantes de la MISMA lectura (para cobertura)."""
     idx = sr.get_index()
-    intent = sr.parse_query(query)
+    intent = sr.parse_query(query, period=period)
     qt = sr.query_tokens(idx, intent)
     out = [top.code]
     for r in sr.rank(query, limit=20, intent=intent):
@@ -52,34 +54,38 @@ def _alternatives(query: str, top: sr.RankedSeries, *, limit: int = 4) -> tuple[
     return tuple(out)
 
 
-def _indicator(query: str, ref: sr.RankedSeries, text: str) -> CanonicalIndicator:
+def _indicator(
+    ref: sr.RankedSeries, text: str, period: Optional[tuple[str, str]] = None
+) -> CanonicalIndicator:
     return CanonicalIndicator(
         key=ref.code,
         label=_label(ref.code),
         aliases=(text,),
-        codes=_alternatives(text, ref),
+        codes=_alternatives(text, ref, period=period),
     )
 
 
-def detect_indicators(query: str) -> list[CanonicalIndicator]:
+def detect_indicators(
+    query: str, *, period: Optional[tuple[str, str]] = None
+) -> list[CanonicalIndicator]:
     """Conceptos con lectura dominante en la consulta, en orden de aparición.
 
     Una consulta con un solo concepto («¿a cuánto está el dólar?») devuelve su serie
     de referencia solo si el catálogo tiene una lectura clara (no para «tasas de
-    interés», que abarca varias). Con varios conceptos («PBI y desempleo») devuelve
-    uno por tramo.
+    interés», que abarca varias). Con varios conceptos («PBI y desempleo», «¿con qué
+    rezago responde la inflación a la tasa de referencia?») devuelve uno por concepto.
+    ``period`` (periodo explícito de la consulta) relega las series sin datos en él.
     """
-    concepts = sr.resolve_concepts(query)
+    concepts = sr.resolve_concepts(query, period=period)
     if len(concepts) >= 2:
-        parts = [p for p in sr._SPLIT_RE.split(normalize_text(query)) if p and p.strip()]
-        out: list[CanonicalIndicator] = []
-        for ref, part in zip(concepts, parts):
-            out.append(_indicator(part, ref, part.strip()))
-        return out
-    dominant = sr.dominant_reading(query)
+        return [
+            _indicator(ref, str(ref.explain.get("concepto") or query).strip(), period)
+            for ref in concepts
+        ]
+    dominant = sr.dominant_reading(query, period=period)
     if dominant is None:
         return []
-    return [_indicator(query, dominant, query.strip())]
+    return [_indicator(dominant, query.strip(), period)]
 
 
 def canonical_candidates(query: str, limit: int = 4) -> list[dict]:
@@ -111,6 +117,10 @@ def canonical_for_subject(subject: str) -> dict | None:
 
     ref = sr.dominant_reading(subject) or sr.reference_series(subject)
     if ref is None:
+        # «al PBI: ¿se mueven juntos?»: un solo indicador nombrado entre palabras ajenas.
+        named = sr.named_concepts(subject)
+        ref = named[0] if len(named) == 1 else None
+    if ref is None:
         return None
     meta = get_catalog().get(ref.code)
     return meta.to_api_dict() if meta else None
@@ -125,13 +135,14 @@ class CanonicalPlan:
     is_overview: bool
 
 
-def plan(query: str) -> Optional[CanonicalPlan]:
+def plan(query: str, *, period: Optional[tuple[str, str]] = None) -> Optional[CanonicalPlan]:
     """Plan determinista si la consulta apunta claramente a series de referencia.
 
     None si no hay concepto con lectura dominante (la consulta queda para el LLM, la
-    búsqueda híbrida o una aclaración con opciones del catálogo).
+    búsqueda híbrida o una aclaración con opciones del catálogo). ``period``: periodo
+    explícito de la consulta (las series sin datos en él no son la referencia).
     """
-    matched = detect_indicators(query)
+    matched = detect_indicators(query, period=period)
     if not matched:
         return None
     codes: list[str] = []
