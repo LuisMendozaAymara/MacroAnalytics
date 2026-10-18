@@ -594,6 +594,9 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
                                   f"{arranque.get('cache_verdad')}; vistas relacionales excluidas")
         if verificar else "omitida (--sin-verificacion)",
         "instrumento": instrumento,
+        "backend_env": ("externo vía EVAL_BACKEND_ENV (árbol medido sin .env propio; no se lee ni se muestra)"
+                        if os.environ.get("EVAL_BACKEND_ENV") else "backend/.env del árbol medido"),
+        "arbol_medido": common.REPO_DIR.name,
         "tolerancia_cifras_relativa": rel_tol, "bootstrap_reps": reps, "semilla": seed,
         "comando": " ".join(sys.argv),
     })

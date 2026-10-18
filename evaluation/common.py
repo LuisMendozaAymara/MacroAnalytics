@@ -93,7 +93,9 @@ def load_backend_env() -> bool:
     """Carga ``backend/.env`` en ``os.environ`` (sin sobrescribir ni imprimir nada)."""
     from dotenv import load_dotenv
 
-    env_file = BACKEND_DIR / ".env"
+    # EVAL_BACKEND_ENV: ruta a otro backend/.env (p. ej. al medir un commit antiguo desde un
+    # worktree temporal, que no tiene .env propio). El archivo se carga igual, sin leerlo ni mostrarlo.
+    env_file = Path(os.environ["EVAL_BACKEND_ENV"]) if os.environ.get("EVAL_BACKEND_ENV") else BACKEND_DIR / ".env"
     if env_file.is_file():
         load_dotenv(env_file, override=False)
         return True
