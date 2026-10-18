@@ -3,7 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { QueryResponse, ReportSourceItem, WebSourceItem } from '@/types'
 import { useLearningProfile } from '@/context/LearningProfileContext'
-import { findTermsInText } from '@/lib/glossary'
+import { findTermsInText, useGlossary } from '@/lib/glossary'
 import { displayNameFor } from '@/lib/friendlyLabels'
 import type { LearningLevel } from '@/lib/learningProfile'
 import { sanitizeUserText } from '@/lib/userText'
@@ -169,13 +169,14 @@ export default function AnalystReport({ response, main }: Props) {
   // recortaría los tooltips del glosario.
   const showPreview = reportIsLong && !reportExpanded
 
+  const glossary = useGlossary()
   const relevantTerms = useMemo(() => {
     const source = [
       economist_analysis,
       ...response.charts.map(c => c.description ?? ''),
     ].join('  ')
-    return findTermsInText(source)
-  }, [economist_analysis, response.charts])
+    return findTermsInText(source, glossary)
+  }, [economist_analysis, response.charts, glossary])
 
   const displayName = main ? displayNameFor(main.name, response, info.id) : 'este indicador'
   const lead = info.simplify ? plainLead(main, displayName) : null

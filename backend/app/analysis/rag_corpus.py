@@ -167,6 +167,83 @@ GLOSSARY: list[dict] = [
     },
 ]
 
+# Variantes con que la interfaz detecta cada término en los textos (antes vivían en una
+# copia del glosario en el frontend). NO forman parte del texto indexado en el RAG:
+# añadirlas no cambia las fichas del glosario ni obliga a re-embeber. Las equivalencias
+# del vocabulario NLQ («dólar» → tipo de cambio) se suman automáticamente.
+GLOSSARY_ALIASES: dict[str, list[str]] = {
+    "Inflación": ["inflacionario"],
+    "Tipo de cambio": ["tc"],
+    "Tasa de referencia": ["tasa de interés de referencia", "tasa de política monetaria", "tasa de interés"],
+    "Variación interanual": ["interanual", "año a año", "yoy"],
+    "Variación mensual": ["mensual", "mes a mes", "mom"],
+    "Media móvil": ["promedio móvil"],
+    "Índice base 100": ["base 100"],
+    "Expectativas": ["expectativa"],
+    "Déficit fiscal": ["déficit"],
+    "Reservas Internacionales Netas (RIN)": ["reservas internacionales", "reservas"],
+}
+
+# Términos solo de interfaz (no se indexan en el RAG para no alterar su corpus).
+UI_GLOSSARY_EXTRA: list[dict] = [
+    {
+        "term": "Tendencia",
+        "category": "Estadística",
+        "short": "Dirección general de una serie a lo largo del tiempo.",
+        "simple": "Es hacia dónde va la línea en general: hacia arriba, hacia abajo o de lado.",
+    },
+]
+
+
+def glossary_terms() -> list[dict]:
+    """Glosario para la interfaz (GET /glossary): término, alias y definiciones.
+
+    «IPC (Índice de Precios al Consumidor)» se muestra como «IPC» con la forma larga
+    como alias. Los alias incluyen las equivalencias del vocabulario NLQ
+    (``data/nlq_vocabulario.json``) cuyo destino es el término.
+    """
+    import json
+
+    from app.paths import DATA_DIR
+
+    def norm(text: str) -> str:
+        return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii").lower().strip()
+
+    try:
+        vocab = json.loads((DATA_DIR / "nlq_vocabulario.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        vocab = {}
+    # Solo equivalencias (la expresión SIGNIFICA el término): los sinónimos son más
+    # laxos («economía» ~ PBI) y marcarían palabras que no son el término.
+    user_words: dict[str, set[str]] = {}
+    for word, target in (vocab.get("equivalencias") or {}).items():
+        user_words.setdefault(norm(target), set()).add(word)
+
+    out: list[dict] = []
+    for g in GLOSSARY + UI_GLOSSARY_EXTRA:
+        raw = g["term"]
+        m = re.match(r"^(.*?)\s*\(([^)]+)\)\s*$", raw)
+        display, inner = (m.group(1), m.group(2)) if m else (raw, "")
+        aliases = list(GLOSSARY_ALIASES.get(raw, []))
+        if inner:
+            aliases.append(inner)
+        for form in (display, inner):
+            aliases.extend(sorted(user_words.get(norm(form), ())) if form else [])
+        seen = {norm(display)}
+        uniq = []
+        for a in aliases:
+            if a and norm(a) not in seen:
+                seen.add(norm(a))
+                uniq.append(a)
+        out.append({
+            "term": display,
+            "aliases": uniq,
+            "short": g["short"],
+            "simple": g["simple"],
+            "category": g.get("category"),
+        })
+    return out
+
 
 METHODOLOGY: list[dict] = [
     {
