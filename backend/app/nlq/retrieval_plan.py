@@ -126,15 +126,21 @@ async def hybrid_codes(
             vectors = await rag.embed_queries(batch)  # UNA petición para todos los conceptos
             metrics["embed_ms"] = int((time.monotonic() - t1) * 1000)
             t2 = time.monotonic()
-            results = await asyncio.gather(*(
+            # Series de cada concepto y contexto (glosario/metodología) en paralelo: cada
+            # búsqueda abre su conexión a la BD (~3 s con el pooler remoto); en serie, el
+            # contexto sumaba esa espera a la latencia de la consulta.
+            searches = [
                 rag.retrieve_by_vector(v, k=depth, doc_types=["series"], max_distance=1.0)
                 for v in vectors[: len(texts)]
-            ))
-            dense = [docs for docs, _ms in results]
+            ]
             if context_query:
-                context_docs, _ms = await rag.retrieve_by_vector(
+                searches.append(rag.retrieve_by_vector(
                     vectors[-1], k=4, doc_types=["glossary", "methodology"], max_distance=0.76
-                )
+                ))
+            results = await asyncio.gather(*searches)
+            dense = [docs for docs, _ms in results[: len(texts)]]
+            if context_query:
+                context_docs = results[-1][0]
             metrics["search_ms"] = int((time.monotonic() - t2) * 1000)
             for docs in dense:
                 flat_docs.extend(docs)
@@ -346,6 +352,10 @@ def _geography(cc: ConceptCandidates, frame: QueryFrame) -> None:
         _indicator(cc, frame, [])
         return
     cat = get_catalog()
+    if geo.status == "unsupported" and _regional_indicator(cc, frame):
+        return
+    if geo.status == "clarify" and _named_regional_series(cc, frame):
+        return
     if geo.status == "specific" and geo.primary_series:
         cc.pick = list(geo.primary_series[:6])
         cc.max_pick = max(1, len(cc.pick))
@@ -385,6 +395,67 @@ def _geography(cc: ConceptCandidates, frame: QueryFrame) -> None:
     cc.max_pick = len(cc.pick)
     cc.analysis = "overview" if len(cc.pick) >= 3 else ("comparison" if len(cc.pick) == 2 else "")
     cc.note = geo.interpretation or geo.note or "Indicadores geográficos relacionados."
+
+
+def _regional_indicator(cc: ConceptCandidates, frame: QueryFrame) -> bool:
+    """Serie RE del departamento que el ranker de metadatos reconoce con confianza en
+    las palabras del usuario (p. ej. el puerto o la ciudad que nombra la serie: «… -
+    Pisco»), cuando el análisis por temas regionales no encontró una serie específica.
+    Así una ciudad que el LLM convirtió en su departamento no termina en «no se publica
+    por departamento»."""
+    from dataclasses import replace
+
+    c = cc.concept
+    idx = sr.get_index()
+    depts = set(c.departments)
+    for text in reversed(_search_texts(c)):  # la mención literal primero
+        probe = ConceptCandidates(concept=replace(c, text=text, component=""))
+        _indicator(probe, frame, [])
+        # La elección del ranker o, sin lectura dominante, su primera candidata (un
+        # indicador nacional en cabeza —«IPC» ante «inflación en Arequipa»— no cuenta:
+        # ese caso sigue en «no se publica por departamento»).
+        top = probe.pick[0] if probe.pick else (probe.codes[0] if probe.codes else None)
+        f = idx.features.get(top) if top else None
+        # El nombre de la serie debe nombrar algo de la consulta además del departamento
+        # («Ica - Puerto de Pisco» sí; «San Martín (millones de soles)» de un cuadro de
+        # gasto regional ante «la región San Martín», no).
+        dept_toks = sr._dept_tokens(tuple(sorted(depts)))
+        if f is None or not ((f.name_toks - dept_toks) & (set(sr.tokens(text)) - dept_toks)):
+            continue
+        if f.regional and (not depts or f.departments & depts):
+            cc.candidates, cc.pick, cc.status = probe.candidates, [top], "ok"
+            cc.note = "Indicador departamental del BCRP."
+            return True
+    return False
+
+
+# Cobertura mínima de la consulta por la serie RE para preferirla a la lista genérica
+# de indicadores del departamento («IGV recaudado por la SUNAT en Piura» → cuadro de
+# ingresos tributarios por departamento; «¿cómo está la economía de Piura?» no llega).
+REGIONAL_NAMED_COVERAGE = 0.5
+
+
+def _named_regional_series(cc: ConceptCandidates, frame: QueryFrame) -> bool:
+    """El departamento vino con un indicador que los temas regionales no reconocen, pero
+    el ranker de metadatos encuentra series RE de ese departamento que lo nombran."""
+    from dataclasses import replace
+
+    c = cc.concept
+    idx = sr.get_index()
+    depts = set(c.departments)
+    period = _period_tuple(frame)
+    for text in reversed(_search_texts(c)):
+        intent = concept_intent(replace(c, text=text, component=""), period)
+        ranked = [
+            r for r in sr.rank(text, limit=60, intent=intent)
+            if (f := idx.features.get(r.code)) is not None and f.regional and f.departments & depts
+        ]
+        if ranked and ranked[0].coverage >= REGIONAL_NAMED_COVERAGE:
+            cc.candidates = [Candidate(r.code, r.score, r.coverage, "geografia") for r in ranked[:MAX_CANDIDATES]]
+            cc.pick, cc.status = [ranked[0].code], "ok"
+            cc.note = "Indicador departamental del BCRP."
+            return True
+    return False
 
 
 def _regional_family(cc: ConceptCandidates, frame: QueryFrame) -> None:
@@ -721,3 +792,7 @@ def _ambiguous_generic(cc: ConceptCandidates, frame: QueryFrame) -> None:
     if cc.status == "none":
         _generic_options(cc, frame, ambiguous=False)
         cc.candidates = cc.candidates or [Candidate(o["series"][0]) for o in cc.options]
+        if len(cc.options) == 1 and cc.options[0]["series"] != sr.panorama_series(limit=1):
+            # Una sola serie del catálogo cubre lo pedido: no hay entre qué elegir.
+            cc.pick = list(cc.options[0]["series"])
+            cc.status = "ok"

@@ -223,8 +223,10 @@ def _commodity_price_re() -> re.Pattern[str]:
     if not names:
         return re.compile(r"(?!x)x")  # nada que exceptuar
     alt = "|".join(sorted((re.escape(n) for n in names), key=len, reverse=True))
+    # «precio», «cotización» o un verbo de costo («¿cuánto cuesta la tonelada de maíz…?»).
+    price = r"(?:precios?|cuesta|cuestan|costo|costaba|vale|valen)"
     return re.compile(
-        rf"\bprecios?\b.{{0,30}}\b({alt})\b|\b({alt})\b.{{0,30}}\bprecios?\b"
+        rf"\b{price}\b.{{0,30}}\b({alt})\b|\b({alt})\b.{{0,30}}\b{price}\b"
         rf"|\bcotizac\w*\b.{{0,30}}\b({alt})\b"
     )
 
@@ -435,6 +437,30 @@ def _catalog_acronym(query: str) -> bool:
     return any(stem(normalize_text(a)) in postings for a in acronyms)
 
 
+# Una serie del catálogo «se llama» como la consulta: su nombre contiene ≥ 2 de los
+# conceptos pedidos y cubre al menos la mitad de la consulta («Transferencias hechas con
+# Yape» → «Transferencias intrabancarias - Yape»; «puestos de trabajo formales»). Señal
+# derivada del catálogo para temas que las listas de vocabulario no nombran (sistema de
+# pagos, empleo formal…); con frases propias, «horario del banco de la nación» (0,46) o
+# «pastel de chocolate» (1 concepto) no llegan.
+CATALOG_MATCH_COVERAGE = 0.5
+CATALOG_MATCH_NAME_HITS = 2
+
+
+@lru_cache(maxsize=2048)
+def catalog_names_query(query: str) -> bool:
+    try:
+        from app.catalog import series_ranker as sr
+
+        top = sr.rank(query, limit=1)
+    except Exception:
+        return False
+    if not top:
+        return False
+    r = top[0]
+    return r.coverage >= CATALOG_MATCH_COVERAGE and r.name_hits >= CATALOG_MATCH_NAME_HITS
+
+
 def assess_domain(query: str) -> DomainAssessment:
     q = normalize_text(query or "")
     topic = _first_match(q, _OUT_OF_SCOPE_PATTERNS)
@@ -446,7 +472,11 @@ def assess_domain(query: str) -> DomainAssessment:
         or any(_token_matches(t, _STRONG_STEMS) for t in tokens if len(t) >= 3)
         or any(p.search(q_words) for p in _catalog_theme_phrases())
         or _catalog_acronym(query or "")
+        # Precio de un producto con cotización en el catálogo («maíz», «trigo»…).
+        or bool(_commodity_price_re().search(q))
     )
+    if not strong and not topic:
+        strong = catalog_names_query(query or "")
     weak = any(_token_matches(t, _WEAK_STEMS) for t in tokens if len(t) >= 4)
     return DomainAssessment(
         out_of_scope_topic=topic,

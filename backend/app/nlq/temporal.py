@@ -9,12 +9,16 @@ Dos fuentes, con responsabilidades separadas:
 2. **Entidades y eventos (API):** «durante el gobierno de X», «desde que asumió el actual
    presidente», «durante la pandemia», «el fenómeno El Niño costero». El programa NO
    guarda tablas de gobiernos ni de eventos: detecta la expresión con pistas
-   lingüísticas y pide sus fechas al LLM con búsqueda web (Responses API,
-   herramienta ``web_search``), que debe devolver desde/hasta y fuentes. El resultado
-   se cachea de forma persistente (tabla ``entity_period_cache`` si hay BD; si no,
-   ``data/cache/periodos_entidades.json``) con caducidad: 30 días para periodos
-   cerrados y 3 días para periodos en curso. Sin LLM ni caché, el planificador
-   pregunta el rango de fechas en vez de adivinarlo.
+   lingüísticas y pide sus fechas con DOS consultas independientes al LLM con
+   búsqueda web (Responses API, herramienta ``web_search``) en paralelo; cada una
+   devuelve desde/hasta y fuentes con sus fechas. Se acepta solo si las fuentes
+   coinciden (± 1 mes), la búsqueda consultó ≥ 2 dominios distintos y las dos
+   consultas coinciden; «desde que…» y «el actual…» tienen el fin abierto (hoy). El
+   resultado se cachea de forma persistente (tabla ``entity_period_cache`` si hay BD;
+   si no, ``data/cache/periodos_entidades.json``) con la versión del resolvedor en la
+   clave y caducidad: 30 días para periodos cerrados y 3 días para periodos en curso.
+   Si no se puede verificar (o no hay LLM ni caché), el planificador pregunta el rango
+   de fechas en vez de adivinarlo.
 """
 from __future__ import annotations
 
@@ -342,7 +346,8 @@ _POLITICAL = r"gobierno|mandato|presidencia|gestion|administracion|regimen"
 _EVENTS = (
     r"pandemia|cuarentena|confinamiento|covid(?:\s*-?\s*19)?|crisis|fenomeno|guerra|boom|"
     r"recesion|emergencia|huelga|paro|conflicto|vacancia|elecciones|superciclo|"
-    r"estado de emergencia|nino costero|nino global"
+    r"estado de emergencia|nino costero|nino global|ciclo\s+de|etapa\s+de|sequia|terremoto|sismo|"
+    r"inundaciones?|huaicos?|heladas?|friaje"
 )
 _PREP = (
     r"durante|en|bajo|desde|hasta|antes\s+de|despues\s+de|tras|a\s+partir\s+de|con|"
@@ -397,16 +402,40 @@ def find_entity_period_expression(text: str) -> Optional[str]:
     return expr[:120] or None
 
 
+def year_inside_expression(text: str, expression: Optional[str]) -> Optional[tuple[str, str]]:
+    """Rango del año (o años) que el usuario escribió DENTRO de la expresión del evento
+    («durante El Niño costero de 2017» → 2017-01..2017-12) cuando el resto de la consulta
+    no fija otro periodo; None si no es el caso. El año no es el periodo pedido (el
+    evento lo es), pero lo acota."""
+    if not expression:
+        return None
+    inside = detect_explicit_dates(expression)
+    if inside is None or detect_explicit_dates(strip_entity_expression(text)) is not None:
+        return None
+    return inside
+
+
 def strip_entity_expression(text: str) -> str:
     """Texto sin la expresión de periodo por entidad (para extraer los conceptos)."""
     expr = find_entity_period_expression(text)
     if not expr:
         return text
-    q = normalize_text(text)
-    i = q.find(expr)
-    if i < 0:
+    # Normalización carácter a carácter con su posición en el texto original: quitar
+    # tildes o signos («¿») cambia los índices, y cortar con los del texto normalizado
+    # dejaba restos («…Kuczynski?» → «i»).
+    chars: list[str] = []
+    pos: list[int] = []
+    for i, ch in enumerate(text or ""):
+        for c in unicodedata.normalize("NFKD", ch).encode("ascii", "ignore").decode("ascii").lower():
+            chars.append(c)
+            pos.append(i)
+    flat = "".join(chars)
+    pattern = r"[\s¿?¡!\"«»]+".join(re.escape(tok) for tok in expr.split())
+    m = re.search(pattern, flat)
+    if m is None or not pos:
         return text
-    return (text[:i] + " " + text[i + len(expr):]).strip()
+    start, end = pos[m.start()], pos[m.end() - 1] + 1
+    return re.sub(r"\s+", " ", text[:start] + " " + text[end:]).strip()
 
 
 # ---------------------------------------------------------------------------
@@ -422,10 +451,15 @@ class ResolvedPeriod:
     label: str = ""
     ongoing: bool = False
     sources: list[dict] = field(default_factory=list)
-    method: str = "web"  # web | modelo | cache
+    method: str = "web"  # web | cache
     resolved_at: str = ""
     expires_at: str = ""
     confidence: float = 0.0
+    # El fin es «hoy» por la forma de la expresión («desde que…», «el actual …»): al
+    # leerlo de la caché se lleva siempre hasta el mes actual.
+    open_end: bool = False
+    # Verificación cruzada: dominios independientes y acuerdo de la segunda consulta.
+    checks: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -436,17 +470,27 @@ class ResolvedPeriod:
         return cls(**{k: d[k] for k in keys if k in d})
 
 
+# Versión del resolvedor: forma parte de la clave de la caché. Cuando cambian las reglas
+# de verificación se incrementa y las entradas anteriores (quizá erróneas) dejan de
+# encontrarse; no se borran a mano: simplemente no se leen y caducan solas.
+RESOLVER_VERSION = 2
+
 _CLOSED_TTL_DAYS = float(os.getenv("PERIOD_CACHE_TTL_DAYS", "30"))
 _OPEN_TTL_DAYS = float(os.getenv("PERIOD_CACHE_OPEN_TTL_DAYS", "3"))
 CACHE_DIR = DATA_DIR / "cache"
 CACHE_FILE = CACHE_DIR / "periodos_entidades.json"
 _file_lock = threading.Lock()
 
+# Tolerancia entre fuentes y entre las dos consultas independientes (meses).
+AGREEMENT_MONTHS = 1
+# Fuentes de dominios distintos que debe haber consultado la búsqueda web.
+MIN_INDEPENDENT_SOURCES = 2
+
 
 def cache_key(expression: str) -> str:
     q = normalize_text(expression)
     q = re.sub(r"[^a-z0-9 ]", " ", q)
-    return re.sub(r"\s+", " ", q).strip()
+    return f"v{RESOLVER_VERSION}:" + re.sub(r"\s+", " ", q).strip()
 
 
 def _now() -> datetime:
@@ -522,18 +566,58 @@ async def _db_put(key: str, entry: dict) -> bool:
         return False
 
 
-async def cache_get(expression: str) -> Optional[ResolvedPeriod]:
+# Copia en memoria del proceso: leer la BD abre una conexión (~3 s con el pooler
+# remoto) en cada consulta con entidad; las entradas conservan su caducidad.
+_MEMO: dict[str, dict] = {}
+
+
+async def _cache_entry(expression: str) -> Optional[dict]:
     key = cache_key(expression)
+    entry = _MEMO.get(key)
+    if entry is not None and not _expired(entry):
+        return entry
     entry = await _db_get(key)
     if entry is None or _expired(entry):
         entry = await asyncio.to_thread(lambda: _read_file_cache().get(key))
     if not entry or _expired(entry):
         return None
+    _remember(key, entry)
+    return entry
+
+
+def _remember(key: str, entry: dict) -> None:
+    _MEMO[key] = entry
+    if len(_MEMO) > 512:  # acotada: se descartan las más antiguas
+        for old in list(_MEMO)[: len(_MEMO) - 512]:
+            _MEMO.pop(old, None)
+
+
+async def cache_get(expression: str) -> Optional[ResolvedPeriod]:
+    entry = await _cache_entry(expression)
+    if not entry or entry.get("unresolved"):
+        return None
     period = ResolvedPeriod.from_dict(entry)
-    if period.ongoing:
-        # Un periodo en curso llega siempre hasta el mes actual.
+    if period.ongoing or period.open_end:
+        # Un periodo en curso (o «desde que…») llega siempre hasta el mes actual.
         period.date_to = current_month()
     return period
+
+
+# Una expresión que no se pudo verificar se recuerda poco tiempo (sin fechas): repetir
+# la pregunta no vuelve a pagar dos búsquedas web; pasado el plazo se reintenta.
+_FAIL_TTL_HOURS = float(os.getenv("PERIOD_CACHE_FAIL_TTL_HOURS", "12"))
+
+
+async def cache_put_unresolved(expression: str, reason: str) -> None:
+    if _FAIL_TTL_HOURS <= 0:
+        return
+    entry = {"expression": expression, "unresolved": True, "motivo": reason[:300],
+             "resolved_at": _now().isoformat(),
+             "expires_at": (_now() + timedelta(hours=_FAIL_TTL_HOURS)).isoformat()}
+    key = cache_key(expression)
+    _remember(key, entry)
+    if not await _db_put(key, entry):
+        await asyncio.to_thread(_write_file_cache, key, entry)
 
 
 async def cache_put(period: ResolvedPeriod) -> None:
@@ -542,9 +626,68 @@ async def cache_put(period: ResolvedPeriod) -> None:
     period.expires_at = (_now() + timedelta(days=ttl)).isoformat()
     entry = period.to_dict()
     key = cache_key(period.expression)
+    _remember(key, entry)
     if not await _db_put(key, entry):
         await asyncio.to_thread(_write_file_cache, key, entry)
 
+
+# ---------------------------------------------------------------------------
+# Forma de la expresión (idioma): fin abierto y «actual»
+# ---------------------------------------------------------------------------
+
+# «desde que asumió…», «a partir de la pandemia»: del inicio del hecho hasta hoy.
+_SINCE_RE = re.compile(r"^(?:desde|a\s+partir\s+de)\b")
+# «el actual gobierno», «el presidente actual», «el gobierno vigente»: quien ejerce HOY.
+_CURRENT_RE = re.compile(r"\b(actual|actualmente|vigente|en\s+curso|presente)\b")
+
+
+def expression_shape(expression: str) -> dict:
+    """Qué exige la forma de la expresión: ``open_end`` (el fin es hoy) y ``current``
+    (la entidad debe seguir en curso hoy). Constantes del idioma, no conocimiento."""
+    q = normalize_text(expression)
+    current = bool(_CURRENT_RE.search(q))
+    return {"open_end": current or bool(_SINCE_RE.search(q)), "current": current}
+
+
+def _month_diff(a: str, b: str) -> int:
+    return abs((int(a[:4]) * 12 + int(a[5:7])) - (int(b[:4]) * 12 + int(b[5:7])))
+
+
+def source_domain(url: str) -> str:
+    """Dominio registrable de una URL («www.tvperu.gob.pe/…» → «tvperu.gob.pe»;
+    «es.wikipedia.org» → «wikipedia.org»): dos fuentes del mismo dominio no son
+    independientes."""
+    from urllib.parse import urlparse
+
+    host = (urlparse(str(url or "")).hostname or "").lower().strip(".")
+    if host.startswith("www."):
+        host = host[4:]
+    parts = [p for p in host.split(".") if p]
+    if len(parts) < 2:
+        return host
+    # Sufijos de dos niveles por país («gob.pe», «com.pe», «co.uk»): se conserva uno más.
+    if len(parts) >= 3 and len(parts[-1]) == 2 and parts[-2] in (
+        "com", "gob", "gov", "edu", "org", "net", "co", "ac", "mil", "nom", "go",
+    ):
+        return ".".join(parts[-3:])
+    return ".".join(parts[-2:])
+
+
+# ---------------------------------------------------------------------------
+# Resolución por la API (dos consultas web independientes)
+# ---------------------------------------------------------------------------
+
+_SOURCE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "titulo": {"type": "string"},
+        "url": {"type": "string"},
+        "desde": {"type": "string", "description": "AAAA-MM de inicio que da ESTA fuente"},
+        "hasta": {"type": "string", "description": "AAAA-MM de fin que da ESTA fuente; vacío si sigue"},
+    },
+    "required": ["titulo", "url", "desde", "hasta"],
+}
 
 _PERIOD_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -556,15 +699,7 @@ _PERIOD_SCHEMA: dict[str, Any] = {
         "hasta": {"type": "string", "description": "AAAA-MM; vacío si sigue en curso"},
         "en_curso": {"type": "boolean"},
         "confianza": {"type": "number"},
-        "fuentes": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "additionalProperties": False,
-                "properties": {"titulo": {"type": "string"}, "url": {"type": "string"}},
-                "required": ["titulo", "url"],
-            },
-        },
+        "fuentes": {"type": "array", "items": _SOURCE_SCHEMA},
         "nota": {"type": "string"},
     },
     "required": ["resoluble", "etiqueta", "desde", "hasta", "en_curso", "confianza", "fuentes", "nota"],
@@ -575,35 +710,83 @@ Resuelves expresiones temporales que dependen de personas, gobiernos o eventos (
 ejemplo «durante el gobierno de …», «desde que asumió el actual presidente», «durante la \
 pandemia») a un rango de meses. Usa la búsqueda web para verificar fechas de inicio y fin, \
 sobre todo si el hecho puede ser reciente: no confíes solo en tu memoria. La consulta es \
-sobre estadísticas del Perú publicadas por el BCRP, salvo que la expresión diga otra cosa.
+sobre estadísticas del Perú publicadas por el BCRP, salvo que la expresión diga otra cosa. Busca con frases cortas: el nombre de la entidad o del evento y «inicio», «fin», «asumió», «terminó».
 Responde SOLO el JSON pedido:
 - desde/hasta en formato AAAA-MM (mes de inicio y de fin, inclusive);
 - si el periodo sigue en curso a la fecha de hoy: en_curso=true y hasta="";
+- «actual» se refiere a quien ejerce o a lo que ocurre HOY (fecha indicada): verifica con \
+noticias recientes quién es y desde qué mes; un cargo interino que ya terminó no es el actual;
 - etiqueta: nombre de la entidad o del evento (p. ej. «Gobierno de …», «Pandemia de COVID-19 en el Perú»), sin el indicador económico de la consulta;
-- fuentes: 1 a 3 páginas consultadas (título y URL);
-- si la expresión es ambigua o no puedes verificarla: resoluble=false y explica en nota.
+- fuentes: 2 o 3 páginas de sitios distintos que consultaste, cada una con las fechas de \
+inicio y fin del hecho que ELLA indica (no la fecha de publicación de la página);
+- si las fuentes no coinciden, la expresión es ambigua o no puedes verificarla: \
+resoluble=false y explica en nota.
+"""
+
+# Segunda consulta, con otra formulación y otra búsqueda: fechas de los dos hitos por
+# separado. Solo se acepta el periodo si ambas coinciden.
+_PERIOD_SYSTEM_CHECK = """\
+Verificas fechas con la búsqueda web. Te dan una expresión que nombra un periodo (un \
+gobierno, un mandato, un evento o una etapa). Busca por separado: (1) el mes y año exactos \
+en que COMENZÓ y (2) el mes y año exactos en que TERMINÓ, o si sigue vigente a la fecha de \
+hoy. Si se refiere a lo «actual», es lo vigente HOY (fecha indicada). El contexto es el \
+Perú, salvo que la expresión diga otra cosa.
+Responde SOLO el JSON pedido: desde/hasta en AAAA-MM (hasta="" y en_curso=true si sigue); \
+etiqueta del periodo; fuentes de sitios distintos con las fechas del hecho que indica cada una (no la de publicación); \
+resoluble=false si no puedes confirmar ambas fechas con fuentes.
 """
 
 
-def _validate_resolution(data: dict, expression: str) -> Optional[ResolvedPeriod]:
+def _parse_resolution(data: dict, expression: str, shape: dict) -> tuple[Optional[ResolvedPeriod], str]:
+    """Valida una respuesta (formato, fechas, coherencia con la forma de la expresión y
+    acuerdo entre las fuentes que cita). Devuelve (periodo, motivo del rechazo)."""
     if not isinstance(data, dict) or not data.get("resoluble"):
-        return None
+        return None, "el modelo no pudo verificar el periodo"
+    today = current_month()
     df = normalize_ym(data.get("desde"))
     ongoing = bool(data.get("en_curso"))
-    dt = current_month() if ongoing else normalize_ym(data.get("hasta"))
-    if not df or not dt:
-        return None
-    today = current_month()
-    if df > today or df < "1900-01":
-        return None
+    raw_to = normalize_ym(data.get("hasta"))
+    if not df or df > today or df < "1900-01":
+        return None, "fecha de inicio inválida"
+    if shape["current"] and not ongoing and raw_to and _month_diff(raw_to, today) > AGREEMENT_MONTHS:
+        # «el actual …» que terminó hace meses: la información está desactualizada.
+        return None, "la expresión pide lo vigente hoy y las fuentes describen un periodo terminado"
+    if shape["open_end"]:
+        dt, ongoing = today, ongoing or shape["current"]
+    else:
+        dt = today if ongoing else raw_to
+    if not dt:
+        return None, "sin fecha de fin"
     dt = min(dt, today)
     if df > dt:
-        return None
-    sources = []
+        return None, "inicio posterior al fin"
+    sources: list[dict] = []
     for s in data.get("fuentes") or []:
         url = str((s or {}).get("url") or "").strip()
-        if url.startswith("http"):
-            sources.append({"title": str(s.get("titulo") or "")[:200], "url": url[:500]})
+        if not url.startswith("http"):
+            continue
+        sources.append({
+            "title": str(s.get("titulo") or "")[:200], "url": url[:500],
+            "desde": normalize_ym(s.get("desde")) or "", "hasta": normalize_ym(s.get("hasta")) or "",
+        })
+    # Fechas de cada fuente citada: la mayoría debe coincidir (± 1 mes) con el periodo
+    # propuesto; si discrepan tantas como coinciden, no hay verificación.
+    agree, disagree = 0, []
+    for s in sources:
+        bad = ""
+        if s["desde"] and _month_diff(s["desde"], df) > AGREEMENT_MONTHS:
+            bad = f"las fuentes no coinciden en el inicio ({s['desde']} frente a {df})"
+        elif (not shape["open_end"] and not ongoing and s["hasta"]
+              and _month_diff(s["hasta"], dt) > AGREEMENT_MONTHS):
+            bad = f"las fuentes no coinciden en el fin ({s['hasta']} frente a {dt})"
+        if bad:
+            disagree.append(bad)
+        elif s["desde"]:
+            agree += 1
+    if disagree and len(disagree) >= agree:
+        return None, disagree[0]
+    sources = [s for s in sources if not (
+        s["desde"] and _month_diff(s["desde"], df) > AGREEMENT_MONTHS)]
     try:
         confidence = float(data.get("confianza") or 0.0)
     except (TypeError, ValueError):
@@ -614,9 +797,15 @@ def _validate_resolution(data: dict, expression: str) -> Optional[ResolvedPeriod
         date_to=dt,
         label="".join(ch for ch in str(data.get("etiqueta") or expression) if ch.isprintable())[:160],
         ongoing=ongoing,
+        open_end=shape["open_end"],
         sources=sources[:3],
         confidence=max(0.0, min(1.0, confidence)),
-    )
+    ), ""
+
+
+def _validate_resolution(data: dict, expression: str) -> Optional[ResolvedPeriod]:
+    """Compatibilidad: validación de UNA respuesta (sin verificación cruzada)."""
+    return _parse_resolution(data, expression, expression_shape(expression))[0]
 
 
 def _usage(response: Any) -> dict[str, int]:
@@ -633,9 +822,15 @@ def _usage(response: Any) -> dict[str, int]:
 
 
 def _response_sources(response: Any) -> list[dict]:
-    """Citas URL que la herramienta web_search adjunta a la respuesta."""
+    """Páginas que la herramienta web_search consultó de verdad: fuentes de la acción de
+    búsqueda (``include=web_search_call.action.sources``) y citas URL del mensaje."""
     out: list[dict] = []
     for item in getattr(response, "output", None) or []:
+        action = getattr(item, "action", None)
+        for src in getattr(action, "sources", None) or []:
+            url = getattr(src, "url", None) or (src.get("url") if isinstance(src, dict) else None)
+            if url:
+                out.append({"title": str(getattr(src, "title", "") or "")[:200], "url": str(url)})
         for part in getattr(item, "content", None) or []:
             for ann in getattr(part, "annotations", None) or []:
                 url = getattr(ann, "url", None)
@@ -644,81 +839,133 @@ def _response_sources(response: Any) -> list[dict]:
     return out
 
 
-async def _llm_resolve(expression: str, query_text: str) -> tuple[Optional[ResolvedPeriod], dict]:
-    """Una llamada al LLM con búsqueda web; si la herramienta falla, sin ella."""
+def _clean_url(url: str) -> str:
+    return re.sub(r"[?&]utm_source=openai$", "", str(url))
+
+
+async def _web_query(system: str, user: str) -> tuple[dict, list[dict], dict]:
+    """Una consulta con búsqueda web obligatoria y salida estructurada estricta.
+    Devuelve (JSON, páginas consultadas, uso)."""
     from app.nlq.llm_orchestrator import get_openai_client, openai_model
 
     client = get_openai_client()
-    user = (
-        f"Fecha de hoy: {date.today().isoformat()}\n"
-        f"Expresión temporal: «{expression}»\n"
-        f"Consulta completa del usuario: «{query_text.strip()}»"
-    )
     model = os.getenv("OPENAI_PERIOD_MODEL", "").strip() or openai_model()
     fmt = {"type": "json_schema", "name": "periodo_entidad", "schema": _PERIOD_SCHEMA, "strict": True}
-    try:
-        response = await client.responses.create(
-            model=model,
-            tools=[{"type": "web_search", "search_context_size": "low"}],
-            tool_choice="required",  # verificar con la web, no solo con la memoria del modelo
-            input=[
-                {"role": "system", "content": _PERIOD_SYSTEM},
-                {"role": "user", "content": user},
-            ],
-            text={"format": fmt},
-            timeout=float(os.getenv("OPENAI_WEB_SEARCH_TIMEOUT_S", "45")),
-        )
-        data = json.loads(getattr(response, "output_text", "") or "{}")
-        period = _validate_resolution(data, expression)
-        if period is not None:
-            period.method = "web"
-            if not period.sources:
-                period.sources = _response_sources(response)[:3]
-            if not period.sources:
-                # Sin fuentes no hay verificación: no se usa ni se guarda en la caché.
-                warn(f"Periodo «{expression}» sin fuentes verificables; se pedirá el rango.")
-                period = None
-        return period, _usage(response)
-    except Exception as exc:
-        from app.nlq.llm_orchestrator import is_provider_error
-
-        if is_provider_error(exc):
-            raise
-        warn(f"Resolución de periodo con búsqueda web no disponible ({type(exc).__name__}); "
-             "se intenta sin ella.")
-    response = await client.chat.completions.create(
+    response = await client.responses.create(
         model=model,
+        tools=[{"type": "web_search",
+                "search_context_size": os.getenv("PERIOD_SEARCH_CONTEXT", "medium")}],
+        tool_choice="required",  # verificar con la web, no solo con la memoria del modelo
+        include=["web_search_call.action.sources"],
         temperature=0,
-        max_tokens=400,
-        messages=[
-            {"role": "system", "content": _PERIOD_SYSTEM},
-            {"role": "user", "content": user},
-        ],
-        response_format={"type": "json_schema", "json_schema": {
-            "name": "periodo_entidad", "schema": _PERIOD_SCHEMA, "strict": True,
-        }},
+        input=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+        text={"format": fmt},
+        timeout=float(os.getenv("OPENAI_WEB_SEARCH_TIMEOUT_S", "45")),
     )
-    data = json.loads(response.choices[0].message.content or "{}")
-    period = _validate_resolution(data, expression)
-    if period is not None and period.ongoing:
-        # Sin búsqueda web no se acepta un periodo en curso: la memoria del modelo no
-        # sabe quién gobierna hoy.
-        period = None
-    if period is not None:
-        period.method = "modelo"
-    return period, _usage(response)
+    try:
+        data = json.loads(getattr(response, "output_text", "") or "{}")
+    except json.JSONDecodeError:
+        data = {}
+    return data, _response_sources(response), _usage(response)
+
+
+def _independent_domains(sources: list[dict]) -> list[str]:
+    return list(dict.fromkeys(d for d in (source_domain(s.get("url", "")) for s in sources) if d))
+
+
+async def _llm_resolve(expression: str, query_text: str, *,
+                       bounds: Optional[tuple[str, str]] = None) -> tuple[Optional[ResolvedPeriod], dict]:
+    """Dos consultas web independientes en paralelo (misma latencia que una).
+
+    Se acepta el periodo solo si: (1) cada respuesta es válida y las fechas de las
+    fuentes que cita coinciden (± 1 mes); (2) la búsqueda consultó páginas de al menos
+    ``MIN_INDEPENDENT_SOURCES`` dominios distintos; (3) las dos respuestas coinciden en
+    el inicio y, si el periodo está cerrado, en el fin (± 1 mes); (4) si la consulta fija
+    un año para el evento («El Niño costero de 2017»), el periodo lo toca. Si algo falla,
+    no se adivina: se devuelve None con el motivo en ``uso["motivo"]``.
+    """
+    shape = expression_shape(expression)
+    # Solo la expresión y la fecha de hoy: con la consulta completa («qué pasó con el
+    # dólar durante …») la búsqueda se desviaba hacia noticias del indicador.
+    tail = f"Fecha de hoy: {date.today().isoformat()}"
+    user_a = f"Expresión temporal: «{expression}»\n{tail}"
+    user_b = f"Fechas de inicio y de fin de: «{expression}»\n{tail}"
+    usage: dict = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+    results = await asyncio.gather(
+        _web_query(_PERIOD_SYSTEM, user_a), _web_query(_PERIOD_SYSTEM_CHECK, user_b),
+        return_exceptions=True,
+    )
+    parsed: list[ResolvedPeriod] = []
+    consulted: list[dict] = []
+    reason = ""
+    for res in results:
+        if isinstance(res, BaseException):
+            from app.nlq.llm_orchestrator import is_provider_error
+
+            if is_provider_error(res):
+                raise res
+            reason = reason or f"búsqueda web no disponible ({type(res).__name__})"
+            continue
+        data, pages, u = res
+        for k in usage:
+            usage[k] += int(u.get(k, 0) or 0)
+        usage["web_calls"] = usage.get("web_calls", 0) + 1
+        period, why = _parse_resolution(data, expression, shape)
+        if period is None:
+            reason = reason or why
+            continue
+        consulted.extend(pages)
+        parsed.append(period)
+    if len(parsed) < 2:
+        usage["motivo"] = reason or "no se obtuvieron dos verificaciones"
+        return None, usage
+    a, b = parsed
+    if _month_diff(a.date_from, b.date_from) > AGREEMENT_MONTHS:
+        usage["motivo"] = f"las dos búsquedas no coinciden en el inicio ({a.date_from} y {b.date_from})"
+        return None, usage
+    if not shape["open_end"]:
+        if a.ongoing != b.ongoing:
+            usage["motivo"] = "las dos búsquedas no coinciden en si el periodo sigue en curso"
+            return None, usage
+        if not a.ongoing and _month_diff(a.date_to, b.date_to) > AGREEMENT_MONTHS:
+            usage["motivo"] = f"las dos búsquedas no coinciden en el fin ({a.date_to} y {b.date_to})"
+            return None, usage
+    # Páginas consultadas de verdad (no solo las que el modelo dice haber leído).
+    pages = [{"title": p["title"], "url": _clean_url(p["url"])} for p in consulted]
+    cited = [s for p in parsed for s in p.sources]
+    domains = _independent_domains(pages or cited)
+    if len(domains) < MIN_INDEPENDENT_SOURCES:
+        usage["motivo"] = f"menos de {MIN_INDEPENDENT_SOURCES} fuentes independientes"
+        return None, usage
+    if bounds and (a.date_to < bounds[0] or a.date_from > bounds[1]):
+        usage["motivo"] = f"el periodo resuelto ({a.date_from}–{a.date_to}) no toca el año pedido"
+        return None, usage
+    by_domain: dict[str, dict] = {}
+    for s in cited + pages:
+        by_domain.setdefault(source_domain(s.get("url", "")), {"title": s.get("title", ""),
+                                                               "url": _clean_url(s.get("url", ""))})
+    a.sources = [v for k, v in by_domain.items() if k][:4]
+    a.method = "web"
+    a.checks = {"dominios": domains[:8], "segunda_consulta": {"desde": b.date_from, "hasta": b.date_to},
+                "version": RESOLVER_VERSION}
+    return a, usage
 
 
 async def resolve_entity_period(
-    expression: str, query_text: str = "", *, llm_available: Optional[bool] = None
+    expression: str, query_text: str = "", *, llm_available: Optional[bool] = None,
+    bounds: Optional[tuple[str, str]] = None,
 ) -> tuple[Optional[ResolvedPeriod], dict]:
     """Rango de meses de una expresión que depende de una entidad o evento.
 
-    Orden: caché persistente → LLM con búsqueda web (y se guarda) → None. Devuelve
-    también el uso de tokens de la llamada (vacío si vino de la caché).
+    Orden: caché persistente (de esta versión del resolvedor) → dos consultas web
+    independientes que deben coincidir (y se guarda) → None. Devuelve también el uso de
+    tokens (vacío si vino de la caché) y, si no se resolvió, ``uso["motivo"]``.
     """
     usage: dict = {}
-    cached = await cache_get(expression)
+    entry = await _cache_entry(expression)
+    if entry and entry.get("unresolved"):
+        return None, {"motivo": f"{entry.get('motivo') or 'sin verificar'} (verificado hace poco)"}
+    cached = await cache_get(expression) if entry else None
     if cached is not None:
         cached.method = "cache"
         return cached, usage
@@ -727,15 +974,20 @@ async def resolve_entity_period(
 
         llm_available = is_openai_available()
     if not llm_available:
-        return None, usage
+        return None, {"motivo": "sin LLM ni caché"}
     t0 = time.monotonic()
     try:
-        period, usage = await _llm_resolve(expression, query_text or expression)
+        period, usage = await _llm_resolve(expression, query_text or expression, bounds=bounds)
     except Exception as exc:
         warn(f"No se pudo resolver el periodo «{expression}»: {type(exc).__name__}: {exc}")
-        return None, usage
-    debug(f"Periodo «{expression}» → {period and (period.date_from, period.date_to)} "
-          f"en {int((time.monotonic() - t0) * 1000)} ms")
-    if period is not None:
+        return None, {**usage, "motivo": f"error al consultar ({type(exc).__name__})"}
+    ms = int((time.monotonic() - t0) * 1000)
+    if period is None:
+        warn(f"Periodo «{expression}» sin verificar ({usage.get('motivo')}); se pedirá el rango.")
+        if usage.get("web_calls"):
+            await cache_put_unresolved(expression, str(usage.get("motivo") or ""))
+    else:
+        debug(f"Periodo «{expression}» → {period.date_from}..{period.date_to} en {ms} ms "
+              f"({len(period.checks.get('dominios', []))} dominios)")
         await cache_put(period)
     return period, usage

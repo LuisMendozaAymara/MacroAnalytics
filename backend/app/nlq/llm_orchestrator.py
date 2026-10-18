@@ -22,6 +22,7 @@ sola petición. El cortocircuito de OpenAI (RNF03) degrada todo al modo sin LLM.
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import time
 from dataclasses import dataclass, field
@@ -204,12 +205,13 @@ def usage_from_response(response: Any) -> dict[str, int]:
     }
 
 
-def _add_usage(acc: dict[str, int], usage: dict[str, int] | None) -> None:
-    if not usage:
+def _add_usage(acc: dict[str, int], usage: dict | None) -> None:
+    if not usage or not int(usage.get("total_tokens", 0) or 0):
         return
     for k in ("prompt_tokens", "completion_tokens", "total_tokens"):
         acc[k] = acc.get(k, 0) + int(usage.get(k, 0) or 0)
-    acc["calls"] = acc.get("calls", 0) + 1
+    # La resolución de un periodo hace dos consultas web en paralelo.
+    acc["calls"] = acc.get("calls", 0) + int(usage.get("web_calls", 0) or 1)
 
 
 def _log_openai_error(exc: Exception) -> None:
@@ -443,25 +445,46 @@ async def _resolve_period(frame, query_text: str, llm: bool, tokens: dict, trace
     p = frame.period
     if not p.expression or p.source != "pendiente":
         return
-    resolved, usage = await resolve_entity_period(p.expression, query_text, llm_available=llm)
-    if usage:
-        _add_usage(tokens, usage)
+    resolved, usage = await resolve_entity_period(
+        p.expression, query_text, llm_available=llm, bounds=p.fallback,
+    )
+    _add_usage(tokens, usage)
     if resolved is None:
+        motivo = str((usage or {}).get("motivo") or "")
+        trace["periodo"] = {"expresion": p.expression, "resuelto": False, "motivo": motivo}
+        if p.fallback is not None:
+            # El evento no se verificó, pero el usuario escribió su año: ese es el periodo.
+            p.date_from, p.date_to = p.fallback
+            p.explicit, p.source = True, "reglas"
+            trace["periodo"]["usado"] = "año de la consulta"
+            return
         p.source = "sin_resolver"
+        p.unresolved_reason = motivo
         return
-    p.date_from, p.date_to = resolved.date_from, resolved.date_to
+    df, dt = resolved.date_from, resolved.date_to
+    if p.fallback is not None:
+        # El año que escribió el usuario acota el evento («la pandemia en 2020»).
+        df, dt = max(df, p.fallback[0]), min(dt, p.fallback[1])
+    p.date_from, p.date_to = df, dt
     p.resolved = resolved
     p.explicit = True
     p.source = "cache" if resolved.method == "cache" else "api"
     trace["periodo"] = {
         "expresion": p.expression, "desde": p.date_from, "hasta": p.date_to,
         "etiqueta": resolved.label, "metodo": resolved.method, "fuentes": resolved.sources,
+        "verificacion": resolved.checks,
     }
 
 
-def _concept_clarification(frame, concepts, *, used_llm: bool) -> ClarificationNeeded | None:
+def _concept_clarification(frame, concepts, *, used_llm: bool,
+                           llm_selection: bool = False) -> ClarificationNeeded | None:
     """Aclaración si el (único) concepto es ambiguo, no existe por departamento o si
-    ningún concepto se pudo resolver."""
+    ningún concepto se pudo resolver.
+
+    Con selección por LLM (``llm_selection``), que el ranker de metadatos no tenga una
+    lectura dominante NO basta para preguntar: el LLM elige entre las candidatas
+    recuperadas y solo si no elige ninguna se ofrecen opciones (ver ``plan_query``).
+    """
     p = frame.period
     if len(concepts) == 1 and concepts[0].status in ("ambiguous", "unsupported"):
         cc = concepts[0]
@@ -471,6 +494,8 @@ def _concept_clarification(frame, concepts, *, used_llm: bool) -> ClarificationN
                 frame.query, options, interpretation=cc.note, question=cc.question,
                 used_llm=used_llm,
             )
+    if llm_selection and any(cc.candidates for cc in concepts):
+        return None
     if concepts and all(not cc.pick for cc in concepts):
         cc = concepts[0]
         if not cc.options:
@@ -502,7 +527,8 @@ def _period_clarification(frame, outcome: OrchestrationResult) -> ClarificationN
         [option],
         interpretation=(
             f"Para el periodo «{expr}» necesito sus fechas: no las guardo en el sistema y "
-            "ahora no puedo verificarlas con la búsqueda web."
+            "ahora no puedo verificarlas con la búsqueda web"
+            + (f" ({frame.period.unresolved_reason})." if frame.period.unresolved_reason else ".")
         ),
         question=(
             f"¿Qué rango de fechas corresponde a «{expr}»? Escribe tu consulta con el "
@@ -565,7 +591,8 @@ async def plan_query(
     concepts = retrieval.concepts
 
     used_llm = frame.source == "llm"
-    clar = _concept_clarification(frame, concepts, used_llm=used_llm)
+    llm_selection = llm and is_openai_available() and frame.source == "llm"
+    clar = _concept_clarification(frame, concepts, used_llm=used_llm, llm_selection=llm_selection)
     if clar is not None:
         clar.openai_tokens = tokens
         return clar
@@ -573,7 +600,7 @@ async def plan_query(
     # Etapa 3 — selección (solo entre candidatas).
     t = time.monotonic()
     selection = None
-    if llm and is_openai_available() and frame.source == "llm":
+    if llm_selection:
         try:
             selection = await select_with_llm(frame, concepts, context=retrieval.context)
             _add_usage(tokens, selection.usage)
@@ -637,13 +664,21 @@ async def plan_query(
     if selection.justifications and any(selection.justifications):
         trace["justificaciones"] = selection.justifications
     outcome.trace = trace
-    await _log_retrieval(query_text, retrieval)
+    # En segundo plano: guardar la traza abre una conexión a la BD (~3 s con el pooler
+    # remoto) y no cambia el plan.
+    if retrieval.rag_docs:
+        task = asyncio.create_task(_log_retrieval(query_text, retrieval))
+        _BACKGROUND.add(task)  # referencia fuerte hasta que termine
+        task.add_done_callback(_BACKGROUND.discard)
     debug(
         f"Plan: {outcome.series} {outcome.date_from}→{outcome.date_to} {outcome.analysis_type} "
         f"(marco={frame.source}, selección={'llm' if selection.used_llm else 'ranker'}, "
-        f"{trace['etapas_ms']['total']} ms)"
+        f"{trace['etapas_ms']['total']} ms; etapas {trace['etapas_ms']}; búsqueda {trace.get('recuperacion')})"
     )
     return outcome
+
+
+_BACKGROUND: set = set()
 
 
 async def _log_retrieval(query_text: str, retrieval) -> None:

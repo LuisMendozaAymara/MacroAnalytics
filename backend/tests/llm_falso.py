@@ -5,7 +5,11 @@ Responde según el nombre del JSON Schema pedido (salidas estructuradas):
 - ``marco_consulta`` → etapa de comprensión (``QueryFrame``);
 - ``seleccion_series`` → etapa de selección (recibe el esquema con el ``enum`` de
   candidatas y puede elegir con una función);
-- ``periodo_entidad`` (Responses API con ``web_search``) → resolución de periodos.
+- ``periodo_entidad`` (Responses API con ``web_search``) → resolución de periodos. El
+  resolvedor hace dos consultas independientes: ``period`` puede ser un dict (misma
+  respuesta para ambas), una lista (una respuesta por llamada, en orden) o una función
+  que recibe los argumentos de la llamada. ``period_pages`` son las páginas que la
+  búsqueda «consultó» (``web_search_call.action.sources``).
 
 Cada llamada queda registrada en ``calls`` (tipo, mensajes y esquema) para verificar,
 por ejemplo, que el prompt no lleva códigos de series o que hubo como máximo dos
@@ -50,11 +54,17 @@ class FakeOpenAI:
 
     def __init__(self, *, frame: Optional[dict] = None,
                  selection: Union[dict, Selector, None] = None,
-                 period: Optional[dict] = None, period_error: Optional[Exception] = None):
+                 period: Union[dict, list, Callable, None] = None,
+                 period_error: Optional[Exception] = None,
+                 period_pages: Optional[list[str]] = None):
         self.frame = frame
         self.selection = selection
         self.period = period
         self.period_error = period_error
+        self.period_pages = period_pages if period_pages is not None else [
+            "https://fuente-uno.org/periodo", "https://www.fuente-dos.gob.pe/nota",
+        ]
+        self._period_i = 0
         self.calls: list[dict[str, Any]] = []
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._chat))
         self.responses = SimpleNamespace(create=self._responses)
@@ -87,13 +97,21 @@ class FakeOpenAI:
 
     async def _responses(self, **kw):
         self.calls.append({"kind": "periodo_entidad_web", "tools": kw.get("tools"),
-                           "input": kw.get("input")})
+                           "input": kw.get("input"), "include": kw.get("include")})
         if self.period_error is not None:
             raise self.period_error
-        if self.period is None:
+        data = self.period
+        if callable(data):
+            data = data(kw)
+        elif isinstance(data, list):
+            data = data[min(self._period_i, len(data) - 1)]
+            self._period_i += 1
+        if data is None:
             raise AssertionError("sin respuesta simulada para el periodo")
-        return SimpleNamespace(output_text=json.dumps(self.period, ensure_ascii=False),
-                               output=[], usage=_usage(50))
+        search = SimpleNamespace(type="web_search_call", action=SimpleNamespace(
+            type="search", sources=[SimpleNamespace(url=u, title="") for u in self.period_pages]))
+        return SimpleNamespace(output_text=json.dumps(data, ensure_ascii=False),
+                               output=[search], usage=_usage(50))
 
     async def _embeddings(self, **kw):
         raise AssertionError("las pruebas no usan embeddings")
@@ -126,6 +144,14 @@ def first_candidates(enum: list[str], user: str) -> dict:
             rows += 1
     return {"selecciones": selecciones, "tipo_analisis": "", "explicacion": "Selección simulada.",
             "aclarar": False, "concepto_a_aclarar": -1}
+
+
+def sin_fechas_en_cache(path) -> bool:
+    """La caché de periodos (archivo) no guarda ninguna fecha: a lo sumo, entradas de
+    «no verificado» de corta duración."""
+    if not path.exists():
+        return True
+    return all(v.get("unresolved") for v in json.loads(path.read_text(encoding="utf-8")).values())
 
 
 def install(monkeypatch, client: FakeOpenAI) -> FakeOpenAI:

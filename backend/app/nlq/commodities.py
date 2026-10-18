@@ -19,6 +19,7 @@ _QUOTE_HINTS = (
     "cotizacion", "cotizaciones", "precio internacional", "precios internacionales",
     "precio del", "precio de", "precios del", "precios de", "cotiza", "lme", "lbma",
     "mercados internacionales", "mercado internacional", "bolsa de metales",
+    "mercado mundial", "mercados mundiales", "cuesta", "cuestan", "costo del", "costo de",
 )
 _PRODUCTION_HINTS = (
     "produccion", "volumen", "toneladas", "extraccion", "producido", "produjo", "produjeron",
@@ -28,7 +29,10 @@ _REGIONAL_RE = re.compile(
     r"\b(region|regiones|regionez|regioon|departamento|departamentos|regional|regionales|"
     r"departamental|departamentales|desagregad\w*)\b"
 )
-_QUOTE_WORDS = frozenset({"precio", "cotizacion", "cotiza", "lme", "lbma", "internacional", "mercado"})
+_QUOTE_WORDS = frozenset({
+    "precio", "cotizacion", "cotiza", "lme", "lbma", "internacional", "mercado", "mundial",
+    "cuesta", "cuestan", "costo", "vale", "valen",
+})
 _PRODUCTION_WORDS = frozenset({
     "produccion", "volumen", "tonelada", "extraccion", "producido", "nacional", "minera",
     "minero", "mineria", "extraido",
@@ -159,11 +163,15 @@ def quote_series(root: str, frequency: Optional[str] = None) -> Optional[str]:
 def production_series(root: str) -> Optional[str]:
     """Producción nacional de un producto (serie de referencia del catálogo)."""
     label = commodity_label(root)
-    for r in sr.rank(f"produccion {label}", limit=15):
+    found: list = []
+    for r in sr.rank(f"produccion {label}", limit=40):
         f = sr.get_index().features.get(r.code)
         if f and "produccion" in f.group_toks and root in f.name_toks and not f.departments:
-            return r.code
-    return None
+            found.append(f)
+    # Primero la serie nacional (Geografía PE); el «Total» de un cuadro por departamentos
+    # (Geografía RE) solo si no hay otra.
+    best = next((f for f in found if not f.regional), found[0] if found else None)
+    return best.code if best else None
 
 
 def reading_series(text: str, reading: str, frequency: Optional[str] = None) -> Optional[str]:

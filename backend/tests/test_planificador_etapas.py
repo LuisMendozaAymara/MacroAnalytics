@@ -25,6 +25,7 @@ def cache_temporal(tmp_path, monkeypatch):
     """Caché de periodos aislada en un archivo temporal (sin BD)."""
     monkeypatch.setattr(temporal, "CACHE_DIR", tmp_path)
     monkeypatch.setattr(temporal, "CACHE_FILE", tmp_path / "periodos.json")
+    monkeypatch.setattr(temporal, "_MEMO", {})  # sin copia en memoria entre pruebas
     return tmp_path / "periodos.json"
 
 
@@ -42,7 +43,8 @@ def _plan(texto: str):
 def _periodo_web(desde="2016-07", hasta="2018-03", en_curso=False, etiqueta="Gobierno de prueba"):
     return {"resoluble": True, "etiqueta": etiqueta, "desde": desde, "hasta": hasta,
             "en_curso": en_curso, "confianza": 0.9,
-            "fuentes": [{"titulo": "Fuente", "url": "https://ejemplo.org/gobierno"}], "nota": ""}
+            "fuentes": [{"titulo": "Fuente", "url": "https://ejemplo.org/gobierno",
+                         "desde": desde, "hasta": hasta}], "nota": ""}
 
 
 # ---------------------------------------------------------------------------
@@ -150,7 +152,9 @@ def test_periodo_de_gobierno_se_resuelve_con_busqueda_web_y_se_cachea(monkeypatc
     assert (r.date_from, r.date_to) == ("2016-07", "2018-03")
     assert r.period_explicit and "ejemplo.org" in (r.period_note or "")
     web = [c for c in fake.calls if c["kind"] == "periodo_entidad_web"]
-    assert len(web) == 1 and web[0]["tools"][0]["type"] == "web_search"
+    # Dos consultas independientes (en paralelo) que deben coincidir.
+    assert len(web) == 2 and all(w["tools"][0]["type"] == "web_search" for w in web)
+    assert all("web_search_call.action.sources" in (w["include"] or []) for w in web)
     assert r.trace["periodo"]["metodo"] == "web"
     guardado = json.loads(cache_temporal.read_text(encoding="utf-8"))
     assert any(v["date_from"] == "2016-07" for v in guardado.values())
@@ -196,7 +200,7 @@ def test_periodo_invalido_del_modelo_se_descarta(monkeypatch, cache_temporal):
     llm_falso.install(monkeypatch, llm_falso.FakeOpenAI(period=_periodo_web(futuro, futuro)))
     periodo, _ = asyncio.run(temporal.resolve_entity_period("durante el próximo gobierno"))
     assert periodo is None
-    assert not cache_temporal.exists()
+    assert llm_falso.sin_fechas_en_cache(cache_temporal)
 
 
 def test_sin_llm_ni_cache_se_pregunta_el_rango(sin_openai, cache_temporal):
@@ -311,6 +315,30 @@ def test_embeddings_de_los_conceptos_en_una_sola_peticion(monkeypatch):
         ["tipo de cambio", "inflación", "reservas"], context_query="pregunta completa"))
     assert len(lotes) == 1 and lotes[0][-1] == "pregunta completa"
     assert len(codes) == 3 and all(codes)  # BM25 sigue aportando aunque el denso no traiga nada
+
+
+def test_busquedas_de_series_y_contexto_van_en_paralelo(monkeypatch):
+    """Cada búsqueda densa abre su conexión a la BD: la del contexto (glosario y
+    metodología) no debe esperar a las de los conceptos."""
+    from app.nlq import retrieval_plan
+
+    activas, maximo = [0], [0]
+
+    async def embed(texts):
+        return [[0.0] * 4 for _ in texts]
+
+    async def por_vector(v, **k):
+        activas[0] += 1
+        maximo[0] = max(maximo[0], activas[0])
+        await asyncio.sleep(0.01)
+        activas[0] -= 1
+        return [], 10
+
+    monkeypatch.setattr(rag, "is_rag_available", lambda: True)
+    monkeypatch.setattr(rag, "embed_queries", embed)
+    monkeypatch.setattr(rag, "retrieve_by_vector", por_vector)
+    asyncio.run(retrieval_plan.hybrid_codes(["tipo de cambio", "inflación"], context_query="pregunta"))
+    assert maximo[0] == 3
 
 
 def test_embeddings_repetidos_salen_de_la_cache(monkeypatch):
