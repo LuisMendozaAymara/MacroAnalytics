@@ -169,8 +169,9 @@ def _engine_kwargs(parts: SplitResult) -> dict:
             pool_size=_env_int("DB_POOL_SIZE", 5),
             max_overflow=_env_int("DB_MAX_OVERFLOW", 5),
             pool_timeout=_env_int("DB_POOL_TIMEOUT_S", 15),
-            # Se reciclan antes de que el pooler o un balanceador corten la conexión inactiva.
-            pool_recycle=_env_int("DB_POOL_RECYCLE_S", 300),
+            # Edad máxima de una conexión: reabrirla cuesta ~1–4 s con el pooler remoto, así
+            # que se recicla con poca frecuencia; las inactivas se validan con un ping.
+            pool_recycle=_env_int("DB_POOL_RECYCLE_S", 1800),
             # LIFO: se reutiliza la conexión más reciente (caliente); las demás envejecen
             # y se reciclan, así el pool no retiene conexiones de más.
             pool_use_lifo=True,
@@ -225,9 +226,20 @@ def _on_checkout(dbapi_connection, connection_record, connection_proxy) -> None:
     last = connection_record.info.get("checkin_at")
     if last is not None and time.monotonic() - last > _PING_IDLE_S:
         try:
-            dbapi_connection.ping()
+            _light_ping(dbapi_connection)
         except Exception as error:
             raise exc.DisconnectionError(f"Ping fallido ({type(error).__name__}).") from error
+
+
+def _light_ping(dbapi_connection) -> None:
+    """Ping de una sola ida y vuelta (protocolo simple, sin sentencia preparada ni
+    transacción explícita). El ping de SQLAlchemy hace BEGIN + «;» + ROLLBACK."""
+    raw = getattr(dbapi_connection, "driver_connection", None)
+    await_ = getattr(dbapi_connection, "await_", None)
+    if raw is None or await_ is None or not hasattr(raw, "execute"):
+        dbapi_connection.ping()
+        return
+    await_(raw.execute(";"))
 
 
 _DISCONNECT_HINTS = (
