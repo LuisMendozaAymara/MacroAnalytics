@@ -1,10 +1,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import ssl
+import time
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
+from typing import AsyncGenerator, Awaitable, Callable, TypeVar
 from urllib.parse import SplitResult, parse_qsl, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
 
@@ -15,7 +17,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.pool import NullPool
-from sqlalchemy import text
+from sqlalchemy import event, exc, text
 
 from app.core.runtime_log import debug, warn
 
@@ -109,6 +111,10 @@ def _build_connect_args(parts: SplitResult, pooler: bool) -> dict:
     # y usar nombres únicos (asyncpg + Supabase pooler 6543).
     if pooler:
         connect_args["statement_cache_size"] = 0
+        # Caché de sentencias preparadas del adaptador de SQLAlchemy (distinta de la de
+        # asyncpg): con un pool local la conexión vive entre transacciones y pgBouncer
+        # puede asignar otra conexión de servidor, donde la sentencia ya no existe.
+        connect_args["prepared_statement_cache_size"] = 0
         connect_args["prepared_statement_name_func"] = (
             lambda: f"__asyncpg_{uuid4().hex}__"
         )
@@ -125,31 +131,146 @@ def _uses_transaction_pooler(parts: SplitResult) -> bool:
     )
 
 
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name, str(default)))
+    except ValueError:
+        return default
+
+
+# Modo de verificación de conexiones al sacarlas del pool (DB_POOL_PRE_PING):
+#   idle   (defecto) → solo se verifican las que estuvieron inactivas más de
+#                      DB_POOL_PING_IDLE_S segundos (las recién usadas no pagan el ping);
+#   always → pool_pre_ping de SQLAlchemy en cada préstamo (BEGIN + «;» + ROLLBACK:
+#            varias idas y vueltas por consulta a través del pooler remoto);
+#   off    → sin verificación (solo pool_recycle y el reintento de run_with_retry).
+_PRE_PING_MODE = os.getenv("DB_POOL_PRE_PING", "idle").strip().lower()
+_PING_IDLE_S = float(os.getenv("DB_POOL_PING_IDLE_S", "30"))
+
+
 def _engine_kwargs(parts: SplitResult) -> dict:
     """
     Configuración completa del engine según el destino, decidida en un solo lugar
     para que connect_args y pool no puedan quedar desalineados.
-    Con el pooler de Supabase (pgBouncer, modo transaction) usamos NullPool: el
-    pooler ya reutiliza conexiones y un pool local retendría conexiones que
-    pgBouncer reasigna entre clientes.
+
+    Con el pooler de Supabase (pgBouncer, modo transaction) antes se usaba NullPool:
+    cada acceso abría una conexión TLS nueva (~1–3 s a través del pooler remoto) y una
+    consulta con LLM abría ~8. Ahora se mantiene un pool local pequeño de conexiones
+    al pooler: es compatible con el modo transaction porque toda sentencia se prepara y
+    ejecuta dentro de la misma transacción (nombres únicos, sin caché de sentencias en
+    asyncpg ni en el adaptador de SQLAlchemy). ``DB_POOL=null`` restablece NullPool.
     """
     pooler = _uses_transaction_pooler(parts)
     kwargs: dict = {"echo": False, "connect_args": _build_connect_args(parts, pooler)}
-    if pooler:
+    if os.getenv("DB_POOL", "").strip().lower() == "null":
         kwargs["poolclass"] = NullPool
     else:
-        kwargs.update(pool_pre_ping=True, pool_size=5, max_overflow=10)
+        kwargs.update(
+            pool_size=_env_int("DB_POOL_SIZE", 5),
+            max_overflow=_env_int("DB_MAX_OVERFLOW", 5),
+            pool_timeout=_env_int("DB_POOL_TIMEOUT_S", 15),
+            # Se reciclan antes de que el pooler o un balanceador corten la conexión inactiva.
+            pool_recycle=_env_int("DB_POOL_RECYCLE_S", 300),
+            # LIFO: se reutiliza la conexión más reciente (caliente); las demás envejecen
+            # y se reciclan, así el pool no retiene conexiones de más.
+            pool_use_lifo=True,
+            pool_pre_ping=_PRE_PING_MODE == "always",
+        )
 
     debug(
         f"Destino BD: {parts.hostname or 'local'} | "
         f"SSL: {'sí' if 'ssl' in kwargs['connect_args'] else 'no'} | "
-        f"pooler: {'sí' if pooler else 'no'}"
+        f"pooler: {'sí' if pooler else 'no'} | "
+        f"pool: {'NullPool' if 'poolclass' in kwargs else 'QueuePool'}"
     )
     return kwargs
 
 
 DATABASE_URL, _url_parts = _normalize_db_url(_RAW_DATABASE_URL)
 engine = create_async_engine(DATABASE_URL, **_engine_kwargs(_url_parts))
+
+
+def _running_loop_id() -> int | None:
+    try:
+        return id(asyncio.get_running_loop())
+    except RuntimeError:
+        return None
+
+
+@event.listens_for(engine.sync_engine, "connect")
+def _on_connect(dbapi_connection, connection_record) -> None:
+    connection_record.info["loop_id"] = _running_loop_id()
+
+
+@event.listens_for(engine.sync_engine, "checkin")
+def _on_checkin(dbapi_connection, connection_record) -> None:
+    connection_record.info["checkin_at"] = time.monotonic()
+
+
+@event.listens_for(engine.sync_engine, "checkout")
+def _on_checkout(dbapi_connection, connection_record, connection_proxy) -> None:
+    """Descarta conexiones que no sirven antes de entregarlas.
+
+    - Conexión creada en OTRO bucle de eventos (p. ej. scripts que llaman varias veces a
+      ``asyncio.run``): asyncpg no puede usarla en el bucle actual.
+    - Conexión inactiva más de ``DB_POOL_PING_IDLE_S`` (modo ``idle``): un ping la valida;
+      si el pooler la cerró, se reemplaza.
+    ``DisconnectionError`` hace que el pool la invalide y pruebe con otra (hasta 3 veces).
+    """
+    loop_id = _running_loop_id()
+    if connection_record.info.get("loop_id") not in (None, loop_id):
+        raise exc.DisconnectionError("Conexión creada en otro bucle de eventos.")
+    if _PRE_PING_MODE != "idle":
+        return
+    last = connection_record.info.get("checkin_at")
+    if last is not None and time.monotonic() - last > _PING_IDLE_S:
+        try:
+            dbapi_connection.ping()
+        except Exception as error:
+            raise exc.DisconnectionError(f"Ping fallido ({type(error).__name__}).") from error
+
+
+_DISCONNECT_HINTS = (
+    "connection is closed",
+    "connection was closed",
+    "connection reset",
+    "terminating connection",
+    "server closed the connection",
+    "connection has been released",
+    "underlying connection is closed",
+    "otro bucle de eventos",
+)
+
+
+def is_disconnect_error(error: BaseException) -> bool:
+    """True si el error indica una conexión caída (reintentable con otra conexión)."""
+    if isinstance(error, (exc.DisconnectionError, ConnectionError)):
+        return True
+    if isinstance(error, exc.DBAPIError) and error.connection_invalidated:
+        return True
+    msg = str(error).lower()
+    if "prepared statement" in msg and "does not exist" in msg:
+        return True  # sentencia asignada por pgBouncer a otra conexión de servidor
+    return any(h in msg for h in _DISCONNECT_HINTS)
+
+
+T = TypeVar("T")
+
+
+async def run_with_retry(
+    work: Callable[[AsyncSession], Awaitable[T]], *, attempts: int = 2
+) -> T:
+    """Ejecuta ``work(session)`` en una sesión y la repite (con otra conexión del pool)
+    si la conexión se cayó a mitad de camino. Solo para unidades idempotentes (lecturas)."""
+    for attempt in range(1, attempts + 1):
+        try:
+            async with get_session() as session:
+                return await work(session)
+        except Exception as error:
+            if attempt >= attempts or not is_disconnect_error(error):
+                raise
+            warn(f"Conexión a la BD caída ({type(error).__name__}); reintento {attempt}/{attempts - 1}.")
+    raise RuntimeError("run_with_retry: sin intentos")  # inalcanzable
 
 AsyncSessionLocal = async_sessionmaker(
     engine,

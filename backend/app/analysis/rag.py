@@ -253,8 +253,10 @@ _EMBED_MODEL = os.getenv("EMBED_MODEL", "text-embedding-3-small")
 # Tipos de documento pequeños: se buscan sin índice aproximado (ver retrieve).
 _SMALL_DOC_TYPES = ("glossary", "methodology")
 _EMBED_BATCH = 256
-_EMBED_CACHE_TTL = int(os.getenv("RAG_EMBED_CACHE_TTL", "300"))
-_EMBED_CACHE_MAX = int(os.getenv("RAG_EMBED_CACHE_MAX", "256"))
+# El embedding de un texto no cambia mientras no cambie el modelo: se conserva horas (antes
+# 5 min) y con política LRU, para que los conceptos frecuentes no se vuelvan a pedir.
+_EMBED_CACHE_TTL = int(os.getenv("RAG_EMBED_CACHE_TTL", str(6 * 3600)))
+_EMBED_CACHE_MAX = int(os.getenv("RAG_EMBED_CACHE_MAX", "1024"))
 _embed_cache: dict[str, tuple[list[float], float]] = {}
 
 
@@ -378,6 +380,7 @@ async def embed_queries(texts: list[str]) -> list[list[float]]:
         key = _embed_cache_key(text)
         cached = _embed_cache.get(key)
         if cached and now - cached[1] <= _EMBED_CACHE_TTL:
+            _embed_cache[key] = _embed_cache.pop(key)  # LRU: pasa al final
             out.append(cached[0])
         else:
             out.append(None)
@@ -461,25 +464,29 @@ async def series_documents_by_code(codes: list[str]) -> list[dict]:
     found: dict[str, dict] = {}
     try:
         from sqlalchemy import select
-        from app.core.db import get_session, is_db_available
+        from app.core.db import is_db_available, run_with_retry
         from app.core.models import RagDocument
 
-        if is_db_available():
-            async with get_session() as session:
-                rows = await session.execute(
-                    select(RagDocument).where(
-                        RagDocument.doc_type == "series",
-                        RagDocument.ref_id.in_(wanted),
-                    )
+        async def _read(session) -> dict[str, dict]:
+            rows = await session.execute(
+                select(RagDocument).where(
+                    RagDocument.doc_type == "series",
+                    RagDocument.ref_id.in_(wanted),
                 )
-                for doc in rows.scalars().all():
-                    found[doc.ref_id.upper()] = {
-                        "doc_type": doc.doc_type,
-                        "ref_id": doc.ref_id,
-                        "title": doc.title,
-                        "content": doc.content,
-                        "category": doc.category,
-                    }
+            )
+            return {
+                doc.ref_id.upper(): {
+                    "doc_type": doc.doc_type,
+                    "ref_id": doc.ref_id,
+                    "title": doc.title,
+                    "content": doc.content,
+                    "category": doc.category,
+                }
+                for doc in rows.scalars().all()
+            }
+
+        if is_db_available():
+            found = await run_with_retry(_read)
     except Exception as exc:  # la ficha del catálogo es equivalente; no se interrumpe el informe
         print(f"[RAG] Fichas de series desde el índice no disponibles: {type(exc).__name__}")
 
@@ -621,8 +628,8 @@ async def retrieve_by_vector(
     """Documentos más cercanos a un embedding ya calculado → (documentos, search_ms)."""
     import time
 
-    from sqlalchemy import select, text
-    from app.core.db import get_session
+    from sqlalchemy import select
+    from app.core.db import run_with_retry
     from app.core.models import RagDocument
 
     t_search = time.monotonic()
@@ -635,43 +642,58 @@ async def retrieve_by_vector(
     small_types = [t for t in wanted if t in _SMALL_DOC_TYPES]
     indexed_types = [t for t in wanted if t not in _SMALL_DOC_TYPES]
 
-    async with get_session() as session:
-        distance = RagDocument.embedding.cosine_distance(qvec).label("distance")
-        candidates: list[tuple[RagDocument, float | None]] = []
+    # Solo las columnas que se devuelven: traer también ``embedding`` (1024 valores por
+    # fila, en texto) costaba ~0,35 s por búsqueda en transferencia y conversión.
+    columns = (
+        RagDocument.doc_type,
+        RagDocument.ref_id,
+        RagDocument.title,
+        RagDocument.content,
+        RagDocument.category,
+    )
+
+    async def _search(session) -> list[dict]:
+        distance = RagDocument.embedding.cosine_distance(qvec)
+        candidates: list = []
         if indexed_types:
             stmt = (
-                select(RagDocument, distance)
+                select(*columns, distance.label("distance"))
                 .where(RagDocument.doc_type.in_(indexed_types))
                 .order_by(distance)
                 .limit(k)
             )
             candidates.extend((await session.execute(stmt)).all())
         if small_types:
-            # SET LOCAL: solo afecta a esta transacción (compatible con pgBouncer).
-            await session.execute(text("SET LOCAL enable_indexscan = off"))
+            # Búsqueda exacta: ordenar por «distancia + 0» impide usar el índice HNSW
+            # (mismo efecto que el antiguo SET LOCAL enable_indexscan = off, sin la ida y
+            # vuelta extra a la BD de esa sentencia).
             stmt = (
-                select(RagDocument, distance)
+                select(*columns, distance.label("distance"))
                 .where(RagDocument.doc_type.in_(small_types))
-                .order_by(distance)
+                .order_by(distance + 0)
                 .limit(k)
             )
             candidates.extend((await session.execute(stmt)).all())
-        candidates.sort(key=lambda row: float("inf") if row[1] is None else row[1])
+        candidates.sort(key=lambda row: float("inf") if row[-1] is None else row[-1])
 
-        results: list[dict] = []
-        for doc, dist in candidates[:k]:
+        found: list[dict] = []
+        for doc_type, ref_id, title, content, category, dist in candidates[:k]:
             if dist is not None and dist > max_distance:
                 continue
             d_val = float(dist) if dist is not None else None
-            results.append({
-                "doc_type": doc.doc_type,
-                "ref_id": doc.ref_id,
-                "title": doc.title,
-                "content": doc.content,
-                "category": doc.category,
+            found.append({
+                "doc_type": doc_type,
+                "ref_id": ref_id,
+                "title": title,
+                "content": content,
+                "category": category,
                 "distance": d_val,
                 "similarity": round(1 - d_val, 4) if d_val is not None else None,
             })
+        return found
+
+    # Lectura idempotente: si la conexión del pool se cayó, se repite con otra.
+    results = await run_with_retry(_search)
     return results, int((time.monotonic() - t_search) * 1000)
 
 
