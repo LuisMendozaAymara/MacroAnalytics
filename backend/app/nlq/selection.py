@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Optional
@@ -37,6 +38,61 @@ def select_without_llm(frame: QueryFrame, concepts: list[ConceptCandidates]) -> 
     )
 
 
+# Margen mínimo (puntaje del ranker) de la elección sobre la mejor serie de OTRA lectura
+# para omitir el LLM de selección; cobertura mínima del concepto por la serie. Calibrado
+# en los conjuntos de desarrollo (ver docs/analisis_errores_plan.md).
+SKIP_MARGIN = float(os.getenv("SELECTION_SKIP_MARGIN", "0.05"))
+SKIP_COVERAGE = 0.9
+
+
+def selection_skip_mode() -> str:
+    """``SELECTION_SKIP``: «omitir» (defecto), «sombra» (solo registra en la traza si se
+    habría omitido) o «nunca»."""
+    raw = os.getenv("SELECTION_SKIP", "1").strip().lower()
+    if raw in ("0", "off", "no", "nunca", "false"):
+        return "nunca"
+    if raw in ("sombra", "shadow"):
+        return "sombra"
+    return "omitir"
+
+
+def decisive_reason(frame: QueryFrame, concepts: list[ConceptCandidates]) -> str:
+    """Motivo para omitir el LLM de selección ('' si hace falta).
+
+    Con 1 a 3 conceptos de indicador concreto (sin tema, geografía, desglose, componente
+    ni ambigüedad, y sin panorama) en los que, para CADA uno, la elección del ranker:
+    - coincide con la serie de un plan validado para una consulta casi idéntica, o
+    - es la primera candidata, cubre el concepto (≥ 0,9) y aventaja en ≥ ``SKIP_MARGIN``
+      a la mejor serie de otra lectura (las variantes de la misma serie no compiten).
+    """
+    if not 1 <= len(concepts) <= 3 or frame.overview:
+        return ""
+    reasons = [_concept_decisive(cc) for cc in concepts]
+    if not all(reasons):
+        return ""
+    return reasons[0] if len(set(reasons)) == 1 else "ranker con margen"
+
+
+def _concept_decisive(cc: ConceptCandidates) -> str:
+    c = cc.concept
+    if (c.is_theme or c.departments or c.regional_breakdown or c.ambiguous or c.component
+            or cc.status != "ok" or not cc.pick or cc.max_pick != 1):
+        return ""
+    hint = cc.cache_hint or {}
+    if hint:
+        from app.nlq import plan_cache
+
+        if hint.get("series", [])[:1] == cc.pick[:1] and hint.get("similitud", 0) >= plan_cache.same_similarity():
+            return "plan validado casi idéntico"
+        return ""  # hay un plan similar distinto de la elección: decide el LLM
+    if cc.margin is None or cc.margin < SKIP_MARGIN:
+        return ""
+    first = cc.candidates[0] if cc.candidates else None
+    if first is None or first.code != cc.pick[0] or first.coverage < SKIP_COVERAGE:
+        return ""
+    return "ranker con margen"
+
+
 _SELECTION_SYSTEM = """\
 Eliges series estadísticas del BCRP para responder una pregunta. Para cada concepto \
 recibes una lista de candidatas recuperadas del catálogo (ordenadas por pertinencia según \
@@ -62,6 +118,7 @@ sin lectura dominante; indica su índice en concepto_a_aclarar (si no, -1). Una 
 nombra un indicador concreto no se aclara: elige la mejor candidata.
 - tipo_analisis: evolution, variation (variaciones), comparison (2 series), point (un \
 valor puntual) u overview (3 a 6 series).
+- Sé breve: justificacion de 15 palabras como máximo por concepto; explicacion, una frase.
 """
 
 
@@ -82,8 +139,14 @@ def _concept_block(i: int, cc: ConceptCandidates) -> str:
     lines = [
         f"Concepto {i}: «{c.text}» ({'; '.join(quals) or 'sin calificadores'}); "
         f"máximo {max(1, cc.max_pick)} serie(s).",
-        "codigo|rec|nombre|grupo|categoria|unidad|frecuencia|desde|hasta|geo",
     ]
+    if cc.cache_hint:
+        lines.append(
+            f"Plan validado de una consulta parecida («{cc.cache_hint.get('consulta', '')}», "
+            f"similitud {cc.cache_hint.get('similitud', 0):.2f}) usó: "
+            + ", ".join(cc.cache_hint.get("series", [])) + ". Úsalo solo si mide lo pedido aquí."
+        )
+    lines.append("codigo|rec|nombre|grupo|categoria|unidad|frecuencia|desde|hasta|geo")
     limit = 15 if c.is_theme or cc.max_pick > 1 else 8
     for cand in cc.candidates[:limit]:
         r = cand.row()

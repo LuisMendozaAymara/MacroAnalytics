@@ -226,6 +226,8 @@ def test_sin_llm_usa_la_cache_resuelta_antes(sin_openai, cache_temporal):
 # ---------------------------------------------------------------------------
 
 def test_seleccion_rechaza_codigos_fuera_de_las_candidatas(monkeypatch):
+    monkeypatch.setenv("SELECTION_SKIP", "nunca")  # se fuerza la llamada de selección
+
     def seleccion(enum, user):
         return {"selecciones": [{"concepto": 0, "codigos": ["PN99999ZZ", "PN01207PM"],
                                  "justificacion": "x"}],
@@ -258,10 +260,11 @@ def test_como_maximo_dos_llamadas_y_prompt_sin_codigos_en_la_comprension(monkeyp
     r = _plan("¿Con qué demora reacciona la inflación a la tasa de referencia?")
     assert isinstance(r, orch.OrchestrationResult)
     assert r.analysis_type == "comparison" and len(r.series) == 2
-    assert fake.kinds() == ["marco_consulta", "seleccion_series"]
+    # La selección por LLM se omite si cada concepto tiene una lectura con margen.
+    assert fake.kinds()[0] == "marco_consulta" and fake.kinds()[1:] in ([], ["seleccion_series"])
     marco = fake.calls[0]["messages"]
     assert not any(code in m["content"] for m in marco for code in ("PD04722MM", "PN01273PM"))
-    assert r.openai_tokens["calls"] == 2
+    assert r.openai_tokens["calls"] == len(fake.kinds())
     assert set(r.trace["etapas_ms"]) >= {"comprension", "periodo", "recuperacion", "seleccion"}
 
 
@@ -284,6 +287,8 @@ def test_busqueda_con_mencion_y_reformulacion(monkeypatch):
 
 
 def test_si_la_seleccion_falla_decide_el_ranker(monkeypatch):
+    monkeypatch.setenv("SELECTION_SKIP", "nunca")  # se fuerza la llamada de selección
+
     def rompe(enum, user):
         raise RuntimeError("fallo simulado")
 

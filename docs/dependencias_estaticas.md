@@ -66,6 +66,8 @@ orquestación de las etapas.
 | `clarification_policy`, `query_planner._OVERVIEW_PATTERNS`, `validation._GENERIC_WORDS`, `geography._ARTICLES`, mapas de meses de `bcrp_client`/`date_utils`, léxicos de `feedback_sentiment` | Idioma / formato de fechas de BCRPData. |
 | `nlq_vocabulario.json`: `equivalencias`, `sinonimos`, `palabras_genericas`, `marcadores_agregado` | Vocabulario coloquial → palabras del catálogo para el modo **sin LLM** (con LLM la comprensión reformula). Añadidos en esta rama (informados por los conjuntos de desarrollo, documentado como riesgo de sobreajuste): `laboral`, `energetico`, `banco(s)`, participios («extraído», «generada»), «ha estado». |
 
+| Rama `mejora-plan` (ver `docs/analisis_errores_plan.md`): `frame._PCT_GDP_RE` («como % del PBI» es tipo de valor), `series_ranker._AGENT_RE` (adjetivo agente «constructora» ≈ «construcción»), `domain_guard._FALSE_FRIENDS` + «manera», `domain_guard._LABEL_GENERIC` (palabras de etiqueta demasiado genéricas para nombrar un tema) | Morfología y construcciones del español. Lo derivado del catálogo en esa rama (miembros de un desglose con «Total», pares de palabras de etiquetas de categorías y grupos, cuadros de cotizaciones) se calcula al arrancar. |
+
 ## 4. Configuración calibrada o de producto — se mantiene
 
 | Elemento | Motivo |
