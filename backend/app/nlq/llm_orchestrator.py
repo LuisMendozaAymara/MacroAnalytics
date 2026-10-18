@@ -22,6 +22,7 @@ sola petición. El cortocircuito de OpenAI (RNF03) degrada todo al modo sin LLM.
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import time
 from dataclasses import dataclass, field
@@ -663,13 +664,21 @@ async def plan_query(
     if selection.justifications and any(selection.justifications):
         trace["justificaciones"] = selection.justifications
     outcome.trace = trace
-    await _log_retrieval(query_text, retrieval)
+    # En segundo plano: guardar la traza abre una conexión a la BD (~3 s con el pooler
+    # remoto) y no cambia el plan.
+    if retrieval.rag_docs:
+        task = asyncio.create_task(_log_retrieval(query_text, retrieval))
+        _BACKGROUND.add(task)  # referencia fuerte hasta que termine
+        task.add_done_callback(_BACKGROUND.discard)
     debug(
         f"Plan: {outcome.series} {outcome.date_from}→{outcome.date_to} {outcome.analysis_type} "
         f"(marco={frame.source}, selección={'llm' if selection.used_llm else 'ranker'}, "
-        f"{trace['etapas_ms']['total']} ms)"
+        f"{trace['etapas_ms']['total']} ms; etapas {trace['etapas_ms']}; búsqueda {trace.get('recuperacion')})"
     )
     return outcome
+
+
+_BACKGROUND: set = set()
 
 
 async def _log_retrieval(query_text: str, retrieval) -> None:

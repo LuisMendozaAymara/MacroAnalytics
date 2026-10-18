@@ -555,14 +555,30 @@ async def _db_put(key: str, entry: dict) -> bool:
         return False
 
 
+# Copia en memoria del proceso: leer la BD abre una conexión (~3 s con el pooler
+# remoto) en cada consulta con entidad; las entradas conservan su caducidad.
+_MEMO: dict[str, dict] = {}
+
+
 async def _cache_entry(expression: str) -> Optional[dict]:
     key = cache_key(expression)
+    entry = _MEMO.get(key)
+    if entry is not None and not _expired(entry):
+        return entry
     entry = await _db_get(key)
     if entry is None or _expired(entry):
         entry = await asyncio.to_thread(lambda: _read_file_cache().get(key))
     if not entry or _expired(entry):
         return None
+    _remember(key, entry)
     return entry
+
+
+def _remember(key: str, entry: dict) -> None:
+    _MEMO[key] = entry
+    if len(_MEMO) > 512:  # acotada: se descartan las más antiguas
+        for old in list(_MEMO)[: len(_MEMO) - 512]:
+            _MEMO.pop(old, None)
 
 
 async def cache_get(expression: str) -> Optional[ResolvedPeriod]:
@@ -588,6 +604,7 @@ async def cache_put_unresolved(expression: str, reason: str) -> None:
              "resolved_at": _now().isoformat(),
              "expires_at": (_now() + timedelta(hours=_FAIL_TTL_HOURS)).isoformat()}
     key = cache_key(expression)
+    _remember(key, entry)
     if not await _db_put(key, entry):
         await asyncio.to_thread(_write_file_cache, key, entry)
 
@@ -598,6 +615,7 @@ async def cache_put(period: ResolvedPeriod) -> None:
     period.expires_at = (_now() + timedelta(days=ttl)).isoformat()
     entry = period.to_dict()
     key = cache_key(period.expression)
+    _remember(key, entry)
     if not await _db_put(key, entry):
         await asyncio.to_thread(_write_file_cache, key, entry)
 

@@ -21,6 +21,7 @@ from tests import llm_falso
 def cache_temporal(tmp_path, monkeypatch):
     monkeypatch.setattr(temporal, "CACHE_DIR", tmp_path)
     monkeypatch.setattr(temporal, "CACHE_FILE", tmp_path / "periodos.json")
+    monkeypatch.setattr(temporal, "_MEMO", {})  # sin copia en memoria entre pruebas
     return tmp_path / "periodos.json"
 
 

@@ -25,6 +25,7 @@ def cache_temporal(tmp_path, monkeypatch):
     """Caché de periodos aislada en un archivo temporal (sin BD)."""
     monkeypatch.setattr(temporal, "CACHE_DIR", tmp_path)
     monkeypatch.setattr(temporal, "CACHE_FILE", tmp_path / "periodos.json")
+    monkeypatch.setattr(temporal, "_MEMO", {})  # sin copia en memoria entre pruebas
     return tmp_path / "periodos.json"
 
 
@@ -314,6 +315,30 @@ def test_embeddings_de_los_conceptos_en_una_sola_peticion(monkeypatch):
         ["tipo de cambio", "inflación", "reservas"], context_query="pregunta completa"))
     assert len(lotes) == 1 and lotes[0][-1] == "pregunta completa"
     assert len(codes) == 3 and all(codes)  # BM25 sigue aportando aunque el denso no traiga nada
+
+
+def test_busquedas_de_series_y_contexto_van_en_paralelo(monkeypatch):
+    """Cada búsqueda densa abre su conexión a la BD: la del contexto (glosario y
+    metodología) no debe esperar a las de los conceptos."""
+    from app.nlq import retrieval_plan
+
+    activas, maximo = [0], [0]
+
+    async def embed(texts):
+        return [[0.0] * 4 for _ in texts]
+
+    async def por_vector(v, **k):
+        activas[0] += 1
+        maximo[0] = max(maximo[0], activas[0])
+        await asyncio.sleep(0.01)
+        activas[0] -= 1
+        return [], 10
+
+    monkeypatch.setattr(rag, "is_rag_available", lambda: True)
+    monkeypatch.setattr(rag, "embed_queries", embed)
+    monkeypatch.setattr(rag, "retrieve_by_vector", por_vector)
+    asyncio.run(retrieval_plan.hybrid_codes(["tipo de cambio", "inflación"], context_query="pregunta"))
+    assert maximo[0] == 3
 
 
 def test_embeddings_repetidos_salen_de_la_cache(monkeypatch):

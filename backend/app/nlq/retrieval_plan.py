@@ -126,15 +126,21 @@ async def hybrid_codes(
             vectors = await rag.embed_queries(batch)  # UNA petición para todos los conceptos
             metrics["embed_ms"] = int((time.monotonic() - t1) * 1000)
             t2 = time.monotonic()
-            results = await asyncio.gather(*(
+            # Series de cada concepto y contexto (glosario/metodología) en paralelo: cada
+            # búsqueda abre su conexión a la BD (~3 s con el pooler remoto); en serie, el
+            # contexto sumaba esa espera a la latencia de la consulta.
+            searches = [
                 rag.retrieve_by_vector(v, k=depth, doc_types=["series"], max_distance=1.0)
                 for v in vectors[: len(texts)]
-            ))
-            dense = [docs for docs, _ms in results]
+            ]
             if context_query:
-                context_docs, _ms = await rag.retrieve_by_vector(
+                searches.append(rag.retrieve_by_vector(
                     vectors[-1], k=4, doc_types=["glossary", "methodology"], max_distance=0.76
-                )
+                ))
+            results = await asyncio.gather(*searches)
+            dense = [docs for docs, _ms in results[: len(texts)]]
+            if context_query:
+                context_docs = results[-1][0]
             metrics["search_ms"] = int((time.monotonic() - t2) * 1000)
             for docs in dense:
                 flat_docs.extend(docs)
