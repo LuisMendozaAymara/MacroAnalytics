@@ -138,6 +138,7 @@ _GENERAL_FORM_RE = re.compile(
     r"se esta comportando|se estan comportando|le fue|les fue|le ha ido|les ha ido)\b"
     r"|\bque\s+tal\b"
     r"|\bque\s+(?:esta|ha estado)\s+pasando\s+con\b"
+    r"|\bque\s+(?:esta|estan)\s+haciendo\b"
     r"|\bque\s+tan\s+\w+\s+(?:esta|estan)\b"
     r"|\b(?:situacion|panorama|resumen|vision general|estado|salud|radiografia|balance)\s+"
     r"(?:actual\s+)?(?:de|del|de la|de los|de las)\b"
@@ -153,7 +154,8 @@ _GENERAL_FILLER_RE = re.compile(
     r"entender|saber|ver|un|una|el|la|los|las|de|del|a|al|en|y|e|distintos|distintas|"
     r"diferentes|varios|varias|principales|nuestro|nuestra|nuestros|nuestras|pais|peru|"
     r"peruano|peruana|peruanos|peruanas|economia peruana|animo|sano|sana|"
-    r"solido|solida|bien|mal|sanos|sanas|fue|tal|hablame|cuentame|sobre)\b"
+    r"solido|solida|bien|mal|sanos|sanas|fue|tal|hablame|cuentame|sobre|haciendo|incluido|"
+    r"incluida|incluidos|incluidas|incluyendo|especialmente|todo)\b"
 )
 
 # Frecuencia en expresiones («día a día», «mes a mes»): preferencia, no análisis.
@@ -332,7 +334,25 @@ def _theme_concept(text: str, period: Optional[tuple[str, str]]) -> Optional[Con
         return None
     concept = concept_from_intent(" ".join(g.text for g in known), intent, mention=focus)
     concept.is_theme = True
+    if not _theme_has_tables(concept, text, period):
+        # Ningún cuadro del catálogo trata ese tema («comercio de servicios con el
+        # exterior, incluido el turismo»): sus conceptos se resuelven uno a uno.
+        return None
     return concept
+
+
+def _theme_has_tables(concept: Concept, text: str, period) -> bool:
+    """El tema tiene ≥ 2 cuadros de referencia en la jerarquía del catálogo."""
+    from app.nlq.retrieval_plan import theme_series
+
+    df, dt = period or temporal.default_range()
+    probe = QueryFrame(query=text, concepts=[concept],
+                       period=PeriodSpec(df, dt, explicit=period is not None))
+    try:
+        picks, _cands = theme_series(concept, probe)
+    except Exception:
+        return True  # ante la duda, el comportamiento de antes (tema)
+    return len(picks) >= 2
 
 
 def _is_indicator_focus(intent, period) -> bool:

@@ -163,11 +163,15 @@ def quote_series(root: str, frequency: Optional[str] = None) -> Optional[str]:
 def production_series(root: str) -> Optional[str]:
     """Producción nacional de un producto (serie de referencia del catálogo)."""
     label = commodity_label(root)
-    for r in sr.rank(f"produccion {label}", limit=15):
+    found: list = []
+    for r in sr.rank(f"produccion {label}", limit=40):
         f = sr.get_index().features.get(r.code)
         if f and "produccion" in f.group_toks and root in f.name_toks and not f.departments:
-            return r.code
-    return None
+            found.append(f)
+    # Primero la serie nacional (Geografía PE); el «Total» de un cuadro por departamentos
+    # (Geografía RE) solo si no hay otra.
+    best = next((f for f in found if not f.regional), found[0] if found else None)
+    return best.code if best else None
 
 
 def reading_series(text: str, reading: str, frequency: Optional[str] = None) -> Optional[str]:

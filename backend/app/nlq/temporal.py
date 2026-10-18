@@ -420,11 +420,22 @@ def strip_entity_expression(text: str) -> str:
     expr = find_entity_period_expression(text)
     if not expr:
         return text
-    q = normalize_text(text)
-    i = q.find(expr)
-    if i < 0:
+    # Normalización carácter a carácter con su posición en el texto original: quitar
+    # tildes o signos («¿») cambia los índices, y cortar con los del texto normalizado
+    # dejaba restos («…Kuczynski?» → «i»).
+    chars: list[str] = []
+    pos: list[int] = []
+    for i, ch in enumerate(text or ""):
+        for c in unicodedata.normalize("NFKD", ch).encode("ascii", "ignore").decode("ascii").lower():
+            chars.append(c)
+            pos.append(i)
+    flat = "".join(chars)
+    pattern = r"[\s¿?¡!\"«»]+".join(re.escape(tok) for tok in expr.split())
+    m = re.search(pattern, flat)
+    if m is None or not pos:
         return text
-    return (text[:i] + " " + text[i + len(expr):]).strip()
+    start, end = pos[m.start()], pos[m.end() - 1] + 1
+    return re.sub(r"\s+", " ", text[:start] + " " + text[end:]).strip()
 
 
 # ---------------------------------------------------------------------------

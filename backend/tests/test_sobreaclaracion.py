@@ -147,7 +147,7 @@ def test_ciudad_convertida_en_departamento_usa_la_serie_regional_que_la_nombra(m
     llm_falso.install(monkeypatch, llm_falso.FakeOpenAI(
         frame=llm_falso.frame_data([{
             "mencion": "anchoveta descargada en el puerto de Pisco",
-            "indicador": "volumen de desembarque de anchoveta", "departamentos": ["Ica"],
+            "indicador": "volumen de desembarque de anchoveta en la pesca", "departamentos": ["Ica"],
         }]),
         selection=llm_falso.first_candidates,
     ))
