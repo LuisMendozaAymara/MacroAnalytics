@@ -344,7 +344,14 @@ congelado en `data/detalle_v2.manifest.json` y en git **antes** de cualquier eje
 No se comparte con quien modifica la plataforma. Corridas: `ejecutar --conjunto detalle_v2`; los
 archivos salen como `results/detalle_v2_<etiqueta>_*`. La línea base «antes» se midió con el código
 de `2357779` (antes del refactor) en un worktree temporal con el arnés actual
-(`--commit-instrumento` registra el commit del instrumento).
+(`--commit-instrumento` registra el commit del instrumento):
+`results/detalle_v2_antes_20261018-004247_2357779.json` (instrumento `14ed3d5`, sha256 del conjunto
+`3b05b420…676b`). Tras integrar las correcciones de la plataforma:
+
+```powershell
+env\Scripts\python.exe evaluation/run_detalle.py ejecutar --etiqueta despues --conjunto detalle_v2
+env\Scripts\python.exe evaluation/run_detalle.py comparar results/detalle_v2_antes_20261018-004247_2357779.json results/detalle_v2_despues_<ts>_<commit>.json
+```
 
 ## Costos
 
