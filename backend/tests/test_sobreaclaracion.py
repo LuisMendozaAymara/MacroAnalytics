@@ -157,6 +157,22 @@ def test_ciudad_convertida_en_departamento_usa_la_serie_regional_que_la_nombra(m
     assert meta.is_regional and "Pisco" in meta.name
 
 
+def test_serie_regional_que_solo_nombra_el_departamento_no_se_elige(monkeypatch):
+    """«la región X» no basta: una serie RE cuyo nombre es solo el departamento (gasto de
+    los gobiernos regionales) no responde a «cuánto prestan los bancos»."""
+    llm_falso.install(monkeypatch, llm_falso.FakeOpenAI(
+        frame=llm_falso.frame_data([{
+            "mencion": "préstamos de las cajas a los vecinos de la región Ucayali",
+            "indicador": "cartera de créditos de las empresas bancarias",
+            "departamentos": ["Ucayali"],
+        }]),
+        selection=llm_falso.first_candidates,
+    ))
+    r = _plan("¿Cuánto les prestan las cajas a los vecinos de la región Ucayali?")
+    if isinstance(r, orch.OrchestrationResult):
+        assert all("gobiernos regionales" not in get_catalog().get(c).group for c in r.series)
+
+
 def test_indicador_no_publicado_por_departamento_sigue_preguntando(monkeypatch):
     llm_falso.install(monkeypatch, llm_falso.FakeOpenAI(
         frame=llm_falso.frame_data([{"mencion": "inflación", "indicador": "inflación",

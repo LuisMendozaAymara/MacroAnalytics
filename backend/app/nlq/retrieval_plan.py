@@ -416,7 +416,13 @@ def _regional_indicator(cc: ConceptCandidates, frame: QueryFrame) -> bool:
         # ese caso sigue en «no se publica por departamento»).
         top = probe.pick[0] if probe.pick else (probe.codes[0] if probe.codes else None)
         f = idx.features.get(top) if top else None
-        if f is not None and f.regional and (not depts or f.departments & depts):
+        # El nombre de la serie debe nombrar algo de la consulta además del departamento
+        # («Ica - Puerto de Pisco» sí; «San Martín (millones de soles)» de un cuadro de
+        # gasto regional ante «la región San Martín», no).
+        dept_toks = sr._dept_tokens(tuple(sorted(depts)))
+        if f is None or not ((f.name_toks - dept_toks) & (set(sr.tokens(text)) - dept_toks)):
+            continue
+        if f.regional and (not depts or f.departments & depts):
             cc.candidates, cc.pick, cc.status = probe.candidates, [top], "ok"
             cc.note = "Indicador departamental del BCRP."
             return True
