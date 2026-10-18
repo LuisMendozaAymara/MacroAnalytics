@@ -9,9 +9,21 @@ Uso (desde la raíz del repositorio):
     env\\Scripts\\python.exe evaluation/run_detalle.py ejecutar --etiqueta antes --conjunto detalle_v2
     env\\Scripts\\python.exe evaluation/run_detalle.py reverificar results/detalle_v1_antes_<ts>.json
 
-Conjuntos: ``data/detalle_v1.jsonl`` (desarrollo) y ``data/detalle_v2.jsonl`` (prueba held-out),
-60 preguntas cada uno (N1–N6), congelados en ``data/<conjunto>.manifest.json``; el arnés se niega a
-correr si el sha256 no coincide.
+    env\\Scripts\\python.exe evaluation/run_detalle.py ejecutar --etiqueta antes --conjunto detalle_v3
+
+Conjuntos: ``data/detalle_v1.jsonl`` y ``data/detalle_v2.jsonl`` (60 preguntas cada uno, hoy de
+desarrollo) y ``data/detalle_v3.jsonl`` (90 preguntas, prueba held-out), N1–N6, congelados en
+``data/<conjunto>.manifest.json``; el arnés se niega a correr si el sha256 no coincide.
+
+Subgrupo «periodo depende de conocimiento» (ítems con ``periodo_depende_de_conocimiento: true``,
+p. ej. «durante el gobierno de Vizcarra»): además de las métricas de siempre (que NO cambian), cada
+registro lleva ``conocimiento`` = {respondida, aclaracion, aclaracion_pide_fechas, periodo_correcto,
+periodo_etiquetado, periodo_plan} y el resultado ``subgrupo_conocimiento`` agrega esas tasas (IC
+bootstrap) y, como control, el periodo correcto del resto de ítems con periodo. «Aclaración que pide
+fechas»: la consulta terminó en aclaración y (a) el texto de la pregunta de aclaración menciona el
+periodo (``RE_PIDE_FECHAS``) o (b) las opciones ofrecidas difieren en el periodo y no en las series.
+Para conjuntos sin ese campo (detalle_v1, detalle_v2) no se agrega nada: sus archivos y markdown se
+reproducen igual.
 
 ``reverificar``: vuelve a puntuar la exactitud numérica de una corrida guardada a partir de su
 ``_crudo.json.gz`` (respuestas completas) SIN volver a ejecutar el sistema, con la versión actual
@@ -78,6 +90,7 @@ import copy
 import gzip
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -191,6 +204,86 @@ def evaluar_item(it: dict, rec: dict) -> dict:
     else:
         f["sin_errores_numericos"] = None
     return f
+
+
+# ---------------------------------------------------------------------------
+# Subgrupo «periodo depende de conocimiento del mundo»
+# ---------------------------------------------------------------------------
+
+CAMPO_CONOCIMIENTO = vd.CAMPO_CONOCIMIENTO
+RE_PIDE_FECHAS = re.compile(
+    r"\b(periodos?|per[ií]odos?|fechas?|años?|meses|mes|desde|hasta|rango|cu[aá]ndo|trimestres?|semestres?)\b",
+    re.IGNORECASE)
+CLAVES_CONOCIMIENTO = [
+    ("respondida", "Respondida (kind=result)"),
+    ("aclaracion", "Terminó en aclaración"),
+    ("aclaracion_pide_fechas", "Aclaración que pide el periodo"),
+    ("periodo_correcto", "Periodo correcto (ítems con periodo etiquetado)"),
+]
+
+
+def es_de_conocimiento(item_o_esperado: Optional[dict]) -> bool:
+    return bool(item_o_esperado) and item_o_esperado.get(CAMPO_CONOCIMIENTO) is True
+
+
+def aclaracion_pide_fechas(rec: dict) -> Optional[dict]:
+    """None si la consulta no terminó en aclaración; si terminó, {pide, criterio} (función pura).
+    (a) texto: la pregunta de aclaración (respuesta o planificador) menciona el periodo;
+    (b) opciones: >= 2 rangos de fechas distintos entre opciones con las mismas series."""
+    if rec.get("resultado") != "aclaracion":
+        return None
+    plan = rec.get("planificador") or {}
+    texto = " ".join(str(x or "") for x in ((rec.get("aclaracion") or {}).get("pregunta"), plan.get("pregunta")))
+    if RE_PIDE_FECHAS.search(texto):
+        return {"pide": True, "criterio": "texto"}
+    opciones = plan.get("opciones") or []
+    rangos = {(o.get("date_from"), o.get("date_to")) for o in opciones}
+    series = {tuple(o.get("series") or []) for o in opciones}
+    if len(opciones) >= 2 and len(rangos) >= 2 and len(series) == 1:
+        return {"pide": True, "criterio": "opciones_por_periodo"}
+    return {"pide": False, "criterio": None}
+
+
+def banderas_conocimiento(it: dict, rec: dict) -> Optional[dict]:
+    """Banderas del subgrupo para un ítem marcado (None si no lo está). Requiere rec['banderas']."""
+    if not es_de_conocimiento(it):
+        return None
+    plan = rec.get("plan_ejecutado") or {}
+    acl = aclaracion_pide_fechas(rec)
+    return {"respondida": rec.get("resultado") == "respondida",
+            "aclaracion": rec.get("resultado") == "aclaracion",
+            "aclaracion_pide_fechas": bool(acl and acl["pide"]),
+            "criterio_aclaracion": (acl or {}).get("criterio"),
+            "periodo_correcto": rec["banderas"]["periodo_correcto"],
+            "periodo_etiquetado": it.get("periodo_esperado") is not None,
+            "periodo_plan": (f"{plan.get('date_from')}→{plan.get('date_to')}" if plan else None)}
+
+
+def agregar_conocimiento(registros: list[dict], reps: int, seed: int) -> Optional[dict]:
+    """Agregado del subgrupo (None si ningún registro lo tiene, p. ej. detalle_v1/v2)."""
+    fs = [r for r in registros if r.get("conocimiento")]
+    if not fs:
+        return None
+
+    def tasa(vals: list[Optional[bool]]) -> dict:
+        aplic = [v for v in vals if v is not None]
+        return {"aciertos": sum(1 for v in aplic if v), "n_aplicable": len(aplic),
+                "tasa": metrics.rate(vals), "ic95": _ic_media(vals, reps, seed)}
+
+    out: dict[str, Any] = {"n": len(fs), "ids": [r["id"] for r in fs],
+                           "por_nivel": {n: sum(1 for r in fs if r["nivel"] == n) for n in NIVELES}}
+    for k, _ in CLAVES_CONOCIMIENTO:
+        out[k] = tasa([r["conocimiento"][k] for r in fs])
+    sin = [r for r in fs if not r["conocimiento"]["periodo_etiquetado"]]
+    out["sin_periodo_etiquetado"] = {"n": len(sin), "ids": [r["id"] for r in sin],
+                                     **{k: tasa([r["conocimiento"][k] for r in sin])
+                                        for k in ("respondida", "aclaracion", "aclaracion_pide_fechas")}}
+    resto = [r for r in registros if not r.get("conocimiento")]
+    out["control_resto_periodo_correcto"] = tasa([(r.get("banderas") or {}).get("periodo_correcto") for r in resto])
+    out["nota"] = ("aclaracion_pide_fechas: ver RE_PIDE_FECHAS y el criterio de opciones en run_detalle.py; "
+                   "periodo_correcto solo aplica a ítems con periodo etiquetado. control_resto_periodo_correcto: "
+                   "misma métrica en los ítems con periodo explícito del mismo conjunto.")
+    return out
 
 
 def _ic_media(vals: list[Optional[bool]], reps: int, seed: int) -> Optional[list[float]]:
@@ -541,6 +634,9 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
             if verdad is not None and rec["resultado"] == "respondida":
                 rec["verificacion"] = _verificar(payload, verdad, rel_tol, RELATION_TYPES)
             rec["banderas"] = evaluar_item(it, rec)
+            conoc = banderas_conocimiento(it, rec)
+            if conoc is not None:            # solo ítems marcados: v1/v2 no cambian
+                rec["conocimiento"] = conoc
             registros.append(rec)
             b = rec["banderas"]
             ver = rec.get("verificacion") or {}
@@ -556,8 +652,11 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
     for r in registros:
         it = next(i for i in items if i["id"] == r["id"])
         r["esperado"] = {k: it[k] for k in ("periodo_esperado", "tipo_esperado", "n_series_min")}
+        if es_de_conocimiento(it):
+            r["esperado"][CAMPO_CONOCIMIENTO] = True
 
     agregados = agregar(registros, reps, seed)
+    subgrupo = agregar_conocimiento(registros, reps, seed)
     git = common.git_info()
     ultimo_backend = common._git("log", "-1", "--format=%H", "--", "backend", "frontend")  # noqa: SLF001
     uso_llm = sum(1 for r in registros if (r.get("plan_ejecutado") or {}).get("used_llm"))
@@ -576,6 +675,8 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
                           "is_openai_available(), clientes OpenAI construidos y metadata.openai_usage."),
         "agregados": agregados, "registros": registros,
     }
+    if subgrupo is not None:
+        datos["subgrupo_conocimiento"] = subgrupo
     corpus = ({"nota": "no aplica (modo sin LLM no usa embeddings)"} if modo == "sin_llm"
               else common.corpus_fingerprint_local())
     prov = common.provenance(corpus=corpus, extra={
@@ -720,7 +821,38 @@ def markdown_resumen(doc: dict, nombre: str) -> str:
                    f"{pl.get('analysis_type') or '—'} | {r.get('n_vistas', 0)} ({r.get('n_vistas_relacionales', 0)}) | "
                    f"{s(b['acierto_serie'])} | {s(b['acierto_principal'])} | {s(b['cobertura_multiserie'])} | "
                    f"{s(b['periodo_correcto'])} | {s(b['tipo_correcto'])} | {mal} |")
+    if d.get("subgrupo_conocimiento"):
+        out += markdown_conocimiento(d["subgrupo_conocimiento"], d["registros"])
     return "\n".join(out) + "\n"
+
+
+def markdown_conocimiento(sg: dict, registros: list[dict]) -> list[str]:
+    """Sección del subgrupo «periodo depende de conocimiento» (solo si el conjunto lo tiene)."""
+    def s(v):
+        return "—" if v is None else ("✔" if v else "✘")
+
+    sin = sg["sin_periodo_etiquetado"]
+    out = ["", "## Subgrupo: el periodo depende de conocimiento del mundo", "",
+           f"{sg['n']} preguntas ({', '.join(f'{n}: {k}' for n, k in sg['por_nivel'].items() if k)}); "
+           f"{sin['n']} sin periodo etiquetado ({', '.join(sin['ids']) or '—'}). {sg['nota']}", "",
+           "| Métrica | Subgrupo | Sin periodo etiquetado |", "|---|---|---|"]
+    for k, nombre in CLAVES_CONOCIMIENTO:
+        out.append(f"| {nombre} | {_celda(sg[k])} | {_celda(sin[k]) if k in sin else 'n/a'} |")
+    out.append(f"| Control: periodo correcto en el resto de ítems con periodo | "
+               f"{_celda(sg['control_resto_periodo_correcto'])} | |")
+    out += ["", "| id | nivel | periodo esperado | periodo del plan | resultado | aclaración pide periodo | "
+            "periodo correcto |", "|---|---|---|---|---|---|---|"]
+    for r in registros:
+        c = r.get("conocimiento")
+        if not c:
+            continue
+        pe = (r.get("esperado") or {}).get("periodo_esperado")
+        pe_txt = f"{pe['desde']}→{pe['hasta']}" if pe else "null"
+        acl = (f"{s(c['aclaracion_pide_fechas'])} ({c['criterio_aclaracion']})" if c["criterio_aclaracion"]
+               else (s(c["aclaracion_pide_fechas"]) if c["aclaracion"] else "—"))
+        out.append(f"| {r['id']} | {r['nivel']} | {pe_txt} | {c['periodo_plan'] or '—'} | {r['resultado']} | "
+                   f"{acl} | {s(c['periodo_correcto'])} |")
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -801,6 +933,9 @@ def comparar(ruta_a: Path, ruta_b: Path) -> dict[str, Path]:
             "exactitud_numerica": num,
             "metodo": "McNemar exacto (binomial bilateral sobre pares discordantes); Holm entre las "
                       f"{len(METRICAS_BINARIAS)} métricas binarias del nivel Global; por nivel, p sin ajustar."}
+    sub = comparar_conocimiento(ra, rb, ids)
+    if sub is not None:
+        data["subgrupo_conocimiento"] = sub
     prov = common.provenance(corpus={"nota": "comparación de resultados guardados"},
                              extra={"fase": f"{conj}_comparacion", "a": data["a"], "b": data["b"],
                                     "instrumento": huella_instrumento()})
@@ -811,6 +946,28 @@ def comparar(ruta_a: Path, ruta_b: Path) -> dict[str, Path]:
     rutas["md"] = md
     print(f"[DETALLE] comparación → {rutas['json']}\n[DETALLE] markdown → {md}")
     return rutas
+
+
+def comparar_conocimiento(ra: dict, rb: dict, ids: list[str]) -> Optional[dict]:
+    """Pares del subgrupo «periodo depende de conocimiento» (None si no hay ítems marcados en ambos)."""
+    ids_c = [i for i in ids if ra[i].get("conocimiento") and rb[i].get("conocimiento")]
+    if not ids_c:
+        return None
+    out: dict[str, Any] = {"n": len(ids_c), "ids": ids_c, "binarias": {}}
+    for k, _ in CLAVES_CONOCIMIENTO:
+        pares = [(i, ra[i]["conocimiento"][k], rb[i]["conocimiento"][k]) for i in ids_c]
+        pares = [(i, x, y) for i, x, y in pares if x is not None and y is not None]
+        b = sum(1 for _, x, y in pares if x and not y)
+        c = sum(1 for _, x, y in pares if not x and y)
+        out["binarias"][k] = {"n_pares": len(pares), "a": sum(1 for _, x, _ in pares if x),
+                              "b": sum(1 for _, _, y in pares if y), "empeora": b, "mejora": c,
+                              "p_mcnemar_exacto": mcnemar_exacto(b, c),
+                              "ids_mejora": [i for i, x, y in pares if not x and y],
+                              "ids_empeora": [i for i, x, y in pares if x and not y]}
+    out["nota"] = ("Descriptivo (p sin ajustar). En «aclaracion» y «aclaracion_pide_fechas» "
+                   "un cambio a ✘ no es necesariamente un empeoramiento: depende de si la respuesta "
+                   "acertó el periodo.")
+    return out
 
 
 def markdown_comparacion(data: dict) -> str:
@@ -853,6 +1010,16 @@ def markdown_comparacion(data: dict) -> str:
         m = g[k]
         if m["ids_mejora"] or m["ids_empeora"]:
             out.append(f"- {nombre}: mejora {', '.join(m['ids_mejora']) or '—'}; empeora {', '.join(m['ids_empeora']) or '—'}")
+    sg = data.get("subgrupo_conocimiento")
+    if sg:
+        out += ["", f"## Subgrupo: el periodo depende de conocimiento del mundo ({sg['n']} pares)", "",
+                sg["nota"], "", "| Métrica | n pares | A | B | A✔ B✘ | A✘ B✔ | p McNemar | cambian (A✘→B✔ / A✔→B✘) |",
+                "|---|---|---|---|---|---|---|---|"]
+        for k, nombre in CLAVES_CONOCIMIENTO:
+            m = sg["binarias"][k]
+            out.append(f"| {nombre} | {m['n_pares']} | {m['a']} | {m['b']} | {m['empeora']} | {m['mejora']} | "
+                       f"{p(m['p_mcnemar_exacto'])} | {', '.join(m['ids_mejora']) or '—'} / "
+                       f"{', '.join(m['ids_empeora']) or '—'} |")
     return "\n".join(out) + "\n"
 
 
@@ -927,6 +1094,8 @@ def reverificar(ruta: Path) -> dict[str, Path]:
         common._cache = orig_cache  # noqa: SLF001
 
     d["agregados"] = agregar(d["registros"], reps, seed)
+    if d.get("subgrupo_conocimiento") is not None:
+        d["subgrupo_conocimiento"] = agregar_conocimiento(d["registros"], reps, seed)
     d["reverificacion"] = {
         "archivo_original": ruta.name, "sha256_original": common.file_sha256(ruta),
         "crudo_original": crudo_path.name, "sha256_crudo": common.file_sha256(crudo_path),
@@ -971,7 +1140,7 @@ def main() -> None:
     e.add_argument("--web", action="store_true", help="habilita el contexto web (apagado por defecto)")
     e.add_argument("--solo", default=None, help="ids separados por comas (depuración)")
     e.add_argument("--sin-verificacion", action="store_true", help="omite la verificación numérica OE4")
-    e.add_argument("--conjunto", default=vd.CONJUNTO_DEFECTO, help="detalle_v1 (defecto) o detalle_v2")
+    e.add_argument("--conjunto", default=vd.CONJUNTO_DEFECTO, help="detalle_v1 (defecto), detalle_v2 o detalle_v3")
     e.add_argument("--commit-instrumento", default=None,
                    help="commit del arnés cuando se ejecuta desde otro árbol (p. ej. un worktree del código medido)")
     v = sub.add_parser("reverificar", help="vuelve a puntuar la exactitud numérica desde el _crudo.json.gz")
