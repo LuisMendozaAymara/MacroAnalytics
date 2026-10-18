@@ -210,12 +210,25 @@ _BCRP_FOREIGN_TOPICS_RE = re.compile(
     r"libor|reserva federal|fed|fondos federales)\b"
 )
 # Commodities: el precio internacional sí se publica (no la producción de otro país).
-_COMMODITY_PRICE_RE = re.compile(
-    r"\bprecios?\b.{0,30}\b(cobre|oro|plata|zinc|plomo|estano|niquel|petroleo|trigo|"
-    r"maiz|soya|cafe|azucar|arroz|harina de pescado)\b"
-    r"|\b(cobre|oro|plata|zinc|plomo|estano|niquel|petroleo|trigo|maiz|soya|cafe|"
-    r"azucar|arroz|harina de pescado)\b.{0,30}\bprecios?\b"
-)
+# Los productos salen del catálogo (grupos de cotizaciones), no de una lista.
+@lru_cache(maxsize=1)
+def _commodity_price_re() -> re.Pattern[str]:
+    try:
+        from app.catalog.series_ranker import norm, quote_products
+
+        names = {norm(label) for label in quote_products().values()} | set(quote_products())
+    except Exception:
+        names = set()
+    names = {n for n in names if len(n) >= 3}
+    if not names:
+        return re.compile(r"(?!x)x")  # nada que exceptuar
+    alt = "|".join(sorted((re.escape(n) for n in names), key=len, reverse=True))
+    return re.compile(
+        rf"\bprecios?\b.{{0,30}}\b({alt})\b|\b({alt})\b.{{0,30}}\bprecios?\b"
+        rf"|\bcotizac\w*\b.{{0,30}}\b({alt})\b"
+    )
+
+
 # EE. UU.: PBI, inflación, desempleo, tasas y bonos del Tesoro, bolsas.
 _USA_PUBLISHED_RE = re.compile(
     r"\b(pbi|pib|producto bruto|inflac\w*|ipc|desemple\w*|tasas?|bonos?|tesoro|"
@@ -369,7 +382,7 @@ def foreign_subject(q: str) -> str | None:
     places = {country for pattern, country in _FOREIGN_RE if pattern.search(q)}
     if not places or _PERU_RE.search(q):
         return None
-    if _BCRP_FOREIGN_TOPICS_RE.search(q) or _COMMODITY_PRICE_RE.search(q):
+    if _BCRP_FOREIGN_TOPICS_RE.search(q) or _commodity_price_re().search(q):
         return None
     if places == {_USA} and _USA_PUBLISHED_RE.search(q):
         return None
