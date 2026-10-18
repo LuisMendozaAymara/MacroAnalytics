@@ -389,6 +389,47 @@ env\Scripts\python.exe evaluation/run_detalle.py ejecutar --etiqueta despues_llm
 env\Scripts\python.exe evaluation/run_detalle.py comparar results/detalle_v3_antes_20261018-020123_ed5da81.json results/detalle_v3_despues_<ts>_<commit>.json
 ```
 
+Tras las corridas «después», detalle_v3 pasó a ser conjunto de **desarrollo**; el conjunto de prueba vigente es
+detalle_v4.
+
+## Nivel de detalle — conjunto de prueba `detalle_v4` (held-out)
+
+`data/detalle_v4.jsonl`: 90 preguntas nuevas (15 por nivel, ids `k*`, mismo esquema que v3), con temas y
+redacción distintos de v1–v3 (deuda externa, operaciones de reporte, sistemas de pagos LBTR/CCE, historia
+1950–1959 y colonial, cuenta financiera, Loreto, salarios, construcción, alimentos importados, empresas
+estatales, fondos mutuos, tarifas; otros commodities, departamentos y periodos). **Conjunto de prueba (held-out)
+v4, borrador para revisión del asesor.** Mismo protocolo de etiquetado (solo catálogo CSV + nomenclatura BCRP).
+`validar_detalle.py --conjunto detalle_v4` exige similitud < 0,70 (difflib y Jaccard) frente a detalle_v1, v2,
+v3 y el golden set v1 (máximos ratio/Jaccard: golden v1 0,691/0,444; v1 0,684/0,400; v2 0,690/0,556;
+v3 0,691/0,538); el golden set v2 no se abrió. Congelado en `data/detalle_v4.manifest.json` (sha256
+`24c0e1e0…c933d3`) y confirmado en git (`ed1ed07`) **antes** de cualquier ejecución del sistema.
+
+- Subgrupo `periodo_depende_de_conocimiento`: 15 ítems (N1 2, N3 4, N4 3, N5 3, N6 3), todos con periodo
+  etiquetado y `fuente_periodo`; solo hechos anteriores a 2025 de fecha cierta (García I y II, Fujimori,
+  Paniagua, Merino, Humala, Castillo; estado de emergencia por la COVID-19; Reactiva Perú; quiebra de Lehman;
+  Segunda Guerra Mundial) o fechados con la propia serie (tasa de referencia en su mínimo de 0,25 %). Sin ítems
+  «actual presidente».
+- Subgrupo nuevo `pregunta_simple` (20 ítems, 5 por nivel N2–N5): un solo indicador claro, para medir la
+  sobre-aclaración; el arnés agrega `subgrupo_simple` (con control: resto N2–N5) y `comparar` su tabla pareada.
+- Arnés: `--cache-periodos aislada` reemplaza la caché persistente de periodos por entidad
+  (`entity_period_cache`) por una en memoria vacía por corrida y registra cada resolución en `periodo_entidad`;
+  la caché del sistema se inspecciona en solo lectura al iniciar y al terminar. El cliente OpenAI del backend
+  se envuelve para medir tokens por modelo y búsquedas web (`medidor_openai`, costo central y cota superior);
+  `--presupuesto-usd` corta la corrida antes de exceder el tope.
+
+Líneas base «antes» (backend idéntico a `bdca07f`, arnés `85556e6`, caché aislada):
+`results/detalle_v4_antes_20261018-045057_85556e6.json` (sin LLM) y
+`results/detalle_v4_antes_llm_20261018-052410_85556e6.json` (con LLM, costo estimado 0,201 USD central);
+lectura en `results/detalle_v4_antes_RESUMEN.md`.
+
+```powershell
+$env:PYTHONIOENCODING="utf-8"
+env\Scripts\python.exe evaluation/run_detalle.py ejecutar --etiqueta despues --conjunto detalle_v4 --cache-periodos aislada
+env\Scripts\python.exe evaluation/run_detalle.py ejecutar --etiqueta despues_llm --modo llm --conjunto detalle_v4 --cache-periodos aislada --presupuesto-usd 0.45
+env\Scripts\python.exe evaluation/run_detalle.py comparar results/detalle_v4_antes_20261018-045057_85556e6.json results/detalle_v4_despues_<ts>_<commit>.json
+env\Scripts\python.exe evaluation/run_detalle.py comparar results/detalle_v4_antes_llm_20261018-052410_85556e6.json results/detalle_v4_despues_llm_<ts>_<commit>.json
+```
+
 ## Costos
 
 - Precios por 1M de tokens en `config.yaml` (gpt-4o-mini 0,15/0,60; gpt-4o 2,50/10,00;
