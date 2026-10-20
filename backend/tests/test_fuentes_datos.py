@@ -500,3 +500,34 @@ def test_rutas_de_administracion(monkeypatch):
         assert r["lanzada"] and r["proveedores"] == ["WB"]
     finally:
         main.app.dependency_overrides.clear()
+
+
+def test_llm_con_un_concepto_que_nombra_un_solo_pais_compara_todos(monkeypatch):
+    """El LLM deja UN concepto («PBI per cápita de Perú») tras quitar repetidos: los otros
+    países de la pregunta se suman y no se elige una unidad en moneda nacional."""
+    from app.nlq import llm_orchestrator as orch
+    from tests import llm_falso
+
+    llm_falso.install(monkeypatch, llm_falso.FakeOpenAI(
+        frame=llm_falso.frame_data([{"mencion": "PBI per cápita de Perú",
+                                     "indicador": "Producto Bruto Interno per cápita"}], relacion="comparar"),
+        selection=llm_falso.first_candidates,
+    ))
+    r = asyncio.run(orch.plan_query("Compara el PBI per cápita de Perú, Chile y Colombia"))
+    assert isinstance(r, orch.OrchestrationResult), r
+    assert [c.split(":")[-1] for c in r.series] == ["PER", "CHL", "COL"]
+    assert len({c.rsplit(":", 1)[0] for c in r.series}) == 1  # el mismo indicador
+    ind = scat.get_external_catalog().indicator(r.series[0])
+    assert "UMN" not in ind.unit and r.analysis_type == "overview"
+
+
+def test_etiquetas_de_series_externas_llevan_el_pais():
+    from app.catalog.display_labels import display_label
+    from app.catalog.metadata_catalog import get_catalog
+
+    meta = get_catalog().get("WB:NY.GDP.PCAP.KD:CHL")
+    for level in ("ciudadano", "estudiante"):
+        assert display_label(meta.name_short, level=level, meta=meta) == "PIB per cápita (Chile)"
+    assert display_label(meta.name_short, level="profesional", meta=meta) == meta.name_short
+    # Una vista derivada («Brecha») no toma el nombre de la serie externa.
+    assert "Chile" not in display_label("Brecha", level="estudiante", meta=meta)
