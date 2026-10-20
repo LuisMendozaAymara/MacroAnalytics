@@ -336,6 +336,7 @@ async def init_db() -> None:
             await _migrate_user_queries(conn)
             await _migrate_perception_ratings(conn)
             await _migrate_series_metadata(conn)
+            await _migrate_rag_documents_fuentes(conn)
             await _migrate_rag_indexes(conn)
 
         async with engine.connect() as conn:
@@ -430,6 +431,22 @@ async def _migrate_series_metadata(conn) -> None:
         "ALTER TABLE series_metadata ADD COLUMN IF NOT EXISTS geography VARCHAR(8) NOT NULL DEFAULT ''",
         "ALTER TABLE series_metadata ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE series_metadata ADD COLUMN IF NOT EXISTS catalog_updated VARCHAR(32) NOT NULL DEFAULT ''",
+    ):
+        await conn.execute(text(stmt))
+
+
+async def _migrate_rag_documents_fuentes(conn) -> None:
+    """Metadatos de los fragmentos de documentos oficiales (BCRP, INEI) en rag_documents."""
+    for stmt in (
+        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS source VARCHAR(40)",
+        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS url TEXT",
+        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS published VARCHAR(10)",
+        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS period_start VARCHAR(7)",
+        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS period_end VARCHAR(7)",
+        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS pages VARCHAR(24)",
+        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS doc_id VARCHAR(80)",
+        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS doc_sha256 VARCHAR(64)",
+        "CREATE INDEX IF NOT EXISTS ix_rag_documents_doc_id ON rag_documents (doc_id)",
     ):
         await conn.execute(text(stmt))
 

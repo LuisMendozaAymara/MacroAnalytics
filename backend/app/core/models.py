@@ -201,13 +201,23 @@ class RagDocument(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    doc_type: Mapped[str] = mapped_column(String(24), nullable=False, index=True)  # glossary | methodology | series
+    # glossary | methodology | series | reporte_inflacion | programa_monetario | glosario | inei_tecnico
+    doc_type: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
     ref_id: Mapped[str] = mapped_column(String(120), nullable=False)  # slug del término / código de serie
     title: Mapped[str] = mapped_column(Text, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     category: Mapped[str | None] = mapped_column(String(120), nullable=True)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBED_DIM), nullable=False)
+    # Metadatos de los fragmentos de documentos oficiales (vacíos en glosario/metodología/series).
+    source: Mapped[str | None] = mapped_column(String(40), nullable=True)  # BCRP | INEI
+    url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    published: Mapped[str | None] = mapped_column(String(10), nullable=True)  # YYYY-MM-DD
+    period_start: Mapped[str | None] = mapped_column(String(7), nullable=True)  # YYYY-MM analizado
+    period_end: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    pages: Mapped[str | None] = mapped_column(String(24), nullable=True)  # «4» o «4-5»
+    doc_id: Mapped[str | None] = mapped_column(String(80), nullable=True, index=True)
+    doc_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP, server_default=func.now(), nullable=False
     )

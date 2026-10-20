@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "descripcion": "Fuentes documentales oficiales del informe del analista. Solo puntos de entrada (páginas índice) y reglas de lectura: los documentos se descubren en cada ejecución. Ver app/fuentes/.",
+  "user_agent": "MacroAnalytics-tesis-UNMSM/1.0 (prototipo academico de tesis; descarga de publicaciones oficiales publicas)",
+  "pausa_s": 2.0,
+  "timeout_s": 60,
+  "reintentos": 2,
+  "max_mb_por_archivo": 40,
+  "dominios_permitidos": ["bcrp.gob.pe", "inei.gob.pe", "gob.pe"],
+  "marcas_bloqueo": ["Pardon Our Interruption", "_Incapsula_Resource", "Request unsuccessful. Incapsula", "captcha", "cf-challenge", "Access Denied"],
+  "lineas_descartar": [
+    "^(?:Dr\\.|Dra\\.|Mg\\.|Lic\\.|Econ\\.|Ing\\.)\\s",
+    "\\bJefe del INEI\\b",
+    "\\bSubjef[ea]\\b",
+    "\\bDirector(?:a)?\\s+(?:T[eé]cnic|Ejecutiv|Nacional|Adjunt|General)",
+    "^(?:Elaborado|Publicado) por\\b",
+    "Hecho el Dep[oó]sito Legal",
+    "^(?:Tel[eé]fono|Fax|Web|E-?mail|Correo)\\s*:"
+  ],
+  "fuentes": [
+    {
+      "id": "bcrp_reporte_inflacion",
+      "activa": true,
+      "doc_type": "reporte_inflacion",
+      "fuente": "BCRP",
+      "nombre": "Reporte de Inflación",
+      "listados": ["https://www.bcrp.gob.pe/publicaciones/reporte-de-inflacion.html"],
+      "enlace_documento": "/docs/Publicaciones/Reporte-Inflacion/\\d{4}/[^\"'#]+\\.pdf",
+      "palabras_clave": ["reporte de inflaci", "reporte-de-inflacion"],
+      "max_documentos": 20,
+      "antiguedad_max_meses": 66,
+      "ventana_meses": 3,
+      "temas": ["inflacion", "precios", "ipc", "tasa", "referencia", "politica monetaria", "pbi", "actividad", "demanda", "tipo de cambio", "expectativas", "credito", "exportaciones", "terminos de intercambio", "fiscal"]
+    },
+    {
+      "id": "bcrp_programa_monetario",
+      "activa": true,
+      "doc_type": "programa_monetario",
+      "fuente": "BCRP",
+      "nombre": "Nota informativa del Programa Monetario",
+      "listados": [
+        "https://www.bcrp.gob.pe/politica-monetaria/notas-informativas-del-programa-monetario.html",
+        "https://www.bcrp.gob.pe/transparencia/notas-informativas.html"
+      ],
+      "enlace_documento": "/docs/Transparencia/Notas-Informativas/\\d{4}/nota-informativa-\\d{4}-\\d{2}-\\d{2}[^\"'#]*\\.pdf",
+      "palabras_clave": ["programa monetario"],
+      "max_documentos": 60,
+      "antiguedad_max_meses": 66,
+      "ventana_meses": 1,
+      "temas": ["tasa", "referencia", "politica monetaria", "inflacion", "expectativas", "interbancaria", "encaje", "liquidez", "credito"]
+    },
+    {
+      "id": "bcrp_glosario",
+      "activa": true,
+      "doc_type": "glosario",
+      "fuente": "BCRP",
+      "nombre": "Glosario de términos económicos",
+      "formato": "html_glosario",
+      "listados": ["https://www.bcrp.gob.pe/publicaciones/glosario.html"],
+      "enlace_detalle": "/publicaciones/glosario/[a-z]\\.html",
+      "max_documentos": 30,
+      "temas": []
+    },
+    {
+      "id": "inei_produccion_nacional",
+      "activa": true,
+      "doc_type": "inei_tecnico",
+      "fuente": "INEI",
+      "nombre": "Informe Técnico Producción Nacional",
+      "listados": ["https://www.gob.pe/institucion/inei/colecciones/6050-produccion-nacional"],
+      "enlace_detalle": "/institucion/inei/informes-publicaciones/\\d+-[^\"'#?]*produccion-nacional[^\"'#?]*",
+      "enlace_pdf": "\\.pdf(?:\\?|$)",
+      "palabras_clave": ["produccion nacional", "producción nacional"],
+      "max_documentos": 30,
+      "antiguedad_max_meses": 30,
+      "ventana_meses": 0,
+      "temas": ["pbi", "produccion", "actividad", "crecimiento", "mineria", "hidrocarburos", "manufactura", "pesca", "agropecuario", "construccion", "comercio", "servicios", "electricidad", "cemento", "sector", "economia"]
+    },
+    {
+      "id": "inei_precios",
+      "activa": true,
+      "doc_type": "inei_tecnico",
+      "fuente": "INEI",
+      "nombre": "Informe Técnico Variación de los Indicadores de Precios de la Economía",
+      "listados": ["https://www.gob.pe/institucion/inei/colecciones/6033-informes-de-precios-e-ipc"],
+      "enlace_detalle": "/institucion/inei/informes-publicaciones/\\d+-informe-de-precios[^\"'#?]*",
+      "enlace_pdf": "\\.pdf(?:\\?|$)",
+      "palabras_clave": ["informe de precios", "indicadores de precios"],
+      "max_documentos": 30,
+      "antiguedad_max_meses": 30,
+      "ventana_meses": 0,
+      "temas": ["inflacion", "precios", "ipc", "consumidor", "por mayor", "alimentos", "combustibles", "canasta", "costo de vida", "importados", "materiales de construccion"]
+    }
+  ]
+}
