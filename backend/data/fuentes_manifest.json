@@ -1,6 +1,6 @@
 {
  "version": 1,
- "actualizado": "2026-10-20T03:59:07+00:00",
+ "actualizado": "2026-10-20T04:36:08+00:00",
  "documentos": [
   {
    "doc_id": "inei_precios:7f114c2e90a0",
@@ -1156,31 +1156,31 @@
  "fuentes": {
   "bcrp_reporte_inflacion": {
    "estado": "bloqueado",
-   "detalle": "www.bcrp.gob.pe respondió con una página anti-bots; no se intenta evadir",
+   "detalle": "www.bcrp.gob.pe: HTTP 200, página anti-bots («Pardon Our Interruption»); no se intenta evadir (se omite la fuente)",
    "candidatos": 0,
-   "revisado": "2026-10-20T03:50:46+00:00"
+   "revisado": "2026-10-20T04:36:04+00:00"
   },
   "bcrp_programa_monetario": {
    "estado": "bloqueado",
-   "detalle": "www.bcrp.gob.pe respondió con una página anti-bots; no se intenta evadir",
+   "detalle": "www.bcrp.gob.pe: HTTP 200, página anti-bots («Pardon Our Interruption»); no se intenta evadir (se omite la fuente)",
    "candidatos": 0,
-   "revisado": "2026-10-20T03:50:46+00:00"
+   "revisado": "2026-10-20T04:36:04+00:00"
   },
   "bcrp_glosario": {
    "estado": "bloqueado",
-   "detalle": "www.bcrp.gob.pe respondió con una página anti-bots; no se intenta evadir",
+   "detalle": "www.bcrp.gob.pe: HTTP 200, página anti-bots («Pardon Our Interruption»); no se intenta evadir (se omite la fuente)",
    "candidatos": 0,
-   "revisado": "2026-10-20T03:50:46+00:00"
+   "revisado": "2026-10-20T04:36:04+00:00"
   },
   "inei_produccion_nacional": {
    "estado": "ok",
    "candidatos": 25,
-   "revisado": "2026-10-20T03:50:46+00:00"
+   "revisado": "2026-10-20T04:36:04+00:00"
   },
   "inei_precios": {
    "estado": "ok",
    "candidatos": 25,
-   "revisado": "2026-10-20T03:55:28+00:00"
+   "revisado": "2026-10-20T04:36:06+00:00"
   }
  }
 }
