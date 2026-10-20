@@ -1,0 +1,289 @@
+{
+ "proveedor": "MEF",
+ "generado": "2026-10-20T03:27:24+00:00",
+ "indicadores": [
+  {
+   "provider": "MEF",
+   "id": "DATA_DGTP_ADEUDADO.DEUDA_EXTERNA",
+   "name": "Servicio de deuda - Saldo adeudado — Deuda: Externa",
+   "unit": "millones de US$",
+   "frequency": "mensual",
+   "category": "Deuda pública",
+   "description": "Saldo Adeudado de una Operación de Endeudamiento Público. Suma de VALOR_SDP por año y mes (total nacional, Deuda: Externa).",
+   "topics": [
+    "Deuda Pública",
+    "Endeudamiento"
+   ],
+   "source_label": "MEF — Servicio de deuda - Saldo adeudado",
+   "dataset": "servicio-de-deuda-saldo-adeudado",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "2001-09",
+     "2025-12"
+    ]
+   },
+   "countries": [
+    "PER"
+   ],
+   "projections_from": null,
+   "name_en": "",
+   "extra": {
+    "url": "https://fs.datosabiertos.mef.gob.pe/datastorefiles/DATA_DGTP_ADEUDADO.csv",
+    "valor": "VALOR_SDP",
+    "filtro": [
+     "DEUDA",
+     "Externa"
+    ]
+   },
+   "updated": ""
+  },
+  {
+   "provider": "MEF",
+   "id": "DATA_DGTP_ADEUDADO.DEUDA_INTERNA",
+   "name": "Servicio de deuda - Saldo adeudado — Deuda: Interna",
+   "unit": "millones de US$",
+   "frequency": "mensual",
+   "category": "Deuda pública",
+   "description": "Saldo Adeudado de una Operación de Endeudamiento Público. Suma de VALOR_SDP por año y mes (total nacional, Deuda: Interna).",
+   "topics": [
+    "Deuda Pública",
+    "Endeudamiento"
+   ],
+   "source_label": "MEF — Servicio de deuda - Saldo adeudado",
+   "dataset": "servicio-de-deuda-saldo-adeudado",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "2001-09",
+     "2025-12"
+    ]
+   },
+   "countries": [
+    "PER"
+   ],
+   "projections_from": null,
+   "name_en": "",
+   "extra": {
+    "url": "https://fs.datosabiertos.mef.gob.pe/datastorefiles/DATA_DGTP_ADEUDADO.csv",
+    "valor": "VALOR_SDP",
+    "filtro": [
+     "DEUDA",
+     "Interna"
+    ]
+   },
+   "updated": ""
+  },
+  {
+   "provider": "MEF",
+   "id": "DATA_DGTP_ADEUDADO.INSTRUMENTO_BONOS",
+   "name": "Servicio de deuda - Saldo adeudado — Instrumento: Bonos",
+   "unit": "millones de US$",
+   "frequency": "mensual",
+   "category": "Deuda pública",
+   "description": "Saldo Adeudado de una Operación de Endeudamiento Público. Suma de VALOR_SDP por año y mes (total nacional, Instrumento: Bonos).",
+   "topics": [
+    "Deuda Pública",
+    "Endeudamiento"
+   ],
+   "source_label": "MEF — Servicio de deuda - Saldo adeudado",
+   "dataset": "servicio-de-deuda-saldo-adeudado",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "2001-09",
+     "2025-12"
+    ]
+   },
+   "countries": [
+    "PER"
+   ],
+   "projections_from": null,
+   "name_en": "",
+   "extra": {
+    "url": "https://fs.datosabiertos.mef.gob.pe/datastorefiles/DATA_DGTP_ADEUDADO.csv",
+    "valor": "VALOR_SDP",
+    "filtro": [
+     "INSTRUMENTO",
+     "Bonos"
+    ]
+   },
+   "updated": ""
+  },
+  {
+   "provider": "MEF",
+   "id": "DATA_DGTP_ADEUDADO.INSTRUMENTO_CREDITOS",
+   "name": "Servicio de deuda - Saldo adeudado — Instrumento: Créditos",
+   "unit": "millones de US$",
+   "frequency": "mensual",
+   "category": "Deuda pública",
+   "description": "Saldo Adeudado de una Operación de Endeudamiento Público. Suma de VALOR_SDP por año y mes (total nacional, Instrumento: Créditos).",
+   "topics": [
+    "Deuda Pública",
+    "Endeudamiento"
+   ],
+   "source_label": "MEF — Servicio de deuda - Saldo adeudado",
+   "dataset": "servicio-de-deuda-saldo-adeudado",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "2001-09",
+     "2025-12"
+    ]
+   },
+   "countries": [
+    "PER"
+   ],
+   "projections_from": null,
+   "name_en": "",
+   "extra": {
+    "url": "https://fs.datosabiertos.mef.gob.pe/datastorefiles/DATA_DGTP_ADEUDADO.csv",
+    "valor": "VALOR_SDP",
+    "filtro": [
+     "INSTRUMENTO",
+     "Créditos"
+    ]
+   },
+   "updated": ""
+  },
+  {
+   "provider": "MEF",
+   "id": "DATA_DGTP_ADEUDADO.TOTAL",
+   "name": "Servicio de deuda - Saldo adeudado — total",
+   "unit": "millones de US$",
+   "frequency": "mensual",
+   "category": "Deuda pública",
+   "description": "Saldo Adeudado de una Operación de Endeudamiento Público. Suma de VALOR_SDP por año y mes (total nacional).",
+   "topics": [
+    "Deuda Pública",
+    "Endeudamiento"
+   ],
+   "source_label": "MEF — Servicio de deuda - Saldo adeudado",
+   "dataset": "servicio-de-deuda-saldo-adeudado",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "2001-09",
+     "2025-12"
+    ]
+   },
+   "countries": [
+    "PER"
+   ],
+   "projections_from": null,
+   "name_en": "",
+   "extra": {
+    "url": "https://fs.datosabiertos.mef.gob.pe/datastorefiles/DATA_DGTP_ADEUDADO.csv",
+    "valor": "VALOR_SDP",
+    "filtro": null
+   },
+   "updated": ""
+  }
+ ],
+ "stats": {
+  "conjuntos_listados": 50,
+  "recursos_examinados": 62,
+  "incluidos": 5,
+  "descartados": {
+   "cierre-de-inversiones": "sin recursos CSV en dominios autorizados",
+   "comparacion-de-presupuesto-ejecucion-gasto": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "comparacion-de-presupuesto-ejecucion-ingreso": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "detalle-de-inversiones": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "directorio-de-operadores-del-invierte-pe": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "ejecucion-del-gasto-de-covid-19": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "ejecucion-del-gasto-de-emergencias-fen": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "ejecucion-del-gasto-de-la-adaptacion-y-mitigacion-ante-el-cambio-climatico": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "ejecucion-del-gasto-de-mantenimiento": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "ejecucion-del-gasto-de-reactivacion-economica": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "ejecucion-del-gasto-de-reactivacion-economica-punche-peru": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "ejecucion-del-gasto-del-fondo-para-intervenciones-ante-la-ocurrencia-de-desastres-naturales-fondes": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "ejecucion-del-gasto-presupuestal-por-resultados-ppr": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "estado-situacional-de-inversiones/ESTADO_SITUACIONAL": "Recurso demasiado grande (212003350 bytes).",
+   "expedientes-tcnicos-de-las-inversiones": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "formato-12b-de-de-inversiones": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "gasto-del-fondo-para-intervenciones-ante-la-ocurrencia-de-desastres-naturales-fondes-consolidada": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "gasto-en-niez-y-adolescencia-gpnna": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "gasto-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2015_GASTOS_ETES": "La fuente respondió HTTP 404.",
+   "gasto-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2016_GASTOS_ETES": "La fuente respondió HTTP 404.",
+   "gasto-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2017_GASTOS_ETES": "La fuente respondió HTTP 404.",
+   "gasto-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2018_GASTOS_ETES": "La fuente respondió HTTP 404.",
+   "gasto-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2019_GASTOS_ETES": "La fuente respondió HTTP 404.",
+   "gasto-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2020_GASTOS_ETES": "La fuente respondió HTTP 404.",
+   "gasto-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2021_GASTOS_ETES": "La fuente respondió HTTP 404.",
+   "gasto-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2022_GASTOS_ETES": "La fuente respondió HTTP 404.",
+   "gasto-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2023_GASTOS_ETES": "La fuente respondió HTTP 404.",
+   "gasto-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2024_GASTOS_ETES": "La fuente respondió HTTP 404.",
+   "gasto-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2025_GASTOS_ETES": "Recurso demasiado grande (61788901 bytes).",
+   "gasto-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2026_GASTOS_ETES": "Recurso demasiado grande (41526046 bytes).",
+   "gasto-presupuestal-de-los-organismos-publicos-descentralizados-regionales-y-municipales": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "indicadores-de-brechas/INVERSIONES_BRECHAS": "Recurso demasiado grande (99307519 bytes).",
+   "indices-soberanos": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "ingreso-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2015_INGRESOS_ETES": "La fuente respondió HTTP 404.",
+   "ingreso-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2016_INGRESOS_ETES": "La fuente respondió HTTP 404.",
+   "ingreso-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2017_INGRESOS_ETES": "La fuente respondió HTTP 404.",
+   "ingreso-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2018_INGRESOS_ETES": "La fuente respondió HTTP 404.",
+   "ingreso-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2019_INGRESOS_ETES": "La fuente respondió HTTP 404.",
+   "ingreso-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2020_INGRESOS_ETES": "La fuente respondió HTTP 404.",
+   "ingreso-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2021_INGRESOS_ETES": "La fuente respondió HTTP 404.",
+   "ingreso-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2022_INGRESOS_ETES": "La fuente respondió HTTP 404.",
+   "ingreso-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2023_INGRESOS_ETES": "La fuente respondió HTTP 404.",
+   "ingreso-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2024_INGRESOS_ETES": "La fuente respondió HTTP 404.",
+   "ingreso-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2025_INGRESOS_ETES": "la tabla no cumple ninguna regla de la configuración",
+   "ingreso-presupuestal-de-las-entidades-de-tratamiento-empresarial-etes/2026_INGRESOS_ETES": "la tabla no cumple ninguna regla de la configuración",
+   "ingreso-presupuestal-de-los-organismos-publicos-descentralizados-regionales-y-municipales": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "instrumentos-de-deuda-de-corto-plazo/INSTRUMENTOS_DEUDA_CP": "La fuente respondió HTTP 404.",
+   "instrumentos-de-deuda-de-largo-plazo/INSTRUMENTOS_DEUDA_LP": "La fuente respondió HTTP 404.",
+   "intervenciones-periodo-de-lluvias-2015-2016-y-fenomeno-el-nino": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "inversiones-desactivadas/INVERSIONES_DESACTIVADAS": "Recurso demasiado grande (280990919 bytes).",
+   "ley-de-presupuesto-pblico-2025": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "ley-de-presupuesto-publico": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "presupuesto-y-ejecucin-de-gasto-2004-2008": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "presupuesto-y-ejecucin-de-gasto-transferencias-a-los-programas-sociales": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "presupuesto-y-ejecucin-de-ingreso-2004-2008": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "presupuesto-y-ejecucion-de-gasto": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "presupuesto-y-ejecucion-de-gasto-devengado-mensual": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "presupuesto-y-ejecucion-de-gasto-devengado-sectores": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "presupuesto-y-ejecucion-de-gasto-devengado-trimestral": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "presupuesto-y-ejecucion-de-gasto-gasto-social": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "presupuesto-y-ejecucion-de-ingreso": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "presupuesto-y-ejecucion-de-ingreso-recaudado-mensual": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "presupuesto-y-ejecucion-de-ingreso-recaudado-sectores": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "proceso-de-seleccion-de-inversiones": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "seguimiento-de-la-meta-del-impuesto-predial/RENTAS_ANO_APLICACION": "la tabla no cumple ninguna regla de la configuración",
+   "seguimiento-de-la-meta-del-impuesto-predial/RENTAS_PREGUNTAS": "la tabla no cumple ninguna regla de la configuración",
+   "seguimiento-de-la-meta-del-impuesto-predial/RENTAS_ESTADISTICA": "la tabla no cumple ninguna regla de la configuración",
+   "seguimiento-de-la-meta-del-impuesto-predial/RENTAS_ENTIDAD_ESTADO": "la tabla no cumple ninguna regla de la configuración",
+   "seguimiento-de-la-meta-del-impuesto-predial/RENTAS_FORMULARIO": "la tabla no cumple ninguna regla de la configuración",
+   "seguimiento-de-la-meta-del-impuesto-predial/RENTAS_ESAT_ESTADISTICA_ATM": "Recurso demasiado grande (38225598 bytes).",
+   "seguimiento-de-la-meta-del-impuesto-predial/RENTAS_RESPUESTAS": "Recurso demasiado grande (18909431 bytes).",
+   "seguimiento-de-proyectos-de-inversion": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "servicio-de-deuda-deuda-atendida/DATA_DGTP_ATENDIDO": "Recurso demasiado grande (13762685 bytes).",
+   "servicio-de-deuda-deuda-proyectada/DATA_DGTP_PROYECTADO": "Recurso demasiado grande (16680963 bytes).",
+   "sistema-integrado-de-gestion-para-la-calidad-del-gasto-sical": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)",
+   "transferencias-de-fondos-y-asignaciones-financieras/2004_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2005_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2006_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2007_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2008_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2009_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2010_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2011_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2012_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2013_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2014_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2015_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2016_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2017_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2018_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2019_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2020_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2021_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2022_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2023_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2024_TRANSFERENCIAS": "La fuente respondió HTTP 404.",
+   "transferencias-de-fondos-y-asignaciones-financieras/2025_TRANSFERENCIAS": "Recurso demasiado grande (113417056 bytes).",
+   "transferencias-de-fondos-y-asignaciones-financieras/2026_TRANSFERENCIAS": "Recurso demasiado grande (104006741 bytes).",
+   "transferencias-y-creditos-suplementarios": "sin ficha en el catálogo nacional (La fuente respondió HTTP 404.)"
+  }
+ }
+}

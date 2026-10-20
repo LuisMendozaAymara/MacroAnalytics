@@ -1,0 +1,247 @@
+{
+  "_descripcion": [
+    "Criterios de selección de las fuentes de datos adicionales al BCRP (app/sources/).",
+    "NO hay listas de series escritas a mano: cada catálogo se descubre con los endpoints de",
+    "listado de su API (temas e indicadores del Banco Mundial, lista de indicadores del FMI,",
+    "categorías del portal del MEF y package_list/package_show de datosabiertos.gob.pe).",
+    "Aquí solo se fijan los temas, conjuntos de datos y reglas que deciden qué entra.",
+    "Ver docs/fuentes_de_datos.md."
+  ],
+  "dominios_permitidos": [
+    "api.worldbank.org",
+    "imf.org",
+    "datosabiertos.mef.gob.pe",
+    "mef.gob.pe",
+    "datosabiertos.gob.pe",
+    "inei.gob.pe"
+  ],
+  "pais_propio": "PER",
+  "worldbank": {
+    "habilitado": true,
+    "etiqueta": "Banco Mundial (WDI)",
+    "temas": {
+      "3": "Economía y crecimiento",
+      "4": "Educación",
+      "7": "Sector financiero",
+      "8": "Salud",
+      "10": "Protección social y trabajo",
+      "11": "Pobreza",
+      "13": "Sector público",
+      "21": "Comercio"
+    },
+    "fuente_id": "2",
+    "exigir_datos_del_pais_propio": true,
+    "anios_maximos_sin_datos": 15,
+    "indicadores_por_peticion": 50,
+    "agregados_permitidos": [
+      "LCN",
+      "WLD",
+      "EUU",
+      "OED"
+    ]
+  },
+  "imf": {
+    "habilitado": true,
+    "etiqueta": "FMI",
+    "conjuntos": [
+      "WEO",
+      "FM"
+    ],
+    "exigir_datos_del_pais_propio": true,
+    "traducir_etiquetas": true
+  },
+  "mef": {
+    "habilitado": true,
+    "etiqueta": "MEF (datos abiertos)",
+    "portal": "https://datosabiertos.mef.gob.pe/Rest",
+    "categorias": [
+      "endeudamiento-y-tesoro-publico",
+      "presupuesto-publico",
+      "inversion-publica"
+    ],
+    "catalogo_nacional": "https://www.datosabiertos.gob.pe/api/3/action",
+    "tamano_maximo_mb": 5,
+    "tablas": [
+      {
+        "_comentario": "Tablas con columnas de año y mes y un valor numérico: se agregan por suma a nivel nacional (total y por cada valor de las dimensiones indicadas).",
+        "columnas_requeridas": [
+          "ANIO",
+          "MES"
+        ],
+        "columna_valor_prefijo": "VALOR_",
+        "dimensiones": [
+          "DEUDA",
+          "INSTRUMENTO"
+        ],
+        "excluir_si_columnas": [
+          "ANIO_PROYECTADO",
+          "TIPO",
+          "PROGRAMA_REAL"
+        ],
+        "unidad_por_columna": {
+          "VALOR_SDP": "millones de US$"
+        },
+        "categoria": "Deuda pública"
+      }
+    ]
+  },
+  "inei": {
+    "habilitado": true,
+    "etiqueta": "INEI",
+    "catalogo_nacional": "https://www.datosabiertos.gob.pe/api/3/action",
+    "patron_organizacion": "instituto-nacional-de-estad",
+    "excluir_titulos": [
+      "encuesta",
+      "censo",
+      "registro",
+      "muestra",
+      "ubigeo",
+      "ubicaci",
+      "estadisticas vitales",
+      "directorio"
+    ],
+    "formatos": [
+      "csv"
+    ],
+    "tamano_maximo_mb": 5,
+    "columnas_periodo": [
+      "ANIO",
+      "AÑO",
+      "ANO",
+      "PERIODO",
+      "YEAR"
+    ],
+    "maximo_paquetes_por_corrida": 200
+  },
+  "alias_paises": {
+    "eeuu": "USA",
+    "ee uu": "USA",
+    "eua": "USA",
+    "estadounidense": "USA",
+    "norteamericana": "USA",
+    "chilena": "CHL",
+    "chileno": "CHL",
+    "colombiana": "COL",
+    "colombiano": "COL",
+    "argentina": "ARG",
+    "argentino": "ARG",
+    "boliviana": "BOL",
+    "boliviano": "BOL",
+    "brasilena": "BRA",
+    "brasileno": "BRA",
+    "brasil": "BRA",
+    "ecuatoriana": "ECU",
+    "ecuatoriano": "ECU",
+    "mexicana": "MEX",
+    "mexicano": "MEX",
+    "uruguaya": "URY",
+    "uruguayo": "URY",
+    "paraguaya": "PRY",
+    "paraguayo": "PRY",
+    "venezolana": "VEN",
+    "venezolano": "VEN",
+    "china": "CHN",
+    "chino": "CHN",
+    "peruana": "PER",
+    "peruano": "PER",
+    "corea del sur": "KOR",
+    "corea": "KOR",
+    "reino unido": "GBR",
+    "america latina": "LCN",
+    "latinoamerica": "LCN",
+    "el mundo": "WLD",
+    "zona euro": "EUU",
+    "ocde": "OED"
+  },
+  "equivalencias_busqueda": {
+    "producto interno bruto": "pbi",
+    "producto bruto interno": "pbi",
+    "pib": "pbi",
+    "gdp": "pbi",
+    "inflation": "inflacion",
+    "unemployment": "desempleo",
+    "desocupacion": "desempleo",
+    "per capita": "percapita",
+    "per cápita": "percapita",
+    "crecio": "crecimiento",
+    "crecer": "crecimiento",
+    "crece": "crecimiento",
+    "creciendo": "crecimiento",
+    "deuda publica": "deuda gobierno",
+    "deuda del sector publico": "deuda gobierno",
+    "gasto publico": "gasto gobierno",
+    "pobreza monetaria": "incidencia pobreza linea pobreza nacional"
+  },
+  "frases_fuente": {
+    "WB": "banco mundial|world bank|\\bbm\\b|\\bwdi\\b|indicadores del desarrollo mundial",
+    "IMF": "\\bfmi\\b|fondo monetario|\\bimf\\b|\\bweo\\b|world economic outlook|perspectivas de la economia mundial",
+    "MEF": "\\bmef\\b|ministerio de economia",
+    "INEI": "\\binei\\b|instituto nacional de estadistica",
+    "BCRP": "\\bbcrp\\b|banco central de reserva"
+  },
+  "frases_proyeccion": "proyecc\\w*|pronostic\\w*|proyectad\\w*|perspectivas|se espera|estimad[oa]s? para|futur[oa]",
+  "preferencia_proveedores": [
+    "WB",
+    "IMF",
+    "MEF",
+    "INEI"
+  ],
+  "palabras_relleno": [
+    "cuanto",
+    "cuanta",
+    "cuantos",
+    "cual",
+    "cuales",
+    "como",
+    "ano",
+    "anos",
+    "pasado",
+    "ultimo",
+    "ultimos",
+    "actual",
+    "actualmente",
+    "hoy",
+    "fue",
+    "es",
+    "esta",
+    "estan",
+    "ha",
+    "han",
+    "evolucion",
+    "evoluciono",
+    "comportamiento",
+    "muestrame",
+    "dame",
+    "quiero",
+    "ver",
+    "datos",
+    "dato",
+    "cifra",
+    "cifras",
+    "grafico",
+    "compara",
+    "comparar",
+    "comparacion",
+    "nivel",
+    "valor",
+    "serie",
+    "periodo",
+    "desde",
+    "hasta",
+    "durante",
+    "entre",
+    "mes",
+    "meses",
+    "reciente",
+    "recientes",
+    "segun",
+    "pais",
+    "paises",
+    "vs",
+    "versus",
+    "porcentaje",
+    "proporcion",
+    "ratio",
+    "tanto por ciento"
+  ]
+}

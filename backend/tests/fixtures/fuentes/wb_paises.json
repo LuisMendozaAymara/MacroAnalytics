@@ -1,0 +1,206 @@
+[
+ {
+  "page": 1,
+  "pages": 1,
+  "per_page": "400",
+  "total": 296
+ },
+ [
+  {
+   "id": "BOL",
+   "iso2Code": "BO",
+   "name": "Bolivia",
+   "region": {
+    "id": "LCN",
+    "iso2code": "ZJ",
+    "value": "América Latina y el Caribe "
+   },
+   "adminregion": {
+    "id": "LAC",
+    "iso2code": "XJ",
+    "value": "América Latina y el Caribe (excluido altos ingresos)"
+   },
+   "incomeLevel": {
+    "id": "LMC",
+    "iso2code": "XN",
+    "value": "Países de ingreso mediano bajo"
+   },
+   "lendingType": {
+    "id": "IBD",
+    "iso2code": "XF",
+    "value": "BIRF únicamente"
+   },
+   "capitalCity": "La Paz",
+   "longitude": "-66.1936",
+   "latitude": "-13.9908"
+  },
+  {
+   "id": "CHL",
+   "iso2Code": "CL",
+   "name": "Chile",
+   "region": {
+    "id": "LCN",
+    "iso2code": "ZJ",
+    "value": "América Latina y el Caribe "
+   },
+   "adminregion": {
+    "id": "",
+    "iso2code": "",
+    "value": ""
+   },
+   "incomeLevel": {
+    "id": "HIC",
+    "iso2code": "XD",
+    "value": "Ingreso alto"
+   },
+   "lendingType": {
+    "id": "IBD",
+    "iso2code": "XF",
+    "value": "BIRF únicamente"
+   },
+   "capitalCity": "Santiago",
+   "longitude": "-70.6475",
+   "latitude": "-33.475"
+  },
+  {
+   "id": "COL",
+   "iso2Code": "CO",
+   "name": "Colombia",
+   "region": {
+    "id": "LCN",
+    "iso2code": "ZJ",
+    "value": "América Latina y el Caribe "
+   },
+   "adminregion": {
+    "id": "LAC",
+    "iso2code": "XJ",
+    "value": "América Latina y el Caribe (excluido altos ingresos)"
+   },
+   "incomeLevel": {
+    "id": "UMC",
+    "iso2code": "XT",
+    "value": "Ingreso mediano alto"
+   },
+   "lendingType": {
+    "id": "IBD",
+    "iso2code": "XF",
+    "value": "BIRF únicamente"
+   },
+   "capitalCity": "Bogotá",
+   "longitude": "-74.082",
+   "latitude": "4.60987"
+  },
+  {
+   "id": "HIC",
+   "iso2Code": "XD",
+   "name": "Ingreso alto",
+   "region": {
+    "id": "NA",
+    "iso2code": "NA",
+    "value": "Agregados"
+   },
+   "adminregion": {
+    "id": "",
+    "iso2code": "",
+    "value": ""
+   },
+   "incomeLevel": {
+    "id": "NA",
+    "iso2code": "NA",
+    "value": "Agregados"
+   },
+   "lendingType": {
+    "id": "",
+    "iso2code": "",
+    "value": "Agregados"
+   },
+   "capitalCity": "",
+   "longitude": "",
+   "latitude": ""
+  },
+  {
+   "id": "LCN",
+   "iso2Code": "ZJ",
+   "name": "América Latina y el Caribe ",
+   "region": {
+    "id": "NA",
+    "iso2code": "NA",
+    "value": "Agregados"
+   },
+   "adminregion": {
+    "id": "",
+    "iso2code": "",
+    "value": ""
+   },
+   "incomeLevel": {
+    "id": "NA",
+    "iso2code": "NA",
+    "value": "Agregados"
+   },
+   "lendingType": {
+    "id": "",
+    "iso2code": "",
+    "value": "Agregados"
+   },
+   "capitalCity": "",
+   "longitude": "",
+   "latitude": ""
+  },
+  {
+   "id": "PER",
+   "iso2Code": "PE",
+   "name": "Perú",
+   "region": {
+    "id": "LCN",
+    "iso2code": "ZJ",
+    "value": "América Latina y el Caribe "
+   },
+   "adminregion": {
+    "id": "LAC",
+    "iso2code": "XJ",
+    "value": "América Latina y el Caribe (excluido altos ingresos)"
+   },
+   "incomeLevel": {
+    "id": "UMC",
+    "iso2code": "XT",
+    "value": "Ingreso mediano alto"
+   },
+   "lendingType": {
+    "id": "IBD",
+    "iso2code": "XF",
+    "value": "BIRF únicamente"
+   },
+   "capitalCity": "Lima",
+   "longitude": "-77.0465",
+   "latitude": "-12.0931"
+  },
+  {
+   "id": "USA",
+   "iso2Code": "US",
+   "name": "Estados Unidos",
+   "region": {
+    "id": "NAC",
+    "iso2code": "XU",
+    "value": "América del Norte"
+   },
+   "adminregion": {
+    "id": "",
+    "iso2code": "",
+    "value": ""
+   },
+   "incomeLevel": {
+    "id": "HIC",
+    "iso2code": "XD",
+    "value": "Ingreso alto"
+   },
+   "lendingType": {
+    "id": "LNX",
+    "iso2code": "XX",
+    "value": "No clasificado"
+   },
+   "capitalCity": "Ciudad de Washington",
+   "longitude": "-77.032",
+   "latitude": "38.8895"
+  }
+ ]
+]

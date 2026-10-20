@@ -116,13 +116,21 @@ def llm_simulado(monkeypatch):
 
 _OOD_LLM = llm_falso.frame_data([], en_dominio=False, interpretacion="otro país")
 
-ECONOMIA_EXTRANJERA = [
+# Rama de fuentes múltiples: los indicadores de otros países que publican el Banco Mundial
+# o el FMI ya NO son «fuera de dominio» (cambia la conducta OE4 de la tesis en esta rama;
+# ver docs/fuentes_de_datos.md). Siguen rechazándose los que no están en esas fuentes.
+ECONOMIA_EXTRANJERA_CON_DATOS = [
     "¿Cuánto creció el PBI de Bolivia el año pasado?",
     "inflación anual en Uruguay",
     "tasa de desempleo en Francia",
-    "¿Cómo está la economía mexicana?",
     "deuda pública de Italia",
     "PBI de Chile",
+]
+
+ECONOMIA_EXTRANJERA = [
+    "precio de la vivienda en España",
+    "tasa de política monetaria de Chile",
+    "¿Cómo está la economía mexicana?",
 ]
 
 TEMAS_INTERNACIONALES_PUBLICADOS = [
@@ -169,14 +177,33 @@ def test_temas_publicados_por_el_bcrp_y_consultas_peruanas_no_dudan(texto):
     assert post_planning_refusal(texto, planner_says_ood=True, rag_distance=0.2) is None
 
 
-@pytest.mark.parametrize("texto", ["PBI de Chile", "inflación anual en Uruguay"])
-def test_llm_fuera_de_dominio_en_economia_extranjera_se_respeta(llm_simulado, texto):
+@pytest.mark.parametrize("texto", ECONOMIA_EXTRANJERA_CON_DATOS)
+def test_economia_de_otro_pais_con_datos_externos_esta_en_dominio(texto):
+    a = assess_domain(texto)
+    assert a.foreign_subject is None and a.doubt_reason is None, (texto, a)
+    assert pre_planning_refusal(texto, llm_available=False) is None
+    assert post_planning_refusal(texto, planner_says_ood=True, rag_distance=0.2) is None
+
+
+@pytest.mark.parametrize(("texto", "pais"), [("PBI de Chile", "CHL"), ("inflación anual en Uruguay", "URY")])
+def test_llm_fuera_de_dominio_en_economia_extranjera_con_datos_se_planifica(llm_simulado, texto, pais):
+    """El LLM marca «fuera de dominio» sin conceptos: las reglas planifican con las series
+    del Banco Mundial o del FMI del país nombrado (nunca con una serie peruana)."""
+    fake, llamadas = llm_simulado
+    fake.frame = dict(_OOD_LLM)
+    r = asyncio.run(orch.plan_query(texto))
+    assert isinstance(r, orch.OrchestrationResult), r
+    assert r.series and all(c.split(":")[0] in ("WB", "IMF") and c.endswith(f":{pais}") for c in r.series)
+    assert llamadas
+
+
+@pytest.mark.parametrize("texto", ["precio de la vivienda en España"])
+def test_llm_fuera_de_dominio_en_economia_extranjera_sin_datos_se_respeta(llm_simulado, texto):
     fake, llamadas = llm_simulado
     fake.frame = dict(_OOD_LLM)
     r = asyncio.run(orch.plan_query(texto))
     assert isinstance(r, orch.OutOfDomain)
     assert r.reason == "economía de otro país"
-    # Decide el LLM: los atajos deterministas («PBI» suelto → PBI peruano) no aplican.
     assert llamadas
 
 
@@ -189,10 +216,17 @@ def test_llm_fuera_de_dominio_en_consulta_peruana_se_sigue_sustituyendo(llm_simu
 
 
 def test_economia_extranjera_sin_llm_se_rechaza(sin_llm):
-    r = asyncio.run(orch.plan_query("¿Cuánto creció el PBI de Bolivia el año pasado?"))
+    r = asyncio.run(orch.plan_query("precio de la vivienda en España"))
     assert isinstance(r, orch.OutOfDomain)
     assert r.reason == "economía de otro país"
-    assert "otros países" in r.message
+    assert "Banco Mundial" in r.message
+
+
+def test_economia_extranjera_con_datos_sin_llm_usa_el_banco_mundial(sin_llm):
+    r = asyncio.run(orch.plan_query("¿Cuánto creció el PBI de Bolivia el año pasado?"))
+    assert isinstance(r, orch.OrchestrationResult), r
+    # La tasa de crecimiento que publica la fuente, no un nivel con variación calculada.
+    assert r.series == ["WB:NY.GDP.MKTP.KD.ZG:BOL"]
 
 
 @pytest.mark.parametrize(

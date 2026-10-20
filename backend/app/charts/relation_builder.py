@@ -33,6 +33,15 @@ from app.charts.series_traits import periods_per_year
 
 COLORS = ["#3d8fd4", "#e57373", "#66bb6a", "#ffb74d", "#a78bfa", "#38bdf8"]
 SOURCE = "Banco Central de Reserva del Perú"
+
+
+def _sources(codes) -> str:
+    """Fuentes de las series de la vista («BCRP; Banco Mundial (WDI)»)."""
+    from app.sources import sources_text
+
+    return sources_text(codes)
+
+
 INDEX_UNIT = "Índice (base 100)"
 CORR_UNIT = "r"
 
@@ -246,7 +255,7 @@ def build_relation_chart(
             "api_name": labels[0],
             "category": serie_meta.category,
             "category_label": serie_meta.category_label,
-            "source": SOURCE,
+            "source": _sources([main_code, compare_code]),
             "frequency": serie_meta.frequency,
             "n_points": rel.n,
             "chart_reason": plan.reason,
@@ -340,7 +349,7 @@ def build_overview_combined(
             "api_name": "Comparación",
             "category": meta0.category,
             "category_label": meta0.category_label,
-            "source": SOURCE,
+            "source": _sources([it[0] for it in items]),
             "frequency": meta0.frequency,
             "n_points": max(len(s["values"]) for s in series),
             "chart_reason": _OVERVIEW_REASON.get(chart_type, "Comparación entre indicadores del panel"),
@@ -403,7 +412,7 @@ def build_overview_pair_chart(
             "api_name": label_a,
             "category": meta_a.category,
             "category_label": meta_a.category_label,
-            "source": SOURCE,
+            "source": _sources([code_a, code_b]),
             "frequency": meta_a.frequency,
             "n_points": rel.n,
             "chart_reason": "Relación estadística entre los dos primeros indicadores del panel",

@@ -110,7 +110,7 @@ export default function DashboardHeader({ response, main, layout }: Props) {
             highlight={timeWindow !== null}
           />
           <ContextItem label="Unidad" value={main.unit || '—'} />
-          <ContextItem label="Fuente" value="Banco Central de Reserva del Perú" />
+          <ContextItem label="Fuente" value={metadata.source || 'Banco Central de Reserva del Perú'} />
         </div>
       </div>
 

@@ -1,0 +1,99 @@
+[
+ {
+  "page": 1,
+  "pages": 1,
+  "per_page": "2000",
+  "total": 5
+ },
+ [
+  {
+   "id": "FP.CPI.TOTL.ZG",
+   "name": "Inflación, precios al consumidor (% anual)",
+   "unit": "",
+   "source": {
+    "id": "2",
+    "value": "Indicadores del desarrollo mundial"
+   },
+   "sourceNote": "La inflación, medida por el índice de precios al consumidor, refleja el cambio porcentual anual en el costo para el consumidor promedio de adquirir una canasta de bienes y servicios que puede fijarse o cambiarse en intervalos específicos, como por ejemplo anualmente. Generalmente se utiliza la fórmula de Laspeyres.",
+   "sourceOrganization": "Fondo Monetario Internacional, Estadísticas Financieras Internacionales y archivos de datos.",
+   "topics": [
+    {
+     "id": "3",
+     "value": "Economía y crecimiento"
+    },
+    {
+     "id": "7",
+     "value": "Sector financiero"
+    }
+   ]
+  },
+  {
+   "id": "NY.GDP.MKTP.KD.ZG",
+   "name": "Crecimiento del PIB (% anual)",
+   "unit": "",
+   "source": {
+    "id": "2",
+    "value": "Indicadores del desarrollo mundial"
+   },
+   "sourceNote": "Tasa de crecimiento porcentual anual del PIB a precios de mercado en moneda local constante. Los agregados se basan en precios constantes de 2015, expresados ​​en dólares estadounidenses. El PIB es la suma del valor agregado bruto de todos los productores residentes en la economía más los impuestos sobre los productos y menos los subsidios no incluidos en el valor de los productos. Se calcula sin hacer deducciones por depreciación de activos fabricados o por agotamiento y degradación de recursos naturales.",
+   "sourceOrganization": "Datos de cuentas nacionales del Banco Mundial y archivos de datos de Cuentas Nacionales de la OCDE.",
+   "topics": [
+    {
+     "id": "3",
+     "value": "Economía y crecimiento"
+    }
+   ]
+  },
+  {
+   "id": "NY.GDP.PCAP.CD",
+   "name": "PIB per cápita (US$ a precios actuales)",
+   "unit": "",
+   "source": {
+    "id": "2",
+    "value": "Indicadores del desarrollo mundial"
+   },
+   "sourceNote": "El PIB per cápita es el producto interno bruto dividido por la población a mitad de año. El PIB es la suma del valor agregado bruto de todos los productores residentes en la economía más los impuestos sobre los productos y menos los subsidios no incluidos en el valor de los productos. Se calcula sin hacer deducciones por depreciación de activos fabricados o por agotamiento y degradación de recursos naturales. Los datos están en dólares estadounidenses actuales.",
+   "sourceOrganization": "Datos de cuentas nacionales del Banco Mundial y archivos de datos de Cuentas Nacionales de la OCDE.",
+   "topics": [
+    {
+     "id": "3",
+     "value": "Economía y crecimiento"
+    }
+   ]
+  },
+  {
+   "id": "NY.GDP.PCAP.KD",
+   "name": "PIB per cápita (US$ a precios constantes de 2015)",
+   "unit": "",
+   "source": {
+    "id": "2",
+    "value": "Indicadores del desarrollo mundial"
+   },
+   "sourceNote": "El PIB per cápita es el producto interno bruto dividido por la población a mitad de año. El PIB es la suma del valor agregado bruto de todos los productores residentes en la economía más los impuestos sobre los productos y menos los subsidios no incluidos en el valor de los productos. Se calcula sin hacer deducciones por depreciación de activos fabricados o por agotamiento y degradación de recursos naturales. Los datos están en dólares estadounidenses constantes de 2015.",
+   "sourceOrganization": "Datos de cuentas nacionales del Banco Mundial y archivos de datos de Cuentas Nacionales de la OCDE.",
+   "topics": [
+    {
+     "id": "3",
+     "value": "Economía y crecimiento"
+    }
+   ]
+  },
+  {
+   "id": "5.0.AMeanIncGr.All",
+   "name": "Tasa  anualizada de crecimiento del ingreso medio (2004-2014)",
+   "unit": "",
+   "source": {
+    "id": "37",
+    "value": ""
+   },
+   "sourceNote": "El indicador para monitorear la prosperidad compartida es el crecimiento real del ingreso (o consumo) per cápita del 40 por ciento más bajo de la distribución del ingreso (o consumo) en un país.",
+   "sourceOrganization": "Tabulaciones del LAC Equity Lab con datos de SEDLAC (CEDLAS y el Banco Mundial) y los Indicadores del Desarrollo Mundial",
+   "topics": [
+    {
+     "id": "3",
+     "value": "Economía y crecimiento"
+    }
+   ]
+  }
+ ]
+]

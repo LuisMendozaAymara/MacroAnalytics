@@ -254,7 +254,9 @@ def test_temas_economicos_del_catalogo_estan_en_dominio(texto):
 @pytest.mark.parametrize("texto", [
     "¿Quién ganó la copa del mundo de 1986?",
     "dame una receta de ceviche",
-    "¿Cuál es el PBI de Argentina?",
+    # El PBI de Argentina ya no se rechaza: lo publican el Banco Mundial y el FMI (rama de
+    # fuentes múltiples); el precio de la vivienda en España no está en esas fuentes.
+    "precio de la vivienda en España",
 ])
 def test_temas_ajenos_y_otros_paises_siguen_rechazados_sin_llm(texto):
     from app.nlq.domain_guard import pre_planning_refusal

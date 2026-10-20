@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext'
 import MetadataDashboard from '@/components/admin/MetadataDashboard'
 import FeedbackSentimentDashboard from '@/components/admin/FeedbackSentimentDashboard'
 import DailyTrendChart from '@/components/admin/DailyTrendChart'
+import FuentesDatosPanel from '@/components/admin/FuentesDatosPanel'
 import { ADMIN_PALETTE } from '@/components/admin/theme'
 import { KpiTile } from '@/components/admin/ui'
 import {
@@ -38,6 +39,7 @@ type Tab =
   | 'feedback'
   | 'sentiment'
   | 'events'
+  | 'fuentesDatos'
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'dashboard', label: 'Panel general', icon: '◫' },
@@ -49,6 +51,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'feedback', label: 'Valoraciones', icon: '★' },
   { id: 'sentiment', label: 'Sentimientos', icon: '◔' },
   { id: 'events', label: 'Eventos', icon: '≡' },
+  { id: 'fuentesDatos', label: 'Fuentes de datos', icon: '⊕' },
 ]
 
 function RagPipelineDiagram() {
@@ -497,6 +500,9 @@ export default function AdminPage() {
             </table>
           </div>
         )}
+
+        {/* Panel propio: carga su estado y se actualiza solo mientras hay una corrida. */}
+        {tab === 'fuentesDatos' && <FuentesDatosPanel />}
 
         {!loading && tab === 'events' && (
           <div className="space-y-4">

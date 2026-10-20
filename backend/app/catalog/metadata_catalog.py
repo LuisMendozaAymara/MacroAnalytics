@@ -81,6 +81,7 @@ class SeriesMeta:
             "date_start": self.date_start,
             "date_end": self.date_end,
             "geography": self.geography,
+            "source": self.source,
         }
 
 
@@ -378,7 +379,19 @@ class MetadataCatalog:
         return dict(self._columns)
 
     def get(self, code: str) -> Optional[SeriesMeta]:
-        return self._by_code.get(code.strip().upper())
+        key = code.strip().upper()
+        meta = self._by_code.get(key)
+        if meta is None and ":" in key:
+            # Series de otras fuentes (Banco Mundial, FMI, MEF, INEI): «WB:NY.GDP.PCAP.KD:PER».
+            # No entran en ``iter_series`` (el ranker y los temas del BCRP no cambian), pero
+            # se validan, grafican y etiquetan como cualquier serie del catálogo.
+            try:
+                from app.sources.catalog import get_external_catalog
+
+                meta = get_external_catalog().meta_for(key)
+            except Exception:
+                meta = None
+        return meta
 
     def require(self, code: str) -> SeriesMeta:
         meta = self.get(code)

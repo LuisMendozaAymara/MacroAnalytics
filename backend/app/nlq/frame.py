@@ -100,6 +100,10 @@ class QueryFrame:
     usage: dict = field(default_factory=dict)
     # Ajustes deterministas aplicados a los conceptos del LLM (para la traza).
     adjustments: list[str] = field(default_factory=list)
+    # Fuentes de datos (app/sources/planning.py): países nombrados (ISO3) y fuente pedida
+    # («según el Banco Mundial» → WB). Se detectan por reglas, con o sin LLM.
+    countries: list[str] = field(default_factory=list)
+    source_pref: str = ""
 
     def to_trace(self) -> dict:
         """Versión serializable para metadatos y trazas (sin objetos internos)."""
@@ -639,11 +643,12 @@ Central de Reserva del Perú) y devuelves su estructura. NO eliges series ni có
 etapa los busca en el catálogo con tus conceptos.
 
 Reglas:
-- en_dominio=false solo si la pregunta no trata de economía o estadísticas del Perú que \
-publica el BCRP (criptomonedas, consejos de inversión personal, deportes, cultura general, \
-economía de otro país sin relación con el Perú…). Si trata de un tema de las categorías \
-del catálogo que se listan con la pregunta, está en dominio aunque el dato sea \
-internacional o de un medio de pago.
+- en_dominio=false solo si la pregunta no trata de economía o estadísticas económicas \
+(criptomonedas, consejos de inversión personal, deportes, cultura general…). Si trata de un \
+tema de las categorías del catálogo que se listan con la pregunta, está en dominio aunque el \
+dato sea internacional o de un medio de pago. Los indicadores de otros países y las \
+comparaciones internacionales también están en dominio (se responden con datos del Banco \
+Mundial y del FMI), igual que las finanzas públicas del MEF.
 - conceptos: uno por indicador pedido, en el orden de la pregunta. En «indicador» reescribe \
 la mención con el vocabulario estadístico estándar que usaría un banco central (por ejemplo, \
 «morosidad de los bancos» → «cartera atrasada sobre colocaciones de las empresas \

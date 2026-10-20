@@ -92,6 +92,14 @@ export default function ChartCard({ config, viewId, accent, size, colors, index 
       <div className="px-2 pt-2 flex-1 flex flex-col justify-center">
         <DynamicChart config={config} size={size} colors={colors} />
       </div>
+      {config.metadata.source && (
+        <footer
+          className="px-3 pb-1.5 text-[10px] text-bcrp-dark-subtle truncate"
+          title={`Fuente: ${config.metadata.source}`}
+        >
+          Fuente: {config.metadata.source}
+        </footer>
+      )}
     </article>
   )
 }

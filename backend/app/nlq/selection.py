@@ -193,6 +193,14 @@ def build_selection_messages(frame: QueryFrame, concepts: list[ConceptCandidates
     p = frame.period
     period = f"{p.date_from} a {p.date_to}" + ("" if p.explicit else " (por defecto)")
     blocks = "\n\n".join(_concept_block(i, cc) for i, cc in enumerate(concepts))
+    if any(":" in c.code for cc in concepts for c in cc.candidates):
+        # Solo si hay candidatas de otras fuentes: el prompt de las consultas BCRP no cambia.
+        blocks += (
+            "\n\nNota: hay candidatas de otras fuentes (Banco Mundial, FMI, MEF); la columna "
+            "grupo indica la fuente y geo el país. En una comparación entre países elige UN "
+            "indicador: se graficará para cada país pedido; evita unidades en moneda nacional "
+            "(UMN), que no son comparables entre países."
+        )
     user = (
         f"{context}"
         f"Fecha de hoy: {date.today().isoformat()}\n"

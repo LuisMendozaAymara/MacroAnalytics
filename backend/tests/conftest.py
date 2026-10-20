@@ -14,6 +14,19 @@ def _sin_cache_de_planes(monkeypatch):
     plan_cache.reset()
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _catalogo_de_fuentes_semilla():
+    """Catálogo de fuentes externas fijo: la semilla versionada (``data/catalogos``), no una
+    actualización local más reciente en ``data/cache``. Sin programador ni red."""
+    import os
+
+    os.environ["SOURCES_CATALOG_INTERVAL_HOURS"] = "0"
+    from app.sources.catalog import load_external_catalog, set_external_catalog
+
+    set_external_catalog(load_external_catalog(seed_only=True))
+    yield
+
+
 @pytest.fixture(autouse=True)
 def _cachés_vacías():
     """Cada prueba empieza sin respuestas en caché (BCRPData y marcos del LLM): varias
@@ -21,8 +34,12 @@ def _cachés_vacías():
     from app.bcrp import bcrp_client
     from app.nlq import frame
 
+    from app.sources import base as sources_base
+
     bcrp_client.clear_cache()
     frame.clear_frame_cache()
+    sources_base.clear_cache()
     yield
     bcrp_client.clear_cache()
     frame.clear_frame_cache()
+    sources_base.clear_cache()

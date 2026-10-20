@@ -47,6 +47,7 @@ from app.nlq.domain_guard import (
     OutOfDomain,
     assess_domain,
     best_rag_distance,
+    out_of_domain,
     post_planning_refusal,
     pre_planning_refusal,
 )
@@ -404,6 +405,15 @@ async def _best_rag_distance(query_text: str) -> float | None:
         return None
 
 
+def _external_answerable(query_text: str) -> bool:
+    try:
+        from app.sources.planning import external_answerable
+
+        return external_answerable(query_text)
+    except Exception:
+        return False
+
+
 async def _understand(query_text: str, llm: bool, tokens: dict, trace: dict):
     """Etapa 1: marco con LLM (si hay) o por reglas. Devuelve marco u OutOfDomain."""
     from app.nlq.frame import build_llm_frame, build_rule_frame
@@ -417,6 +427,10 @@ async def _understand(query_text: str, llm: bool, tokens: dict, trace: dict):
             _log_openai_error(exc)
             trace["comprension_error"] = type(exc).__name__
             frame = None
+    if frame is not None and not frame.in_domain and frame.concepts and _external_answerable(query_text):
+        # Indicador de otro país que publican el Banco Mundial o el FMI: ya no se rechaza.
+        frame.in_domain = True
+        trace["dominio"] = "otro país con datos del Banco Mundial/FMI"
     if frame is not None and not frame.in_domain:
         refusal = post_planning_refusal(
             query_text, planner_says_ood=True, rag_distance=await _best_rag_distance(query_text)
@@ -649,6 +663,14 @@ async def plan_query(
     await _apply_plan_cache(query_text, frame, concepts, spec, trace)
     trace["etapas_ms"]["recuperacion"] = _ms(t)
     trace["recuperacion"] = retrieval.metrics
+
+    fuentes = retrieval.metrics.get("fuentes") or {}
+    if fuentes.get("sin_datos_extranjeros") and not any(cc.pick for cc in concepts):
+        # Otro país sin el indicador en el Banco Mundial ni en el FMI: no se responde con
+        # una serie peruana (ni se ofrecen opciones del BCRP).
+        refusal = out_of_domain(query_text, "economía de otro país", used_llm=frame.source == "llm")
+        refusal.openai_tokens = tokens
+        return refusal
 
     used_llm = frame.source == "llm"
     llm_selection = llm and is_openai_available() and frame.source == "llm"

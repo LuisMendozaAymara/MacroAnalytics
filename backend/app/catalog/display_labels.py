@@ -162,6 +162,8 @@ def display_label(
         text = (meta.name_short or meta.name or "").strip()
     if not text:
         return "este indicador"
+    if meta is not None and ":" in (meta.code or "") and _names_meta(text, meta):
+        return _external_label(meta, level)
 
     # Solo el nombre de la serie decide su etiqueta: si se mezclara la pregunta del
     # usuario, una consulta que menciona «tipo de cambio» etiquetaría así también
@@ -215,6 +217,31 @@ def display_label(
     if cleaned and cleaned[0].islower():
         cleaned = cleaned[0].upper() + cleaned[1:]
     return cleaned[:56] if cleaned else "este indicador"
+
+
+def _names_meta(text: str, meta: SeriesMeta) -> bool:
+    """El texto es el nombre de esa serie (y no, p. ej., «Brecha» de una vista derivada)."""
+    short = meta.name_short or ""
+    base = short.rpartition(" - ")[0] or short
+    return text in (short, meta.name) or bool(base) and text.startswith(base)
+
+
+def _external_label(meta: SeriesMeta, level: str) -> str:
+    """Etiqueta de una serie del Banco Mundial, el FMI, el MEF o el INEI: el nombre de la
+    fuente (sin la unidad entre paréntesis salvo para el perfil profesional) y el país,
+    que distingue las series de una comparación internacional. Las reglas de etiquetas del
+    BCRP («PBI» → «actividad económica») no se aplican: son de otras series."""
+    name = (meta.name_short or meta.name or meta.code).strip()
+    base, _sep, country = name.rpartition(" - ")
+    if not base:
+        base, country = name, ""
+    if level == "profesional":
+        return name[:120]
+    clean = re.sub(r"\s*\([^()]*\)", "", base).strip() or base
+    limit = 80 if level == "estudiante" else 64
+    if len(clean) > limit:
+        clean = clean[: limit - 1].rstrip() + "…"
+    return f"{clean} ({country})" if country else clean
 
 
 def _distinctive_part(original: str, meta: Optional[SeriesMeta]) -> str:
