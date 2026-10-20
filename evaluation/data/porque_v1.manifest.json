@@ -1,0 +1,51 @@
+{
+  "conjunto": "porque_v1",
+  "archivo": "evaluation/data/porque_v1.jsonl",
+  "sha256": "dc41926e74f2c80f1719413d8dd38485b46aa69e27344d7626b924ff8c066528",
+  "estado": "conjunto de prueba (held-out), borrador para revisión del asesor",
+  "fecha_congelado_utc": "2026-10-20T03:22:13+00:00",
+  "commit_al_congelar": "2b092a8d427318346b82af5e05778b4c3384579c",
+  "rama": "mejora-rag",
+  "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+  "n_items": 42,
+  "por_perfil": {
+    "ciudadano": 14,
+    "estudiante": 14,
+    "profesional": 14
+  },
+  "por_tema": {
+    "inflacion": 7,
+    "tasa": 6,
+    "pbi": 5,
+    "pbi_sectorial": 7,
+    "tipo_cambio": 4,
+    "terminos_intercambio": 4,
+    "credito": 6,
+    "fiscal": 3
+  },
+  "por_anio_inicio": {
+    "2020": 7,
+    "2021": 6,
+    "2022": 5,
+    "2023": 14,
+    "2024": 7,
+    "2025": 3
+  },
+  "n_codigos_distintos": 45,
+  "validacion": {
+    "errores": 0,
+    "advertencias": [],
+    "similitud_maxima": {
+      "ratio": 0.696,
+      "jaccard": 0.45
+    },
+    "umbral_similitud": 0.7
+  },
+  "protocolo": [
+    "Preguntas «por qué / qué explicó» sobre dinámicas macroeconómicas del Perú con periodo claro (2020–2025): inflación, tasa de referencia, PBI y sectores, tipo de cambio, términos de intercambio, crédito y fiscal.",
+    "Redactadas por el autor del arnés; similitud (difflib y Jaccard) < 0,70 frente al golden set v1 y a detalle_v1–v5. El golden set v2 y los resultados *v2test* no se abrieron.",
+    "series_esperadas tomadas SOLO del catálogo backend/data/BCRPData-metadata.csv (búsquedas propias); se verificó la cobertura temporal de al menos una serie por pregunta.",
+    "respuesta_referencia: factores explicativos de conocimiento público, redactados SIN cifras (solo años); en 2025 la referencia es prudente y pide apoyarse en los datos. No se usó la salida del sistema.",
+    "Perfiles equilibrados (ciudadano/estudiante/profesional). Conjunto reservado: no se comparte con quien modifica la plataforma y se congela y confirma en git ANTES de cualquier ejecución sobre él."
+  ]
+}
