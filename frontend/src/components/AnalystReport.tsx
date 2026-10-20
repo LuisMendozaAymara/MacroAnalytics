@@ -34,6 +34,7 @@ const REPORT_SOURCE_KIND: Record<string, string> = {
   programa_monetario: 'Programa Monetario',
   glosario: 'Glosario BCRP',
   inei_tecnico: 'Informe técnico INEI',
+  otro: 'Documento oficial',
 }
 
 /** «2026-10-15» → «15/10/2026» (vacío si no hay fecha). */

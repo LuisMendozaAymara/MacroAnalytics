@@ -236,6 +236,21 @@ export interface DocIngestStatus {
     fuentes: Record<string, { estado?: string; detalle?: string; candidatos?: number; revisado?: string }>
     actualizado: string | null
   }
+  /** Carpeta de entrada: PDF descargados a mano (p. ej. BCRP). */
+  entrada?: DocInboxStatus
+}
+
+export interface DocInboxStatus {
+  directorio: string
+  /** Archivos que esperan la próxima ejecución. */
+  pendientes: string[]
+  /** Archivos en rechazados/ con el motivo de su .error.txt. */
+  rechazados: { archivo: string; motivo: string }[]
+  procesados_ultima: { archivo: string; doc_type: string; titulo: string; periodo: string | null; fragmentos: number }[]
+  duplicados_ultima: { archivo: string; sha256: string }[]
+  pendientes_ultima: { archivo: string; motivo: string }[]
+  max_mb: number
+  error?: string
 }
 
 export async function fetchDocIngestStatus(): Promise<DocIngestStatus> {
