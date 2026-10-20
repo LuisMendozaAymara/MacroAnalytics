@@ -48,5 +48,9 @@ Thumbs.db
 # Material de entrega local
 entrega/
 
-# Documentos oficiales descargados por la ingesta (solo se versiona el manifiesto)
-backend/data/fuentes/
+# Documentos oficiales descargados por la ingesta (solo se versiona el manifiesto) y PDF de
+# la carpeta de entrada (se versiona solo su README.txt)
+backend/data/fuentes/*
+!backend/data/fuentes/entrada/
+backend/data/fuentes/entrada/*
+!backend/data/fuentes/entrada/README.txt

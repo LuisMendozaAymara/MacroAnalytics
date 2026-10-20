@@ -93,5 +93,56 @@
       "periodo_desde": "cuerpo",
       "temas": ["inflacion", "precios", "ipc", "consumidor", "por mayor", "alimentos", "combustibles", "canasta", "costo de vida", "importados", "materiales de construccion"]
     }
-  ]
+  ],
+  "entrada": {
+    "descripcion": "Carpeta de entrada (backend/data/fuentes/entrada o DOC_INBOX_DIR): PDF descargados a mano. Se clasifican por el TEXTO de sus primeras páginas (nunca por el nombre del archivo); un <archivo>.json opcional con tipo, titulo, periodo, publicado y url_oficial manda sobre la detección. Gana el tipo con más puntos (cada coincidencia suma el «peso» del patrón, 1 si es una cadena; empate: el primero); si ninguno llega a min_coincidencias, se usa «otro». Los temas de cada tipo se toman de la fuente con el mismo «nombre» si no se declaran.",
+    "max_mb": 50,
+    "paginas_deteccion": 3,
+    "min_coincidencias": 1,
+    "tipos": [
+      {
+        "doc_type": "programa_monetario",
+        "fuente": "BCRP (descarga manual)",
+        "nombre": "Nota informativa del Programa Monetario",
+        "patrones": [{"re": "programa monetario", "peso": 3}, {"re": "tasa de inter[eé]s de referencia", "peso": 0.5}, {"re": "directorio del (?:banco central|bcrp)", "peso": 0.5}],
+        "titulo": "programa monetario (?:de |del |para )?[a-z]+(?: de| del)? \\d{4}",
+        "periodo_desde": "titulo",
+        "ventana_meses": 1
+      },
+      {
+        "doc_type": "reporte_inflacion",
+        "fuente": "BCRP (descarga manual)",
+        "nombre": "Reporte de Inflación",
+        "patrones": [{"re": "reporte de inflaci[oó]n", "peso": 3}, {"re": "panorama actual y proyecciones macroecon[oó]micas", "peso": 3}],
+        "titulo": "reporte de inflaci[oó]n[ :.-]*(?:de |del )?[a-z]+(?: de| del)? \\d{4}",
+        "periodo_desde": "titulo",
+        "ventana_meses": 3
+      },
+      {
+        "doc_type": "glosario",
+        "fuente": "BCRP (descarga manual)",
+        "nombre": "Glosario de términos económicos",
+        "patrones": [{"re": "glosario de t[eé]rminos econ[oó]micos", "peso": 3}, "\\bglosario\\b"],
+        "titulo": "glosario[^\\n.]{0,60}"
+      },
+      {
+        "doc_type": "inei_tecnico",
+        "fuente": "INEI (descarga manual)",
+        "nombre": "Informe técnico INEI",
+        "patrones": [{"re": "instituto nacional de estad[ií]stica e inform[aá]tica", "peso": 2}, {"re": "informe t[eé]cnico", "peso": 2}],
+        "titulo": "informe t[eé]cnico[^\\n.]{0,80}",
+        "periodo_desde": "cuerpo",
+        "ventana_meses": 0,
+        "temas": ["inflacion", "precios", "ipc", "pbi", "produccion", "actividad", "mineria", "manufactura", "pesca", "agropecuario", "construccion", "comercio", "servicios", "sector"]
+      }
+    ],
+    "otro": {
+      "doc_type": "otro",
+      "fuente": "Documento (descarga manual)",
+      "nombre": "Documento oficial (descarga manual)",
+      "periodo_desde": "cuerpo",
+      "ventana_meses": 0,
+      "temas": []
+    }
+  }
 }

@@ -1,7 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { fetchDocIngestStatus, triggerDocIngest, type DocIngestStatus } from '@/lib/adminApi'
+import {
+  fetchDocIngestStatus,
+  triggerDocIngest,
+  type DocInboxStatus,
+  type DocIngestStatus,
+} from '@/lib/adminApi'
 import { ADMIN_PALETTE } from './theme'
 import { KpiTile } from './ui'
 
@@ -17,6 +22,70 @@ const ESTADO_FUENTE: Record<string, { label: string; color: string }> = {
 
 function fecha(iso: string | null | undefined): string {
   return iso ? iso.slice(0, 16).replace('T', ' ') : '—'
+}
+
+/** Carpeta de entrada: PDF descargados a mano que la ingesta procesa sola. */
+function InboxSection({ inbox }: { inbox: DocInboxStatus }) {
+  if (inbox.error) {
+    return (
+      <p className="text-xs" style={{ color: ADMIN_PALETTE.amber }}>
+        Carpeta de entrada no disponible: {inbox.error}
+      </p>
+    )
+  }
+  const procesados = inbox.procesados_ultima ?? []
+  const duplicados = inbox.duplicados_ultima ?? []
+  return (
+    <div className="rounded-md border p-3 space-y-2 text-xs" style={{ borderColor: ADMIN_PALETTE.border }}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-[10px] uppercase tracking-widest" style={{ color: ADMIN_PALETTE.muted }}>
+          Carpeta de entrada (descarga manual)
+        </p>
+        <span className="font-mono text-[10px] break-all" style={{ color: ADMIN_PALETTE.muted }}>
+          {inbox.directorio}
+        </span>
+      </div>
+      <p style={{ color: ADMIN_PALETTE.muted }}>
+        Deje ahí los PDF que el sistema no puede descargar (Reporte de Inflación, notas del Programa Monetario
+        del BCRP). La próxima actualización los valida, clasifica e indexa; máximo {inbox.max_mb} MB por archivo.
+      </p>
+      <p style={{ color: ADMIN_PALETTE.text }}>
+        Pendientes: <span className="tabular-nums">{inbox.pendientes.length}</span>
+        {' · '}Procesados en la última ejecución: <span className="tabular-nums">{procesados.length}</span>
+        {duplicados.length > 0 && ` (${duplicados.length} duplicados omitidos)`}
+        {' · '}Rechazados: <span className="tabular-nums">{inbox.rechazados.length}</span>
+      </p>
+      {inbox.pendientes.length > 0 && (
+        <p className="break-words" style={{ color: ADMIN_PALETTE.muted }}>
+          En espera: {inbox.pendientes.slice(0, 10).join(', ')}
+          {inbox.pendientes.length > 10 && '…'}
+        </p>
+      )}
+      {procesados.length > 0 && (
+        <ul className="space-y-0.5 list-disc pl-5 break-words" style={{ color: ADMIN_PALETTE.text }}>
+          {procesados.map(p => (
+            <li key={p.archivo}>
+              {p.titulo || p.archivo}{' '}
+              <span style={{ color: ADMIN_PALETTE.muted }}>
+                ({p.doc_type}
+                {p.periodo ? `, ${p.periodo}` : ''}, {p.fragmentos} fragmentos)
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {inbox.rechazados.length > 0 && (
+        <ul className="space-y-0.5 list-disc pl-5 break-words">
+          {inbox.rechazados.slice(0, 20).map(r => (
+            <li key={r.archivo}>
+              <span style={{ color: ADMIN_PALETTE.red }}>{r.archivo}</span>
+              <span style={{ color: ADMIN_PALETTE.muted }}> — {r.motivo}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
 }
 
 /**
@@ -157,6 +226,8 @@ export default function DocumentSourcesPanel() {
           </tbody>
         </table>
       )}
+
+      {status?.entrada && <InboxSection inbox={status.entrada} />}
 
       {last && last.errores.length > 0 && (
         <details className="text-xs" style={{ color: ADMIN_PALETTE.muted }}>
