@@ -261,7 +261,8 @@ class ExternalCatalog:
             # Núcleo del nombre sin paréntesis: «Ahorro interno bruto (% del PIB)» no nombra
             # el PBI; «PIB (US$ a precios actuales)» sí.
             self._core_toks = {
-                k: frozenset(search_tokens(_PARENS.sub(" ", f"{self.indicators[k].name} {self.indicators[k].name_en}")))
+                k: frozenset(search_tokens(_PARENS.sub(" ", f"{self.indicators[k].name} {self.indicators[k].name_en}"
+                                                       + self._tags(self.indicators[k]))))
                 for k in keys
             }
             self._keys = keys
@@ -302,7 +303,12 @@ class ExternalCatalog:
 
         scores = self._bm25.get_scores(q)
         top = float(scores.max()) if len(scores) else 0.0
-        order = np.argsort(-scores, kind="stable")[: max(60, k * 4)]
+        order = np.argsort(-scores, kind="stable")
+        if providers:
+            # Filtro por proveedor ANTES de recortar: «pbi» casa con cientos de indicadores
+            # del Banco Mundial y los del FMI quedarían fuera del recorte.
+            order = [i for i in order if self._keys[i].split(":", 1)[0] in providers]
+        order = list(order)[: max(60, k * 4)]
         qset = concept_tokens(text)
         if not qset:
             return []
@@ -335,11 +341,22 @@ class ExternalCatalog:
             if ind.provider in prefs:
                 score -= 0.005 * prefs.index(ind.provider)
             if "total" in name_toks:
-                score += 0.01  # a igualdad, el agregado antes que un desglose
+                score += 0.03  # a igualdad, el agregado antes que un desglose
             hits.append(ExternalHit(key=key, score=round(score, 4), coverage=round(cov, 4),
                                     bm25=round(b, 4), coverage_full=round(cov_full, 4)))
         hits.sort(key=lambda h: (-h.score, h.key))
         return hits[:k]
+
+    def name_hits(self, text: str, key: str) -> int:
+        """Palabras de contenido del texto presentes en el núcleo del nombre del indicador."""
+        self._ensure_index()
+        return len(concept_tokens(text) & self._core_toks.get(key, frozenset()))
+
+    @staticmethod
+    def _tags(ind: ExternalIndicator) -> str:
+        """Etiquetas del conjunto de datos (MEF, INEI: «Deuda Pública», «Endeudamiento»):
+        nombran el tema de tablas cuyos títulos son administrativos («Saldo adeudado»)."""
+        return (" " + " ".join(ind.topics)) if ind.provider in ("MEF", "INEI") else ""
 
     def _weighted_coverage(self, qset: set[str], name_toks: frozenset[str]) -> float:
         """Fracción (ponderada por IDF) de las palabras del concepto en el nombre."""
