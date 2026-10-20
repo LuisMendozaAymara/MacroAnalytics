@@ -206,6 +206,17 @@ def test_lectura_stata_equivale_a_csv(tmp_path):
     assert r_dta.valores["POBREZA_TOTAL"] == r_csv.valores["POBREZA_TOTAL"]
 
 
+def test_csv_con_punto_y_coma_y_coma_decimal(tmp_path):
+    """Desde la ENAHO 2025 el INEI publica CSV con «;» y coma decimal."""
+    rec = enaho_recipe()
+    raw = sumaria_csv().decode("latin-1").replace(",", ";")
+    raw = raw.replace("1200.0", "1200,0").replace("10.0", "10,0")
+    z = module_zip({"9-Modulo34/Sumaria-2024.csv": raw.encode("latin-1"),
+                    "9-Modulo34/ConstVarGasto.zip": deflactores_zip()})
+    res = R.compute_period(rec, {"sumaria": _write(tmp_path, "pc.zip", z)}, 2024, "55")
+    assert res.valores["POBREZA_TOTAL"]["NACIONAL"]["valor"] == pytest.approx(100 * 40 / 150)
+
+
 def test_expresiones_seguras():
     s = pd.Series([1.0, 7.0, 8.0])
     env = {"x": s}
@@ -249,8 +260,11 @@ def test_compuerta_retiene_si_difiere_o_falta_la_referencia(tmp_path):
     # El ancla falló: toda la Sumaria de ese año queda retenida (departamentos, extrema, gasto).
     for iid in ("POBREZA_EXTREMA", "GASTO_REAL_PC", "INGRESO_REAL_PC"):
         assert g[iid]["estado"] == "retenido" and "ancla" in g[iid]["motivo"]
-    # Sin cifra de referencia (obligatoria): también se retiene; el empleo es otra tabla.
-    assert g["DESEMPLEO"]["estado"] == "retenido" and "sin cifra de referencia" in g["DESEMPLEO"]["motivo"]
+    # El empleo es otra tabla; su comparación con el Banco Mundial es solo informativa.
+    assert g["DESEMPLEO"]["estado"] == V.INTERNAL and "informativa" in g["DESEMPLEO"]["motivo"]
+    # Referencia obligatoria ausente: se retiene.
+    g2 = V.gate(rec, per, {})["indicadores"]
+    assert g2["POBREZA_TOTAL"]["estado"] == "retenido" and "sin cifra de referencia" in g2["POBREZA_TOTAL"]["motivo"]
 
 
 def test_compuerta_retiene_si_falla_una_comprobacion_interna(tmp_path):

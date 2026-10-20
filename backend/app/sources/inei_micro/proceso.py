@@ -273,9 +273,9 @@ def _product_names(cfg: dict) -> set[str]:
 
 
 def _save_catalog(catalog: dict, seed: bool) -> None:
-    C.write_json(C.CACHE_DIR / C.CATALOG_FILE, catalog)
+    C.write_json(C.CACHE_DIR / C.CATALOG_FILE, catalog, compact=True)  # varios MB: sin sangría
     if seed:
-        C.write_json(C.SEED_DIR / C.CATALOG_FILE, catalog)
+        C.write_json(C.SEED_DIR / C.CATALOG_FILE, catalog, compact=True)
 
 
 def _save_series(series: dict, seed: bool) -> None:
@@ -304,12 +304,17 @@ def _latest_period(entry: dict) -> Optional[tuple[str, str, dict]]:
 async def _fichas(cli, cfg: dict, catalog: dict, recipes: list[dict]) -> None:
     """URL estática de la ficha técnica (redirección de VerificaFicha) del último año de cada
     encuesta con receta y de cada producto agregado."""
-    keys = [r["encuesta"] for r in recipes] + [k for k, e in (catalog.get("encuestas") or {}).items()
-                                               if e.get("valor", "").strip() in _product_names(cfg)]
+    by_recipe = {r["encuesta"]: r for r in recipes}
+    keys = list(by_recipe) + [k for k, e in (catalog.get("encuestas") or {}).items()
+                              if e.get("valor", "").strip() in _product_names(cfg)]
     fichas = catalog.setdefault("fichas", {})
     for key in keys:
         entry = (catalog.get("encuestas") or {}).get(key)
-        latest = _latest_period(entry) if entry else None
+        if key in by_recipe:  # la última edición que procesa la receta (ENAHO: último año anual)
+            rows = _recipe_periods(catalog, by_recipe[key])
+            latest = (str(rows[-1]["anio"]), rows[-1]["periodo"], rows[-1]) if rows else None
+        else:
+            latest = _latest_period(entry) if entry else None
         if not latest:
             continue
         year, _code, period = latest

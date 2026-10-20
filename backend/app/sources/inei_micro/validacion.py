@@ -83,6 +83,17 @@ def gate(recipe: dict, period: dict, refs: dict[str, dict[str, float]]) -> dict[
         else:
             row["estado"] = INTERNAL
         spec = ind.get("referencia")
+        if spec and spec.get("informativa") and row["estado"] != "retenido":
+            # Comparación solo informativa (definición distinta de la fuente): se registra la
+            # diferencia en el informe, pero no decide la publicación.
+            geo = spec.get("geografia", "NACIONAL")
+            ref = (refs.get(spec["codigo"]) or {}).get(date[:7])
+            computed = (values.get(geo) or {}).get("valor")
+            row.update(referencia_codigo=spec["codigo"], referencia=ref, calculado=computed,
+                       motivo=f"referencia informativa: {spec.get('nota', '')}".strip())
+            if ref is not None and computed is not None:
+                row["diferencia"] = round(computed - ref, 4)
+            spec = None
         if spec and row["estado"] != "retenido":
             geo = spec.get("geografia", "NACIONAL")
             ref = (refs.get(spec["codigo"]) or {}).get(date[:7])

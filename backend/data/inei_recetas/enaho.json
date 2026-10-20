@@ -200,8 +200,8 @@
       "decimales": 1,
       "temas": ["Empleo"],
       "descripcion": "Desocupados abiertos como porcentaje de la población económicamente activa (residentes habituales de 14 y más años). Fórmula: 100 × Σ(FAC500A × [OCU500 = 2]) / Σ(FAC500A × [OCU500 ∈ {1,2}]), módulo 500 de la ENAHO.",
-      "referencia": {"codigo": "WB:SL.UEM.TOTL.NE.ZS:PER", "etiqueta": "Banco Mundial SL.UEM.TOTL.NE.ZS (estimación nacional)", "tolerancia": 0.3, "geografia": "NACIONAL", "obligatoria": true},
-      "ancla": true
+      "referencia": {"codigo": "WB:SL.UEM.TOTL.NE.ZS:PER", "etiqueta": "Banco Mundial SL.UEM.TOTL.NE.ZS (estimación nacional)", "geografia": "NACIONAL", "informativa": true,
+                     "nota": "el Banco Mundial publica una estimación armonizada (OIT) que no reproduce la definición del INEI (2019: 3,38 frente a 3,9 del INEI); solo se registra la diferencia"}
     },
     {
       "id": "PEA_OCUPADA",

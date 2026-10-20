@@ -199,7 +199,14 @@ def _columns(name: str, data: bytes, encoding: str) -> list[str]:
         with pd.io.stata.StataReader(io.BytesIO(data)) as rd:
             return list(rd.variable_labels())  # claves = todas las variables (API pública)
     first = data.split(b"\n", 1)[0].decode(encoding, "replace").strip().lstrip("﻿")
-    return [c.strip().strip('"') for c in first.split(",")]
+    return [c.strip().strip('"') for c in first.split(csv_separator(data))]
+
+
+def csv_separator(data: bytes) -> str:
+    """Separador del CSV según la cabecera: el INEI pasó de «,» (hasta 2024) a «;» con coma
+    decimal (2025)."""
+    head = data.split(b"\n", 1)[0]
+    return ";" if head.count(b";") > head.count(b",") else ","
 
 
 def match_column(columns: list[str], candidates: list[str]) -> Optional[str]:
@@ -241,8 +248,11 @@ def read_table(zip_path: Path, table: dict, year: int, *, encoding: str = "latin
         df = pd.read_stata(io.BytesIO(data), columns=wanted, convert_categoricals=False,
                            convert_dates=False, preserve_dtypes=False)
     else:
-        df = pd.read_csv(io.BytesIO(data), usecols=wanted, dtype=str, encoding=encoding,
+        sep = csv_separator(data)
+        df = pd.read_csv(io.BytesIO(data), usecols=wanted, dtype=str, encoding=encoding, sep=sep,
                          keep_default_na=False, low_memory=False)
+        if sep == ";":  # coma decimal («584,1691») → punto
+            df = df.apply(lambda col: col.str.replace(",", ".", regex=False))
     out = pd.DataFrame(index=df.index)
     for canonical, col in mapping.items():
         if col is None:
