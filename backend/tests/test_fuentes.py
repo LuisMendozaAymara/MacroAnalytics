@@ -353,7 +353,28 @@ def test_candado_impide_ejecuciones_simultaneas(entorno_ingesta):
     I.LOCK_PATH.write_text("otro proceso")
     with pytest.raises(I.IngestaEnCurso):
         asyncio.run(I.ejecutar_ingesta(motivo="prueba", config=env["cfg"]))
-    I.LOCK_PATH.unlink()
+    # Candado de un proceso que ya no existe (interrumpido): se descarta.
+    I.LOCK_PATH.write_text("999999999 2026-01-01T00:00:00+00:00")
+    with mock.patch.object(I, "_proceso_vivo", return_value=False):
+        run = asyncio.run(I.ejecutar_ingesta(motivo="prueba", max_usd=1.0, config=env["cfg"]))
+    assert len(run["nuevos"]) == 6 and not I.LOCK_PATH.exists()
+
+
+def test_periodo_desde_el_cuerpo_y_reprocesar(entorno_ingesta, monkeypatch):
+    """El título dice el mes de publicación (setiembre); el texto, el mes analizado (julio)."""
+    env = entorno_ingesta
+
+    def proc_julio(path, descartar):
+        texto = "La producción nacional en el mes de julio 2026 creció 3,1% por la construcción. " * 10
+        return I._Procesado(5, T.fragmentar([texto], objetivo=150, maximo=250, solape=20), 0)
+
+    monkeypatch.setattr(I, "procesar_pdf", proc_julio)
+    asyncio.run(I.ejecutar_ingesta(motivo="prueba", max_usd=1.0, config=env["cfg"]))
+    manifest = json.loads((env["tmp"] / "manifest.json").read_text(encoding="utf-8"))
+    assert {d["periodo_fin"] for d in manifest["documentos"] if d["estado"] == "indexado"} == {"2026-07"}
+    # Reprocesar vuelve a embeber lo ya indexado (reglas nuevas), sin duplicar documentos.
+    run = asyncio.run(I.ejecutar_ingesta(motivo="prueba", max_usd=1.0, config=env["cfg"], forzar=True))
+    assert len(run["nuevos"]) == 6 and len(env["db"]) == 6
 
 
 def test_programador_desactivado_y_endpoints(entorno_ingesta, monkeypatch):

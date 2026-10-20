@@ -74,6 +74,7 @@
       "max_documentos": 30,
       "antiguedad_max_meses": 30,
       "ventana_meses": 0,
+      "periodo_desde": "cuerpo",
       "temas": ["pbi", "produccion", "actividad", "crecimiento", "mineria", "hidrocarburos", "manufactura", "pesca", "agropecuario", "construccion", "comercio", "servicios", "electricidad", "cemento", "sector", "economia"]
     },
     {
@@ -89,6 +90,7 @@
       "max_documentos": 30,
       "antiguedad_max_meses": 30,
       "ventana_meses": 0,
+      "periodo_desde": "cuerpo",
       "temas": ["inflacion", "precios", "ipc", "consumidor", "por mayor", "alimentos", "combustibles", "canasta", "costo de vida", "importados", "materiales de construccion"]
     }
   ]

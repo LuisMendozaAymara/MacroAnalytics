@@ -191,12 +191,25 @@ class IngestaEnCurso(Exception):
 _lock = asyncio.Lock()
 
 
+def _proceso_vivo(pid: int) -> bool:
+    try:
+        import psutil
+
+        return psutil.pid_exists(pid)
+    except Exception:
+        return True  # sin forma de saberlo: se respeta el candado hasta que caduque
+
+
 def _tomar_candado_archivo() -> bool:
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     try:
-        if LOCK_PATH.exists() and time.time() - LOCK_PATH.stat().st_mtime > _LOCK_STALE_S:
-            LOCK_PATH.unlink()  # candado abandonado (proceso caído)
-    except OSError:
+        if LOCK_PATH.exists():
+            head = LOCK_PATH.read_text(encoding="utf-8").split()
+            pid = int(head[0]) if head and head[0].isdigit() else None
+            caducado = time.time() - LOCK_PATH.stat().st_mtime > _LOCK_STALE_S
+            if caducado or (pid is not None and pid != os.getpid() and not _proceso_vivo(pid)):
+                LOCK_PATH.unlink()  # candado abandonado (proceso caído o interrumpido)
+    except (OSError, ValueError):
         pass
     try:
         fd = os.open(str(LOCK_PATH), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
@@ -361,6 +374,7 @@ class Ejecucion:
     costo_usd: float = 0.0
     tope_usd: float = 0.0
     presupuesto_agotado: bool = False
+    forzar: bool = False  # reprocesar aunque la URL y el sha256 ya estén indexados
     peticiones: int = 0
     mb_descargados: float = 0.0
     duracion_s: float = 0.0
@@ -459,7 +473,7 @@ async def _procesar_candidato(
         destino.write_bytes(body)
     doc.archivo = str(destino.relative_to(DATA_DIR)).replace("\\", "/")
 
-    if indexados.get(doc.doc_id) == doc.sha256:
+    if indexados.get(doc.doc_id) == doc.sha256 and not run.forzar:
         # Mismo contenido ya indexado (p. ej. manifiesto perdido): solo se registra.
         prev = previo or {}
         doc.paginas, doc.fragmentos, doc.tokens = prev.get("paginas", 0), prev.get("fragmentos", 0), prev.get("tokens", 0)
@@ -475,12 +489,17 @@ async def _procesar_candidato(
         proc = await asyncio.to_thread(procesar_pdf, destino, cfg.get("lineas_descartar", []))
     doc.paginas, doc.omitidos = proc.paginas, proc.omitidos
     cuerpo = " ".join(f.texto for f in proc.fragmentos[:3])
-    doc.periodo_inicio, doc.periodo_fin = T.periodo_cubierto(
-        [pdf_texto, doc.url.rsplit("/", 1)[-1], doc.titulo],
-        cuerpo=cuerpo,
-        publicado=doc.publicado,
-        ventana_meses=int(fuente.get("ventana_meses", 0)),
-    )
+    titulos = [pdf_texto, doc.url.rsplit("/", 1)[-1], doc.titulo]
+    ventana = int(fuente.get("ventana_meses", 0))
+    doc.periodo_inicio, doc.periodo_fin = None, None
+    if fuente.get("periodo_desde") == "cuerpo":
+        # Informes mensuales del INEI: el título dice el mes de PUBLICACIÓN; el mes
+        # analizado es el más mencionado al inicio del texto («en el mes de julio 2026»).
+        doc.periodo_inicio, doc.periodo_fin = T.periodo_cubierto([], cuerpo=cuerpo, ventana_meses=ventana)
+    if doc.periodo_fin is None:
+        doc.periodo_inicio, doc.periodo_fin = T.periodo_cubierto(
+            titulos, cuerpo=cuerpo, publicado=doc.publicado, ventana_meses=ventana
+        )
     if fuente.get("formato") == "html_glosario":
         doc.periodo_inicio = doc.periodo_fin = None  # definiciones: sin período
     if not proc.fragmentos:
@@ -511,15 +530,21 @@ async def ejecutar_ingesta(
     max_usd: Optional[float] = None,
     solo: Optional[list[str]] = None,
     config: Optional[dict] = None,
+    forzar: bool = False,
 ) -> dict:
-    """Una ejecución completa. Lanza ``IngestaEnCurso`` si ya hay otra en marcha."""
+    """Una ejecución completa. Lanza ``IngestaEnCurso`` si ya hay otra en marcha.
+
+    ``forzar``: vuelve a descargar y procesar también lo ya indexado (p. ej. tras cambiar
+    las reglas de limpieza o de período); el tope de costo sigue aplicando.
+    """
     if _lock.locked():
         raise IngestaEnCurso()
     async with _lock:
         if not _tomar_candado_archivo():
             raise IngestaEnCurso()
         t0 = time.monotonic()
-        run = Ejecucion(motivo=motivo, tope_usd=max_usd_por_ejecucion() if max_usd is None else max_usd)
+        run = Ejecucion(motivo=motivo, tope_usd=max_usd_por_ejecucion() if max_usd is None else max_usd,
+                        forzar=forzar)
         _ESTADO.update(en_curso=True, inicio_actual=run.inicio)
         try:
             await _ejecutar(run, solo=solo, config=config)
@@ -569,7 +594,7 @@ async def _ejecutar(run: Ejecucion, *, solo: Optional[list[str]], config: Option
                 info["estado"] = "sin_resultados"
             for cand in candidatos:
                 previo = previos.get(sin_query(cand.url))
-                if (previo and previo.get("estado") == "indexado"
+                if (not run.forzar and previo and previo.get("estado") == "indexado"
                         and indexados.get(previo.get("doc_id")) == previo.get("sha256")):
                     info["ya_indexados"] += 1  # sin red: misma URL ya indexada
                     continue

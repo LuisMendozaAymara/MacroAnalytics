@@ -31,6 +31,8 @@ async def main() -> None:
                         help="Tope de costo de embeddings de esta ejecución (por defecto DOC_INGEST_MAX_USD)")
     parser.add_argument("--solo", nargs="*", default=None, help="Ids de fuentes a procesar")
     parser.add_argument("--estado", action="store_true", help="Solo mostrar el estado y salir")
+    parser.add_argument("--reprocesar", action="store_true",
+                        help="Volver a procesar también lo ya indexado (cambio de reglas)")
     parser.add_argument("--env-file", default=None, help="Ruta a un backend/.env alternativo")
     args = parser.parse_args()
 
@@ -47,7 +49,9 @@ async def main() -> None:
 
     await init_db()
     try:
-        result = await ingesta.ejecutar_ingesta(motivo="cli", max_usd=args.max_usd, solo=args.solo)
+        result = await ingesta.ejecutar_ingesta(
+            motivo="cli", max_usd=args.max_usd, solo=args.solo, forzar=args.reprocesar
+        )
     except ingesta.IngestaEnCurso:
         print("[Fuentes] Ya hay una ingesta en curso (API u otro proceso). Nada que hacer.")
         return
