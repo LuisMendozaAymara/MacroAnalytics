@@ -123,6 +123,35 @@ async def admin_reindex(body: ReindexBody, _admin: str = Depends(require_admin))
     return result
 
 
+@router.post("/fuentes/actualizar")
+async def admin_fuentes_actualizar(_admin: str = Depends(require_admin)):
+    """Lanza ahora la ingesta de documentos oficiales (BCRP/INEI) en segundo plano.
+
+    No espera a que termine: el avance se consulta con ``GET /admin/fuentes/estado``.
+    Si ya hay una ejecución en curso no se lanza otra (``started: false``).
+    """
+    from app.admin.event_log import log_event
+    from app.fuentes import ingesta
+
+    started = ingesta.lanzar_en_segundo_plano(motivo=f"manual ({_admin})")
+    await log_event(
+        level="info",
+        category="fuentes",
+        message="Ingesta de fuentes solicitada desde el panel admin"
+        + ("" if started else " (ya había una en curso)"),
+        username=_admin,
+    )
+    return {"started": started, "estado": ingesta.estado_publico()}
+
+
+@router.get("/fuentes/estado")
+async def admin_fuentes_estado(_admin: str = Depends(require_admin)):
+    """Última ejecución (documentos nuevos, errores, costo), ejecución en curso y próxima."""
+    from app.fuentes import ingesta
+
+    return ingesta.estado_publico()
+
+
 @router.get("/usage")
 async def admin_usage(
     limit: int = Query(20, ge=1, le=100),

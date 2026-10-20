@@ -43,3 +43,12 @@ def _cachés_vacías():
     bcrp_client.clear_cache()
     frame.clear_frame_cache()
     sources_base.clear_cache()
+
+
+@pytest.fixture(autouse=True)
+def _sin_fuentes_ni_ingesta(monkeypatch):
+    """Las pruebas no consultan los documentos oficiales en la BD ni programan ingestas
+    (las de ``app.fuentes`` los activan con sus propios dobles)."""
+    monkeypatch.setenv("DOC_SOURCES", "0")
+    monkeypatch.setenv("DOC_INGEST_INTERVAL_HOURS", "0")
+    yield

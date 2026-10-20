@@ -64,7 +64,7 @@ class _FakeClient:
 def _run_report(level="estudiante", docs=None, rag_ok=True, client=None, **extra):
     client = client or _FakeClient()
 
-    async def fake_docs(query_text, charted):
+    async def fake_docs(query_text, charted, **kw):
         return list(docs or [])
 
     with mock.patch.object(ea, "get_openai_client", return_value=client), \
@@ -103,8 +103,10 @@ def test_bloque_documental_numerado_y_recortado():
     assert len(largo) < ea._REPORT_DOC_CHARS + 60 and largo.endswith("…")
     assert ea._documental_block([]) == ""
     assert ea.public_report_sources(DOCS) == [
-        {"n": 1, "doc_type": "series", "ref_id": "PN01273PM", "title": "IPC Lima var% 12m"},
-        {"n": 2, "doc_type": "glossary", "ref_id": "inflacion", "title": "Inflación"},
+        {"n": 1, "doc_type": "series", "ref_id": "PN01273PM", "title": "IPC Lima var% 12m",
+         "source": "BCRP — catálogo de series", "date": None, "period": None, "page": None, "url": None},
+        {"n": 2, "doc_type": "glossary", "ref_id": "inflacion", "title": "Inflación",
+         "source": ea._OWN_SOURCE, "date": None, "period": None, "page": None, "url": None},
     ]
 
 

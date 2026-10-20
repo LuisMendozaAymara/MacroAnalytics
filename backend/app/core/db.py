@@ -336,6 +336,7 @@ async def init_db() -> None:
             await _migrate_user_queries(conn)
             await _migrate_perception_ratings(conn)
             await _migrate_series_metadata(conn)
+            await _migrate_rag_fuentes(conn)
             await _migrate_rag_indexes(conn)
 
         async with engine.connect() as conn:
@@ -434,8 +435,30 @@ async def _migrate_series_metadata(conn) -> None:
         await conn.execute(text(stmt))
 
 
+async def _migrate_rag_fuentes(conn) -> None:
+    """Tabla de fragmentos de documentos oficiales (BCRP, INEI), aparte de rag_documents.
+
+    Idempotente: ``create_all`` ya la crea si falta; aquí se asegura también en bases
+    donde ``create_all`` se omitió y se añade el índice por período (filtro temporal).
+    Sin índice vectorial a propósito: la búsqueda es exacta sobre unos miles de filas y
+    no comparte grafo HNSW con las fichas de series (ver ``app.core.models.RagFuente``).
+    """
+    from app.core.models import RagFuente
+
+    await conn.run_sync(lambda sync_conn: RagFuente.__table__.create(sync_conn, checkfirst=True))
+    await conn.execute(text(
+        "CREATE INDEX IF NOT EXISTS ix_rag_fuentes_period ON rag_fuentes (period_start, period_end)"
+    ))
+
+
 async def _migrate_rag_indexes(conn) -> None:
-    """Índice HNSW para búsqueda vectorial rápida en rag_documents."""
+    """Índice HNSW para búsqueda vectorial rápida en rag_documents.
+
+    ef_construction = 200: con 64, un índice construido de cero sobre las ~17 000 fichas
+    (muchas casi idénticas) dejaba regiones mal conectadas y la búsqueda filtrada por
+    ``doc_type`` caía a recall@10 = 0,71 frente a la búsqueda exacta (30 consultas de
+    prueba); con 200, 0,96. Solo afecta a instalaciones nuevas (IF NOT EXISTS).
+    """
     try:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         await conn.execute(
@@ -443,7 +466,7 @@ async def _migrate_rag_indexes(conn) -> None:
                 """
                 CREATE INDEX IF NOT EXISTS ix_rag_documents_embedding_hnsw
                 ON rag_documents USING hnsw (embedding vector_cosine_ops)
-                WITH (m = 16, ef_construction = 64)
+                WITH (m = 16, ef_construction = 200)
                 """
             )
         )

@@ -7,6 +7,7 @@ import MetadataDashboard from '@/components/admin/MetadataDashboard'
 import FeedbackSentimentDashboard from '@/components/admin/FeedbackSentimentDashboard'
 import DailyTrendChart from '@/components/admin/DailyTrendChart'
 import FuentesDatosPanel from '@/components/admin/FuentesDatosPanel'
+import DocumentSourcesPanel from '@/components/admin/DocumentSourcesPanel'
 import { ADMIN_PALETTE } from '@/components/admin/theme'
 import { KpiTile } from '@/components/admin/ui'
 import {
@@ -323,6 +324,7 @@ export default function AdminPage() {
         {!loading && tab === 'rag' && (
           <div className="space-y-4">
             <RagPipelineDiagram />
+            <DocumentSourcesPanel />
             <div className="rounded-lg border overflow-hidden" style={{ borderColor: ADMIN_PALETTE.border }}>
               <table className="w-full text-sm">
                 <thead style={{ background: ADMIN_PALETTE.panel }}>

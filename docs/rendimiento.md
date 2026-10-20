@@ -207,3 +207,45 @@ respondió (cortocircuito abierto: planificación e informe locales).
 | `RAG_EMBED_CACHE_TTL` / `RAG_EMBED_CACHE_MAX` | 21600 / 1024 | caché de embeddings |
 | `OPENAI_KEEPALIVE_S` | 90 | keep-alive del cliente OpenAI |
 | `REPORT_JOB_TIMEOUT_S` / `REPORT_JOB_TTL_S` | 90 / 900 | informe diferido |
+
+## 8. Reconstrucción del índice HNSW de `rag_documents` (2026-10-20)
+
+Rama `mejora-rag-fuentes`, commit `e7b695a` (fuentes documentales oficiales). Se cita aquí
+para la reproducibilidad de cualquier medición de recuperación densa de series que cruce
+esta fecha.
+
+- **Qué cambió**: `ix_rag_documents_embedding_hnsw` (pgvector 0.8.2, `vector_cosine_ops`)
+  se reconstruyó con `m = 16, ef_construction = 200`. Antes tenía `m = 16,
+  ef_construction = 64`. Las filas y el esquema de `rag_documents` quedaron igual que
+  antes (glossary 22, methodology 7, series 16 922). `hnsw.ef_search` sigue en 40 (el
+  valor por defecto).
+- **Cuándo**: 2026-10-20, entre las 03:41 y las 04:35 UTC aprox. En esa ventana:
+  1. se insertaron 2 261 fragmentos del INEI en `rag_documents` (03:41–03:59);
+  2. se movieron a la tabla nueva `rag_fuentes` y se borraron de `rag_documents`,
+     seguido de `VACUUM (ANALYZE) rag_documents`;
+  3. un `REINDEX` con los mismos parámetros (64) y, después, la reconstrucción con 200.
+- **Por qué**: con los fragmentos dentro del grafo, la búsqueda filtrada por
+  `doc_type = 'series'` (el HNSW filtra después de recorrer el grafo, con `ef_search` 40)
+  devolvía 0 series en 3 de 30 consultas de prueba. Tras sacarlos, el grafo reparado por
+  el VACUUM y uno reconstruido de cero con `ef_construction = 64` tenían peor recall que el
+  original: el índice nuevo con 64 daba recall@10 = 0,71 (consultas como «inflación» o
+  «liquidez en soles» recibían 0 de los 10 vecinos exactos). Con 200, el grafo queda bien
+  conectado. `app/core/db.py` usa ahora 200 para instalaciones nuevas.
+- **Control de recall** (30 consultas de prueba de una palabra o frase del dominio;
+  recall@10 de `retrieve(doc_types=["series"], k=50)` frente a la búsqueda exacta
+  `ORDER BY distancia + 0`, mismo embedding):
+
+  | Estado del índice | recall@10 |
+  |---|---:|
+  | Original (antes del 2026-10-20) | 0,93 |
+  | Con los 2 261 fragmentos del INEI dentro | 3 consultas con 0 series |
+  | Reconstruido con `ef_construction = 64` | 0,71 |
+  | **Reconstruido con `ef_construction = 200` (actual)** | **0,96** |
+
+  Los rankings individuales cambiaron frente al original: hay mejoras («precio del oro»
+  4 → 9 de 10, «demanda interna» 6 → 10) y empeoramientos («importaciones de bienes de
+  capital» 8 → 2, «pesca» 10 → 6). Las mediciones de recuperación de series anteriores y
+  posteriores a esta ventana no son directamente comparables.
+- **Desde entonces**, los fragmentos de documentos oficiales viven SOLO en `rag_fuentes`
+  (búsqueda exacta y sin índice vectorial; ver `app.core.models.RagFuente`), así que la
+  ingesta de documentos ya no toca el grafo de las series.

@@ -47,3 +47,6 @@ Thumbs.db
 
 # Material de entrega local
 entrega/
+
+# Documentos oficiales descargados por la ingesta (solo se versiona el manifiesto)
+backend/data/fuentes/
