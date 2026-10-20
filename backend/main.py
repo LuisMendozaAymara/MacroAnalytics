@@ -24,7 +24,11 @@ configure_logging()
 
 BC_RP_SOURCE = "Banco Central de Reserva del Perú"
 
-from app.bcrp.bcrp_client import BcrpApiError, BcrpNoDataError, fetch_series_async, fetch_series
+from app.bcrp.bcrp_client import BcrpApiError, BcrpNoDataError, fetch_series
+# Datos de cualquier fuente (BCRP sin prefijo; Banco Mundial, FMI, MEF e INEI con prefijo):
+# misma firma y misma forma de respuesta que el cliente de BCRPData.
+from app.sources import fetch_series_async
+from app import sources as data_sources
 from app.catalog.metadata_catalog import get_catalog
 from app.charts.chart_selector import (
     _MAX_VIEWS,
@@ -152,7 +156,7 @@ def _single_series_chart_dict(
             "api_name": label,
             "category": meta.category,
             "category_label": category_label,
-            "source": BC_RP_SOURCE,
+            "source": data_sources.source_label(code),
             "frequency": meta.frequency,
             "n_points": len(valid),
             "chart_reason": chart_reason,
@@ -166,9 +170,12 @@ def _single_series_chart_dict(
     return cfg
 
 
-def _assert_period_has_data(date_from: str) -> None:
-    """Si el periodo solicitado está íntegramente en el futuro, no hay datos publicados."""
+def _assert_period_has_data(date_from: str, codes: list[str] | None = None) -> None:
+    """Si el periodo solicitado está íntegramente en el futuro, no hay datos publicados
+    (salvo series con proyecciones, como el WEO del FMI)."""
     today = current_month()
+    if codes and data_sources.allows_future(codes):
+        return
     if date_from > today:
         year = date_from[:4]
         raise HTTPException(
@@ -178,6 +185,26 @@ def _assert_period_has_data(date_from: str) -> None:
                 f"el último periodo disponible llega hasta {today}."
             ),
         )
+
+
+def _tag_sources(chart_dicts: list[dict]) -> None:
+    """Fuente de cada serie en la leyenda cuando una vista mezcla proveedores
+    («Inflación (BCRP)», «PIB per cápita - Chile (Banco Mundial)») y lista de fuentes por
+    código en ``metadata.sources``."""
+    for cfg in chart_dicts:
+        md = cfg.get("metadata") or {}
+        codes = [c for c in (md.get("series_codes") or [md.get("series_code")]) if c]
+        if not codes:
+            continue
+        md["sources"] = {c: data_sources.source_label(c) for c in codes}
+        provs = [data_sources.provider_of(c) for c in codes]
+        series = cfg.get("series") or []
+        if len(set(provs)) > 1 and len(series) == len(codes):
+            for s, p in zip(series, provs):
+                tag = f" ({data_sources.PROVIDER_SHORT.get(p, p)})"
+                if s.get("name") and not str(s["name"]).endswith(tag):
+                    s["name"] = f"{s['name']}{tag}"
+                s["source"] = data_sources.PROVIDER_LABELS.get(p, p)
 
 
 def _join_notes(*notes: str | None) -> str | None:
@@ -291,13 +318,29 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         warn(f"No se pudo precalentar el ranker del catálogo ({type(exc).__name__}): {exc}")
 
+    # Catálogos de fuentes externas (Banco Mundial, FMI, MEF, INEI): carga y actualización
+    # programada en segundo plano (SOURCES_CATALOG_INTERVAL_HOURS; 0 la desactiva).
+    try:
+        from app.sources.catalog import get_external_catalog
+        from app.sources.refresh import start_scheduler
+
+        ext = await asyncio.to_thread(get_external_catalog)
+        debug(f"Catálogo de fuentes externas: {ext.counts()} indicadores")
+        start_scheduler()
+    except Exception as exc:
+        warn(f"No se pudo iniciar el catálogo de fuentes externas ({type(exc).__name__}): {exc}")
+
     yield
 
     # Apagado: cierra el cliente HTTP compartido de BCRPData y el pool de la BD.
     from app.bcrp.bcrp_client import aclose_shared_client
     from app.core.db import engine
+    from app.sources.base import aclose_client as aclose_sources_client
+    from app.sources.refresh import stop_scheduler
 
+    await stop_scheduler()
     await aclose_shared_client()
+    await aclose_sources_client()
     await engine.dispose()
 
 
@@ -325,6 +368,10 @@ app.add_middleware(
 )
 
 app.include_router(admin_router)
+
+from app.admin.fuentes_datos_routes import router as fuentes_datos_router  # noqa: E402
+
+app.include_router(fuentes_datos_router)
 
 
 
@@ -471,6 +518,9 @@ async def _get_sparkline(code: str, months: int = 12) -> list[dict]:
         return cached[1]
 
     from app.nlq.temporal import current_month as _current_month, months_ago as _months_ago
+    meta = get_catalog().get(code)
+    if meta is not None and meta.frequency == "anual":
+        months = max(months, 120)
     date_from = _months_ago(months)
     date_to = _current_month()
 
@@ -879,7 +929,7 @@ async def _build_query_response(
     if result.analysis_type == "overview":
         return await _build_overview_response(req, result, t0, username=username)
 
-    _assert_period_has_data(result.date_from)
+    _assert_period_has_data(result.date_from, result.series)
     requested_from, requested_to = result.date_from, result.date_to
     date_from, date_to, period_note = clamp_date_range_with_note(
         result.series,
@@ -917,6 +967,23 @@ async def _build_query_response(
 
     compare_code = result.series[1] if len(result.series) > 1 else None
     compare_meta = cat.get(compare_code) if compare_code else None
+
+    # Series de fuentes y frecuencias distintas (BCRP mensual frente a Banco Mundial anual):
+    # la de mayor frecuencia se agrega a la común más baja (promedio de periodos completos).
+    if compare_meta and compare_meta.frequency != serie_meta.frequency and (
+        data_sources.is_external(main_code) or data_sources.is_external(compare_code)
+    ):
+        from app.sources.align import align_frequencies
+
+        aligned, metas, align_note = align_frequencies(
+            raw_by_code, {main_code: serie_meta, compare_code: compare_meta}
+        )
+        if align_note:
+            raw_by_code = aligned
+            serie_meta, compare_meta = metas[main_code], metas[compare_code]
+            if serie_meta.frequency == "anual":
+                result.date_from = f"{result.date_from[:4]}-01"
+            period_note = _join_notes(period_note, align_note)
 
     main_data = process_series(
         observations=raw_by_code[main_code],
@@ -1047,6 +1114,7 @@ async def _build_query_response(
     refresh_relation_texts(
         chart_dicts, _relation_label_for(api_names, cat, req.audience_level, req.query_text)
     )
+    _tag_sources(chart_dicts)
 
     if len(chart_dicts) < 2:
         raise HTTPException(
@@ -1069,6 +1137,7 @@ async def _build_query_response(
         date_to=result.date_to,
         value_kind=serie_meta.value_kind,
         llm_explanation=result.explanation,
+        source=data_sources.sources_text(result.series[:2]),
     )
     chart_summaries = [
         f"{c['title']}: {c['description']}" for c in chart_dicts[:4]
@@ -1085,7 +1154,7 @@ async def _build_query_response(
     # fichas del catálogo por código y, en comparaciones, recibe las cifras de ambas.
     charted_series = [{
         "code": main_code, "label": main_label, "unit": serie_meta.unit,
-        "data": economist_series,
+        "data": economist_series, "source": data_sources.source_label(main_code),
     }]
     if has_comparison and compare_code and compare_meta:
         charted_series.append({
@@ -1098,6 +1167,7 @@ async def _build_query_response(
             ),
             "unit": compare_meta.unit,
             "data": compare_data,
+            "source": data_sources.source_label(compare_code),
         })
 
     async def produce_report() -> dict:
@@ -1230,7 +1300,8 @@ async def _build_query_response(
         "api_name": main_label,
         "category": serie_meta.category,
         "category_label": serie_meta.category_label,
-        "source": BC_RP_SOURCE,
+        "source": data_sources.sources_text(result.series),
+        "sources": {c: data_sources.source_label(c) for c in result.series},
         "frequency": serie_meta.frequency,
         "n_points": n_points,
         "used_llm": result.used_llm,
@@ -1298,7 +1369,7 @@ async def _build_overview_response(
     username: str | None = None,
 ) -> QueryResponse:
     """Panorama macroeconómico: un gráfico por indicador clave + síntesis narrativa."""
-    _assert_period_has_data(result.date_from)
+    _assert_period_has_data(result.date_from, result.series)
     requested_from, requested_to = result.date_from, result.date_to
     date_from, date_to, period_note = clamp_date_range_with_note(
         result.series,
@@ -1350,12 +1421,27 @@ async def _build_overview_response(
     # Gráfico comparado solo si hay al menos dos series con datos reales. Su tipo
     # sale de los datos: brecha (misma unidad), base 100 o doble eje (unidades o
     # magnitudes distintas) o líneas superpuestas.
-    if len(series_payload) >= 2:
+    combined_payload = series_payload
+    if len(series_payload) >= 2 and any(data_sources.is_external(c) for c, *_r in series_payload):
+        # Fuentes con frecuencias distintas: el gráfico conjunto y la relación usan la
+        # frecuencia común más baja (los paneles individuales conservan la suya).
+        from app.sources.align import align_frequencies
+
+        aligned, metas, align_note = align_frequencies(
+            {c: d for c, _m, d, _l in series_payload}, {c: m for c, m, _d, _l in series_payload}
+        )
+        if align_note:
+            combined_payload = [
+                (c, metas[c], aligned[c], lbl) for c, _m, _d, lbl in series_payload
+                if len([p for p in aligned[c] if p["value"] is not None]) >= 2
+            ]
+            period_note = _join_notes(period_note, align_note)
+    if len(combined_payload) >= 2:
         combined_type = plan_overview_combined(
-            [(data, effective_unit(meta), meta.value_kind) for _c, meta, data, _l in series_payload[:6]]
+            [(data, effective_unit(meta), meta.value_kind) for _c, meta, data, _l in combined_payload[:6]]
         )
         combined = build_overview_combined(
-            combined_type, series_payload, palette=palette, date_from=date_from, date_to=date_to
+            combined_type, combined_payload, palette=palette, date_from=date_from, date_to=date_to
         )
         if combined:
             combined["metadata"]["section_order"] = order
@@ -1365,14 +1451,14 @@ async def _build_overview_response(
         # Va antes de los paneles individuales: si no caben todos en el límite de
         # vistas, se recortan los últimos paneles (sus series siguen en el gráfico
         # conjunto y en la síntesis), no la relación.
-        if len(series_payload) >= 2:
+        if len(combined_payload) >= 2:
             pair_rel = relation_from_points(
-                series_payload[0][2], series_payload[0][1],
-                series_payload[1][2], series_payload[1][1],
+                combined_payload[0][2], combined_payload[0][1],
+                combined_payload[1][2], combined_payload[1][1],
             )
             extra_type = overview_pair_extra(pair_rel, req.audience_level)
             extra = (
-                build_overview_pair_chart(extra_type, pair_rel, series_payload, section_order=order)
+                build_overview_pair_chart(extra_type, pair_rel, combined_payload, section_order=order)
                 if extra_type else None
             )
             if extra:
@@ -1438,6 +1524,7 @@ async def _build_overview_response(
         indicators.append({
             "code": code,
             "label": label,
+            "source": data_sources.source_label(code),
             "unit": meta.unit,
             "category": category_label,
             "first": first["value"],
@@ -1470,6 +1557,7 @@ async def _build_overview_response(
     refresh_relation_texts(
         chart_dicts, _relation_label_for(api_names, cat, req.audience_level, req.query_text)
     )
+    _tag_sources(chart_dicts)
 
     for ind in indicators:
         ind["label"] = display_label(
@@ -1580,7 +1668,8 @@ async def _build_overview_response(
         "api_name": main_label,
         "category": main_category,
         "category_label": main_category,
-        "source": BC_RP_SOURCE,
+        "source": data_sources.sources_text(result.series),
+        "sources": {c: data_sources.source_label(c) for c in result.series},
         "frequency": main_freq,
         "n_points": main_n,
         "used_llm": result.used_llm,
@@ -1899,6 +1988,7 @@ def _generate_description(
     date_to: str,
     value_kind: str,
     llm_explanation: str = "",
+    source: str = BC_RP_SOURCE,
 ) -> str:
     valid = [p for p in data if p["value"] is not None]
     if not valid:
@@ -1921,28 +2011,28 @@ def _generate_description(
             f"Entre {date_from} y {date_to}, {label} {trend} "
             f"(variación de {change:+.2f}). "
             f"Máximo {mx:.2f}, mínimo {mn:.2f}, promedio {avg:.2f}. "
-            f"Fuente: {BC_RP_SOURCE}."
+            f"Fuente: {source}."
         )
     elif analysis_type == "variation":
         if value_kind in ("monthly_pct", "annual_pct", "cumulative_pct"):
-            intro = f"{label} expresa variación en % según metadatos BCRP."
+            intro = f"{label} expresa variación en % según los metadatos de la fuente."
         else:
             intro = f"Variación calculada desde niveles de {label}."
         positive = sum(1 for v in values if v > 0)
         base = (
             f"{intro} Entre {date_from} y {date_to}: "
             f"{positive} de {len(values)} períodos con variación positiva; "
-            f"máxima {mx:+.2f}%, mínima {mn:+.2f}%. Fuente: {BC_RP_SOURCE}."
+            f"máxima {mx:+.2f}%, mínima {mn:+.2f}%. Fuente: {source}."
         )
     elif analysis_type == "point":
         base = (
             f"Último valor disponible de {label}: {last['value']:.2f} {unit} "
-            f"({last['date']}). Fuente: {BC_RP_SOURCE}."
+            f"({last['date']}). Fuente: {source}."
         )
     else:
         base = (
             f"{label}: promedio {avg:.2f} {unit} en {date_from}–{date_to}. "
-            f"Fuente: {BC_RP_SOURCE}."
+            f"Fuente: {source}."
         )
 
     return base

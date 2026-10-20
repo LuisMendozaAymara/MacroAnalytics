@@ -392,7 +392,36 @@ def foreign_subject(q: str) -> str | None:
         return None
     if places <= _DEVELOPED_MARKETS and _MARKETS_PUBLISHED_RE.search(q):
         return None
+    if _external_answerable(q):
+        # Rama de fuentes múltiples: el indicador está en el Banco Mundial o el FMI para ese
+        # país (comparaciones internacionales). Cambia la conducta «fuera de dominio» de
+        # OE4 en esta rama: ver docs/fuentes_de_datos.md.
+        return None
     return sorted(places)[0]
+
+
+def bcrp_publishes_foreign_topic(query: str) -> bool:
+    """La pregunta nombra otro país pero pide un tema internacional que el BCRP publica
+    (tipos de cambio, cotizaciones, EMBIG, comercio con socios, inflación/tasas de EE. UU.):
+    el planificador la sigue respondiendo con el BCRP, no con el Banco Mundial ni el FMI."""
+    q = normalize_text(query or "")
+    places = {country for pattern, country in _FOREIGN_RE if pattern.search(q)}
+    if not places:
+        return False
+    if _BCRP_FOREIGN_TOPICS_RE.search(q) or _commodity_price_re().search(q):
+        return True
+    if places == {_USA} and _USA_PUBLISHED_RE.search(q):
+        return True
+    return places <= _DEVELOPED_MARKETS and bool(_MARKETS_PUBLISHED_RE.search(q))
+
+
+def _external_answerable(q: str) -> bool:
+    try:
+        from app.sources.planning import external_answerable
+
+        return external_answerable(q)
+    except Exception:
+        return False
 
 
 _LABEL_STOPWORDS = frozenset({"de", "del", "la", "las", "el", "los", "y", "e", "a", "en", "por"})
@@ -570,13 +599,14 @@ def out_of_domain(query: str, reason: str, *, used_llm: bool = False) -> OutOfDo
             "personal. "
         ),
         "economía de otro país": (
-            "El BCRP no publica ese indicador para otros países (solo algunos "
-            "indicadores internacionales, como tipos de cambio, cotizaciones o el EMBIG). "
+            "Ese indicador no está para ese país en los catálogos del BCRP, el Banco Mundial "
+            "ni el FMI. "
         ),
     }.get(reason, "")
     message = (
-        f"{topic_txt}Tu consulta está fuera del alcance de MacroAnalytics: solo respondo "
-        "consultas sobre indicadores económicos del Perú publicados por el BCRP. "
+        f"{topic_txt}Tu consulta está fuera del alcance de MacroAnalytics: respondo consultas "
+        "sobre indicadores económicos del Perú (BCRP, MEF) y comparaciones internacionales "
+        "con datos del Banco Mundial y del FMI. "
         "Prueba, por ejemplo, con inflación, tipo de cambio, PBI o producción minera."
     )
     return OutOfDomain(

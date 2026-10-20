@@ -451,6 +451,8 @@ def apply_hints(concepts, hints: list[CacheHint]) -> None:
         if h.concept >= len(concepts):
             continue
         cc = concepts[h.concept]
+        if getattr(cc, "countries", None):
+            continue  # comparación entre países: el indicador y los países ya están decididos
         existing = {c.code: c for c in cc.candidates}
         front = []
         for code in h.codes:

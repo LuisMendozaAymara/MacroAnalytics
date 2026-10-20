@@ -8,6 +8,7 @@ from app.bcrp.data_processor import process_series
 from app.catalog.metadata_catalog import SeriesMeta
 from app.charts.relation_builder import build_relation_chart, is_relation_chart
 from app.charts.relations import PairRelation
+from app.sources import sources_text
 
 
 COLORS = ["#3d8fd4", "#e57373", "#66bb6a", "#ffb74d"]
@@ -104,7 +105,7 @@ def _generate_description(
         )
     if analysis_type == "variation":
         intro = (
-            f"{label} expresa variación en % según BCRP."
+            f"{label} expresa variación en % según la fuente."
             if value_kind in ("monthly_pct", "annual_pct", "cumulative_pct")
             else f"Variación calculada desde niveles de {label}."
         )
@@ -283,7 +284,7 @@ def build_chart_config(
             "api_name": main_label,
             "category": serie_meta.category,
             "category_label": serie_meta.category_label,
-            "source": "Banco Central de Reserva del Perú",
+            "source": sources_text([main_code, compare_code]),
             "frequency": serie_meta.frequency,
             "n_points": len(main_data),
             "chart_reason": plan.reason,

@@ -37,9 +37,14 @@ class SourceIntent:
     countries: list[str] = field(default_factory=list)  # ISO3 en orden de mención
     source_pref: str = ""  # "" | BCRP | WB | IMF | MEF | INEI
     projection: bool = False
+    # Tema internacional que el BCRP publica (tipo de cambio del real, EMBIG, inflación de
+    # EE. UU.…): nombrar el país no basta para cambiar de fuente.
+    bcrp_topic: bool = False
 
     @property
     def foreign(self) -> bool:
+        if self.bcrp_topic and self.source_pref not in EXTERNAL_PROVIDERS:
+            return False
         return any(c != HOME_COUNTRY for c in self.countries)
 
     def to_trace(self) -> dict:
@@ -111,8 +116,14 @@ def wants_projection(text: str) -> bool:
 
 
 def source_intent(query: str) -> SourceIntent:
-    return SourceIntent(countries=detect_countries(query), source_pref=detect_source(query),
-                        projection=wants_projection(query))
+    countries = detect_countries(query)
+    bcrp_topic = False
+    if any(c != HOME_COUNTRY for c in countries):
+        from app.nlq.domain_guard import bcrp_publishes_foreign_topic
+
+        bcrp_topic = bcrp_publishes_foreign_topic(query)
+    return SourceIntent(countries=countries, source_pref=detect_source(query),
+                        projection=wants_projection(query), bcrp_topic=bcrp_topic)
 
 
 _SOURCE_WORDS_RE = re.compile(
@@ -148,14 +159,16 @@ def external_answerable(query: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _merge_country_concepts(concepts: list, frame) -> list:
+def _merge_country_concepts(concepts: list, frame, query_countries: list[str]) -> list:
     """«PBI per cápita de Perú» y «PBI per cápita de Chile» son UN concepto con dos países."""
     out: list = []
     seen: dict[str, object] = {}
     for cc in concepts:
         c = cc.concept
         key = strip_places(c.search_text())
-        own = detect_countries(f"{c.mention} {c.text}")
+        # Países que el USUARIO nombró en este concepto (no los de la reformulación del LLM:
+        # «divisa estadounidense» no es una pregunta sobre EE. UU.).
+        own = [x for x in detect_countries(c.mention or c.text) if x in query_countries]
         if key and own and key in seen:
             first = seen[key]
             first.countries_hint = list(dict.fromkeys(first.countries_hint + own))  # type: ignore[attr-defined]
@@ -213,7 +226,7 @@ async def route_concepts(frame, concepts: list) -> tuple[list, dict]:
         return concepts, trace
     if intent.source_pref == "BCRP" and not intent.foreign:
         return concepts, trace
-    concepts = _merge_country_concepts(concepts, frame)
+    concepts = _merge_country_concepts(concepts, frame, intent.countries if intent.foreign else [])
     pref = intent.source_pref if intent.source_pref in EXTERNAL_PROVIDERS else ""
     texts_all = [[strip_places(cc.concept.search_text()), strip_places(cc.concept.mention or "")]
                  for cc in concepts]
@@ -224,7 +237,9 @@ async def route_concepts(frame, concepts: list) -> tuple[list, dict]:
         c = cc.concept
         own = getattr(cc, "countries_hint", []) or []
         countries = own if own else list(intent.countries)
-        foreign = any(x != HOME_COUNTRY for x in countries)
+        if not intent.foreign and not pref:
+            countries = [HOME_COUNTRY]  # tema internacional del BCRP o solo el Perú
+        foreign = intent.foreign and any(x != HOME_COUNTRY for x in countries)
         if foreign and len(countries) == 1 and frame.relation == "comparar" and HOME_COUNTRY not in countries:
             countries = [HOME_COUNTRY] + countries  # «¿cómo se compara la inflación de Chile?»
         countries = countries or [HOME_COUNTRY]
@@ -232,7 +247,9 @@ async def route_concepts(frame, concepts: list) -> tuple[list, dict]:
         if (c.departments or c.regional_breakdown) and not foreign:
             trace["conceptos"].append(entry)
             continue
-        if c.reading and not foreign and not pref:
+        if (c.reading or c.ambiguous or cc.status in ("ambiguous", "unsupported")) and not foreign and not pref:
+            # Lecturas de productos, términos ambiguos y temas sin desglose regional: los
+            # resuelve el BCRP (o se pregunta), salvo que se pida otra fuente u otro país.
             trace["conceptos"].append(entry)
             continue
         providers = (pref,) if pref else (("WB", "IMF") if foreign else None)
@@ -247,8 +264,13 @@ async def route_concepts(frame, concepts: list) -> tuple[list, dict]:
             hits = _hits_for(texts, providers, countries, dense_keys)
         best = hits[0] if hits and hits[0].coverage >= EXT_MIN_COVERAGE else None
         bcrp_cov = 0.0
+        bcrp_special = False
         if cc.pick:
-            bcrp_cov = next((cand.coverage for cand in cc.candidates if cand.code == cc.pick[0]), 0.0)
+            cand0 = next((cand for cand in cc.candidates if cand.code == cc.pick[0]), None)
+            bcrp_cov = cand0.coverage if cand0 else 0.0
+            # Elección del BCRP por jerarquía, geografía, lectura o caché: no se compara por
+            # cobertura (esas candidatas no la calculan).
+            bcrp_special = cand0 is None or cand0.origin not in ("ranker", "hibrido")
         if best is None:
             use = False
         elif pref or foreign or projection:
@@ -258,7 +280,7 @@ async def route_concepts(frame, concepts: list) -> tuple[list, dict]:
         elif not cc.pick or cc.status == "none":
             use = best.coverage >= EXT_STRONG_COVERAGE
         else:
-            use = best.coverage >= 0.9 and bcrp_cov < BCRP_KEEP_COVERAGE
+            use = best.coverage >= 0.9 and bcrp_cov < BCRP_KEEP_COVERAGE and not bcrp_special
         if not use:
             if foreign and HOME_COUNTRY not in countries:
                 # Otro país sin indicador externo: no se responde con una serie peruana.

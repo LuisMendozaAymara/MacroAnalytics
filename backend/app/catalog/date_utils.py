@@ -44,6 +44,29 @@ def parse_catalog_date(raw: Optional[str]) -> Optional[str]:
     return None
 
 
+def _max_month(codes: list[str], today: str) -> str:
+    """Último mes pedible: hoy, o el fin de las proyecciones (FMI) si alguna serie las tiene."""
+    if not any(":" in (c or "") for c in codes):
+        return today
+    try:
+        from app.sources import max_month
+
+        return max(today, max_month(codes))
+    except Exception:
+        return today
+
+
+def _publisher(codes: list[str]) -> str:
+    if not any(":" in (c or "") for c in codes):
+        return "el BCRP"
+    try:
+        from app.sources import publisher_phrase
+
+        return publisher_phrase(codes)
+    except Exception:
+        return "la fuente"
+
+
 def current_month() -> str:
     today = date.today()
     return f"{today.year}-{today.month:02d}"
@@ -84,9 +107,10 @@ def clamp_date_range(
 
     # No se recorta a la fecha final del catálogo: esos metadatos pueden estar
     # desactualizados frente a la API del BCRP, que es la fuente real. Solo se
-    # evita solicitar meses futuros aún no publicados.
-    if eff_to > today:
-        eff_to = today
+    # evita solicitar meses futuros aún no publicados (salvo proyecciones del FMI).
+    limit = _max_month(codes, today)
+    if eff_to > limit:
+        eff_to = limit
 
     if eff_from > eff_to:
         eff_from = _years_before(eff_to, 5)
@@ -121,9 +145,14 @@ def clamp_date_range_with_note(
             f"de las series (pediste {req_from[:7]}–{req_to[:7]})."
         )
 
-    if eff_to >= today:
+    if eff_to > today:
         notes.append(
-            f"Los datos más recientes publicados por el BCRP llegan hasta {eff_to[:7]}."
+            f"Desde {today[:4]} los valores son proyecciones o estimaciones de la fuente "
+            f"(hasta {eff_to[:7]})."
+        )
+    elif eff_to >= today:
+        notes.append(
+            f"Los datos más recientes publicados por {_publisher(codes)} llegan hasta {eff_to[:7]}."
         )
 
     from app.catalog.metadata_catalog import get_catalog

@@ -48,6 +48,12 @@ class Candidate:
         meta = get_catalog().get(self.code)
         if meta is None:
             return {"code": self.code}
+        if meta.is_regional:
+            geo = "RE"
+        elif ":" in meta.code and meta.geography:
+            geo = meta.geography  # ISO3 de una serie de otra fuente (Banco Mundial, FMI…)
+        else:
+            geo = "PE"
         return {
             "code": self.code,
             "name": meta.name_short,
@@ -57,7 +63,7 @@ class Candidate:
             "frequency": meta.frequency,
             "start": meta.date_start,
             "end": meta.date_end,
-            "geo": "RE" if meta.is_regional else "PE",
+            "geo": geo,
         }
 
 
@@ -76,6 +82,10 @@ class ConceptCandidates:
     # (puntaje); None si no se calculó. Decide si la selección por LLM es necesaria.
     margin: Optional[float] = None
     cache_hint: Optional[dict] = None  # serie de un plan validado similar (caché de planes)
+    # Países (ISO3) de una serie de fuente externa: el indicador elegido se expande a una
+    # serie por país (comparaciones internacionales). Vacío para el BCRP.
+    countries: list[str] = field(default_factory=list)
+    countries_hint: list[str] = field(default_factory=list)
 
     @property
     def codes(self) -> list[str]:
@@ -958,6 +968,17 @@ async def retrieve_candidates(
             warn(f"Recuperación del concepto «{c.text}» falló ({type(exc).__name__}): {exc}")
             cc.status = "none"
         out.append(cc)
+    try:
+        from app.sources.planning import route_concepts
+
+        merged, source_trace = await route_concepts(frame, out)
+        if len(merged) != len(out):
+            # Conceptos que solo difieren en el país se unieron en uno (con varios países).
+            frame.concepts = [cc.concept for cc in merged]
+        out = merged
+        metrics["fuentes"] = source_trace
+    except Exception as exc:  # las fuentes externas nunca deben tumbar la consulta
+        warn(f"Elección de fuentes externas no disponible ({type(exc).__name__}): {exc}")
     metrics["retrieval_ms"] = int((time.monotonic() - t0) * 1000)
     best = min((float(d["distance"]) for d in dense_docs if d.get("distance") is not None), default=None)
     debug(f"Recuperación por concepto: {[(c.concept.text, c.pick, c.status) for c in out]}")

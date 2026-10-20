@@ -286,6 +286,12 @@ def assign_concept_series(
     p = frame.period
     per_concept: list[list[str]] = []
     for cc, codes in zip(concepts, selection.codes):
+        if cc.countries and codes:
+            # Fuente externa: el indicador elegido, una serie por país pedido.
+            from app.sources.planning import expand_countries
+
+            per_concept.append(expand_countries(codes[0], cc.countries))
+            continue
         plain = not (cc.concept.frequency or cc.concept.departments or cc.concept.is_theme
                      or cc.concept.regional_breakdown)
         chosen: list[str] = []
@@ -332,7 +338,8 @@ def assign_concept_series(
                 per_concept[i] = [alt]
                 used.add(alt)
                 continue
-            notes.append(f"No encontré en el catálogo del BCRP una serie para «{cc.concept.mention or cc.concept.text}».")
+            notes.append(cc.note if cc.note.startswith("No encontré") else
+                         f"No encontré en el catálogo del BCRP una serie para «{cc.concept.mention or cc.concept.text}».")
     return per_concept, notes
 
 
@@ -378,6 +385,13 @@ def build_result(
         decide_analysis(frame, concepts, selection, len(outcome.series))
     )
     outcome = dedupe_series(outcome)
+    if any(":" in c for c in outcome.series):
+        from app.sources.planning import adjust_period, describe_sources
+
+        adjust_period(frame, outcome)
+        mixed = describe_sources(outcome.series)
+        if mixed:
+            outcome.period_note = f"{mixed} {outcome.period_note}" if outcome.period_note else mixed
     n_before = len(outcome.series)
     outcome = enforce_coverage(frame.query, outcome)
     if len(outcome.series) != n_before and len(outcome.series) >= 2:

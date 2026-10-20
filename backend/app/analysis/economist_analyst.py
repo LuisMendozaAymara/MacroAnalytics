@@ -902,6 +902,10 @@ async def generate_economist_report(
         documental_block=documental,
     )
 
+    sources_line = sources_note(charted)
+    if sources_line:
+        context_block += f"\n\n{sources_line}"
+
     text, used_llm, usage = "", False, dict(_EMPTY_USAGE)
     if is_openai_available():
         try:
@@ -1116,6 +1120,23 @@ def _fallback_analysis(
 # Panorama multi-indicador
 # ---------------------------------------------------------------------------
 
+def sources_note(items: list[dict]) -> str:
+    """Línea de contexto con la fuente de cada serie si no todas son del BCRP.
+
+    ``items``: series graficadas o indicadores del panorama (``label``, ``source``). Con una
+    sola fuente BCRP devuelve "" (el prompt de las consultas del BCRP no cambia)."""
+    srcs = [(str(i.get("label") or i.get("code") or ""), str(i.get("source") or "")) for i in items or []]
+    if not srcs or all(not s or s.startswith("Banco Central de Reserva") for _l, s in srcs):
+        return ""
+    detail = "; ".join(f"{label}: {src or 'BCRP'}" for label, src in srcs if label)
+    return (
+        f"Fuentes de las cifras: {detail}. Las cifras de otras instituciones (Banco Mundial, "
+        "FMI, MEF) son las que publica cada una; al compararlas, nombra la institución de cada "
+        "cifra (p. ej. «según el Banco Mundial»). Si hay valores de años futuros del FMI, son "
+        "proyecciones: dilo."
+    )
+
+
 def _overview_data_block(indicators: list[dict], audience_level: str) -> str:
     spec = get_audience_spec(audience_level)
     lines = []
@@ -1165,6 +1186,9 @@ async def generate_overview_analysis(
 ) -> tuple[str, bool, dict[str, int]]:
     """Síntesis narrativa multi-indicador para el panorama macroeconómico."""
     data_block = _overview_data_block(indicators, audience_level)
+    sources_line = sources_note(indicators)
+    if sources_line:
+        data_block += f"\n{sources_line}"
     web_block = _web_block_from(web_context)
 
     if is_openai_available():
