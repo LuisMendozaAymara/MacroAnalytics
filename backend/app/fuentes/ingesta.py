@@ -578,7 +578,7 @@ async def _ejecutar(run: Ejecucion, *, solo: Optional[list[str]], config: Option
             try:
                 candidatos = await _descubrir(cli, fuente, run)
             except SitioBloqueado as exc:
-                info.update(estado="bloqueado", detalle=f"{exc} respondió con una página anti-bots; no se intenta evadir")
+                info.update(estado="bloqueado", detalle=f"{exc}; no se intenta evadir (se omite la fuente)")
                 continue
             except (DominioNoPermitido, IOError, ValueError) as exc:
                 info.update(estado="error", detalle=f"{type(exc).__name__}: {exc}")
@@ -596,7 +596,7 @@ async def _ejecutar(run: Ejecucion, *, solo: Optional[list[str]], config: Option
                 try:
                     doc = await _procesar_candidato(cli, cfg, fuente, cand, previo, indexados, run)
                 except SitioBloqueado as exc:
-                    info.update(estado="bloqueado", detalle=f"{exc} respondió con una página anti-bots")
+                    info.update(estado="bloqueado", detalle=f"{exc}; no se intenta evadir")
                     break
                 except Exception as exc:
                     info["errores"] += 1

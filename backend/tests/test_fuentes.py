@@ -195,6 +195,8 @@ def test_bloqueo_y_dominios():
     assert D.es_bloqueo(403, "text/html", b"<html>forbidden</html>", marcas)
     assert not D.es_bloqueo(200, "text/html", _fix("inei_detalle_produccion.html").encode(), marcas)
     assert not D.es_bloqueo(200, "application/pdf", b"%PDF-1.7 captcha", marcas)
+    motivo = D.motivo_bloqueo(200, (FIX / "bcrp_bloqueo_incapsula.html").read_bytes(), marcas)
+    assert motivo.startswith("HTTP 200, página anti-bots") and "Incapsula" in motivo
     ok = CFG["dominios_permitidos"]
     assert D.dominio_permitido("https://cdn.www.gob.pe/a.pdf", ok)
     assert D.dominio_permitido("https://www.bcrp.gob.pe/x", ok)

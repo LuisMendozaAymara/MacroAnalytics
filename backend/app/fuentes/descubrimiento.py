@@ -206,6 +206,13 @@ def es_bloqueo(status: int, content_type: str, body_head: bytes, marcas: list[st
     return any(m.lower() in head for m in marcas) and len(body_head) < 60000
 
 
+def motivo_bloqueo(status: int, body_head: bytes, marcas: list[str]) -> str:
+    """Descripción legible del bloqueo (para el estado y el manifiesto)."""
+    head = body_head[:60000].decode("utf-8", "ignore").lower()
+    marca = next((m for m in marcas if m.lower() in head), None)
+    return f"HTTP {status}" + (f", página anti-bots («{marca}»)" if marca else "")
+
+
 def sin_query(url: str) -> str:
     p = urlsplit(url)
     return urlunsplit((p.scheme, p.netloc, p.path, "", ""))
@@ -228,6 +235,7 @@ class ClienteFuentes:
     peticiones: int = 0
     bytes_descargados: int = 0
     bloqueados: set[str] = field(default_factory=set)
+    motivos: dict[str, str] = field(default_factory=dict)
     _ultimo: float = 0.0
     _client: Any = None
 
@@ -258,7 +266,7 @@ class ClienteFuentes:
             raise DominioNoPermitido(url)
         host = (urlsplit(url).hostname or "").lower()
         if host in self.bloqueados:
-            raise SitioBloqueado(host)
+            raise SitioBloqueado(f"{host}: {self.motivos.get(host, 'bloqueado en esta ejecución')}")
         limit = max_bytes or int(float(self.config.get("max_mb_por_archivo", 40)) * 1024 * 1024)
         intentos = 1 + int(self.config.get("reintentos", 2))
         ultimo_error: Exception | None = None
@@ -282,7 +290,10 @@ class ClienteFuentes:
                     ctype = resp.headers.get("content-type", "")
                     if es_bloqueo(resp.status_code, ctype, body[:60000], self.config.get("marcas_bloqueo", [])):
                         self.bloqueados.add(host)
-                        raise SitioBloqueado(host)
+                        self.motivos[host] = motivo_bloqueo(
+                            resp.status_code, body[:60000], self.config.get("marcas_bloqueo", [])
+                        )
+                        raise SitioBloqueado(f"{host}: {self.motivos[host]}")
                     if resp.status_code >= 500:
                         raise IOError(f"HTTP {resp.status_code}")
                     return Respuesta(final, resp.status_code, ctype, body)

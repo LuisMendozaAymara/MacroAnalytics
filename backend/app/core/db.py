@@ -336,6 +336,7 @@ async def init_db() -> None:
             await _migrate_user_queries(conn)
             await _migrate_perception_ratings(conn)
             await _migrate_series_metadata(conn)
+            await _migrate_rag_fuentes(conn)
             await _migrate_rag_indexes(conn)
 
         async with engine.connect() as conn:
@@ -432,6 +433,22 @@ async def _migrate_series_metadata(conn) -> None:
         "ALTER TABLE series_metadata ADD COLUMN IF NOT EXISTS catalog_updated VARCHAR(32) NOT NULL DEFAULT ''",
     ):
         await conn.execute(text(stmt))
+
+
+async def _migrate_rag_fuentes(conn) -> None:
+    """Tabla de fragmentos de documentos oficiales (BCRP, INEI), aparte de rag_documents.
+
+    Idempotente: ``create_all`` ya la crea si falta; aquí se asegura también en bases
+    donde ``create_all`` se omitió y se añade el índice por período (filtro temporal).
+    Sin índice vectorial a propósito: la búsqueda es exacta sobre unos miles de filas y
+    no comparte grafo HNSW con las fichas de series (ver ``app.core.models.RagFuente``).
+    """
+    from app.core.models import RagFuente
+
+    await conn.run_sync(lambda sync_conn: RagFuente.__table__.create(sync_conn, checkfirst=True))
+    await conn.execute(text(
+        "CREATE INDEX IF NOT EXISTS ix_rag_fuentes_period ON rag_fuentes (period_start, period_end)"
+    ))
 
 
 async def _migrate_rag_indexes(conn) -> None:
