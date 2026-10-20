@@ -271,15 +271,16 @@ def _mes_txt(v: Any) -> Optional[tuple[str, str]]:
     if isinstance(v, (int, float)) and 1900 <= int(v) <= 2100:
         return f"{int(v)}-01", f"{int(v)}-12"
     s = _norm(str(v))
-    m = re.search(r"\b((?:19|20)\d\d)[-_/.](0[1-9]|1[0-2])\b", s)
+    m = re.search(r"(?<!\d)((?:19|20)\d\d)[-_/.](0[1-9]|1[0-2])(?!\d)", s)
     if m:
         return f"{m.group(1)}-{m.group(2)}", f"{m.group(1)}-{m.group(2)}"
-    m = re.search(r"\b(" + "|".join(sorted(_MESES, key=len, reverse=True)) + r")[a-z]*[\s_\-]+(?:de[\s_\-]+)?((?:19|20)\d\d)\b", s)
+    m = re.search(r"(?<![a-z])(" + "|".join(sorted(_MESES, key=len, reverse=True))
+                  + r")\.?(?![a-z])[\s_\-]+(?:de(?:l)?[\s_\-]+)?((?:19|20)\d\d)(?!\d)", s)
     if m:
         mm = f"{m.group(2)}-{_MESES[m.group(1)]:02d}"
         return mm, mm
-    m = (re.search(r"\b[tq]([1-4])[\s_\-]*((?:19|20)\d\d)\b", s)
-         or re.search(r"\b((?:19|20)\d\d)[\s_\-]*[tq]([1-4])\b", s))
+    m = (re.search(r"(?<![a-z0-9])[tq]([1-4])[\s_\-]*((?:19|20)\d\d)(?!\d)", s)
+         or re.search(r"(?<!\d)((?:19|20)\d\d)[\s_\-]*[tq]([1-4])(?![a-z0-9])", s))
     if m:
         q, y = (m.group(1), m.group(2)) if len(m.group(1)) == 1 else (m.group(2), m.group(1))
         q = int(q)
@@ -406,10 +407,11 @@ def chequeos_deterministas(g: dict, item: dict, relativa: float, margen_meses: i
                            "citada": n in citados})
     fechadas = [f for f in por_fuente if f["fecha"]]
     fechadas_cit = [f for f in fechadas if f["citada"]]
-    no_resp = cifras_sin_respaldo(texto, material, relativa) if texto.strip() else []
     import cifras
 
-    n_cifras = len(cifras.extraer_cifras(texto)) if texto.strip() else 0
+    texto_sin_citas = _CITA_RE.sub(" ", texto)   # los [n] no son cifras
+    no_resp = cifras_sin_respaldo(texto_sin_citas, material, relativa) if texto.strip() else []
+    n_cifras = len(cifras.extraer_cifras(texto_sin_citas)) if texto.strip() else 0
     return {
         "n_fragmentos": len(frags), "n_fuentes": len(fuentes),
         "n_citas": len(citas), "n_citas_invalidas": sum(1 for d in detalle_citas if d["invalidos"]),
