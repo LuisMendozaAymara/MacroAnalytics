@@ -503,8 +503,8 @@ async def _procesar_candidato(
         doc.periodo_inicio, doc.periodo_fin = T.periodo_cubierto(
             titulos, cuerpo=cuerpo, publicado=doc.publicado, ventana_meses=ventana
         )
-    if fuente.get("formato") == "html_glosario":
-        doc.periodo_inicio = doc.periodo_fin = None  # definiciones: sin período
+    if fuente.get("formato") == "html_glosario" or fuente.get("sin_periodo"):
+        doc.periodo_inicio = doc.periodo_fin = None  # definiciones y fichas metodológicas: sin período
     if not proc.fragmentos:
         doc.estado = "sin_texto"
         return doc
