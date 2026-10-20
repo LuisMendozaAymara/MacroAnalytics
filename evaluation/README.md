@@ -478,6 +478,70 @@ env\Scripts\python.exe evaluation/run_detalle.py comparar results/detalle_v5_ant
 env\Scripts\python.exe evaluation/run_detalle.py comparar results/detalle_v5_antes_llm_20261018-122817_15860b7.json results/detalle_v5_despues_llm_<ts>_<commit>.json
 ```
 
+## Preguntas «por qué» — `run_porque.py` (conjunto `porque_v1`, held-out)
+
+Mide el efecto de las nuevas fuentes documentales del informe (Reportes de Inflación, notas de Programa Monetario,
+glosario oficial del BCRP, informes técnicos del INEI) en preguntas que piden explicar una dinámica con periodo claro.
+
+**Conjunto** `data/porque_v1.jsonl` (42 preguntas, ids `p*`): inflación 7, tasa de referencia 6, PBI 5, PBI sectorial 7,
+tipo de cambio 4, términos de intercambio 4, crédito y dinero 6, fiscal 3; periodos 2020–2025; perfiles 14/14/14. Campos:
+`id, tema, perfil, pregunta, periodo {desde, hasta}, series_esperadas` (códigos del catálogo CSV),
+`respuesta_referencia` (factores explicativos de conocimiento público, **sin cifras**: el validador rechaza cualquier
+número que no sea un año) y `nota`. `validar` exige además similitud < 0,70 frente al golden set v1 y detalle_v1–v5 y
+cobertura temporal de al menos una serie por pregunta. Congelado en `data/porque_v1.manifest.json` (sha256
+`dc41926e…066528`) y confirmado en git (`99126cf`) **antes** de cualquier ejecución. No se comparte con quien modifica
+la plataforma.
+
+**Condiciones** (ablación en el mismo commit): A = `DOC_SOURCES=0` (corpus actual), B = `DOC_SOURCES=1` (documentos
+nuevos). `PLAN_CACHE=0` siempre; `ECONOMIST_REPORT_RAG` se registra. Todo lo que no es el informe se repite idéntico con
+las cachés de `informe_rag_dev.py` (prefijo `porque_`: chat por solicitud exacta, DuckDuckGo y BCRPData). Juez: el de
+`run_oe3.py` (condición INF, `rubric.md`, gpt-4o, temperatura 0, seed 42). Chequeos deterministas (funciones puras en
+`tests/test_porque.py`): % de informes con citas válidas, citas verificadas contra el fragmento citado (soporte léxico
+≥ 0,30 y cifras de la oración presentes en el fragmento o en los datos), fuentes con fecha que se solapan con el periodo
+(margen 6 meses tras el fin) y cifras del informe no respaldadas por el material. `comparar`: Wilcoxon + IC bootstrap de
+B − A y Holm entre los 4 criterios del juez; McNemar/Wilcoxon y Holm entre los chequeos.
+
+```powershell
+$env:PYTHONIOENCODING="utf-8"
+env\Scripts\python.exe evaluation/run_porque.py validar
+env\Scripts\python.exe evaluation/run_porque.py generar --condicion A --presupuesto 0.60   # tras unir el código de DOC_SOURCES
+env\Scripts\python.exe evaluation/run_porque.py generar --condicion B --presupuesto 0.60
+env\Scripts\python.exe evaluation/run_porque.py comparar results/porque_v1_A_<ts>_<commit>.json results/porque_v1_B_<ts>_<commit>.json
+env\Scripts\python.exe evaluation/run_porque.py chequear results/porque_v1_A_<ts>_<commit>.json   # sin LLM
+```
+
+`generar` se niega a correr (código 3) si `backend/` no referencia `DOC_SOURCES`, salvo `--solo-generar` (sin juez) o
+`--forzar-sin-soporte`. `--presupuesto` es el tope de gasto (aborta al superarlo y omite el juez si su proyección no
+cabe). Ensayo del script con el código actual (sin soporte de la bandera): `--condicion A --solo p01,p02 --solo-generar`
+→ `results/porque_v1_A_borrador_20261020-032506_99126cf.json` (0,0015 USD; no es una medición).
+
+## Multifuente — `multifuente_v1` (held-out) con `run_detalle.py`
+
+Preguntas de datos que necesitan los proveedores nuevos (Banco Mundial WDI, FMI DataMapper, MEF y INEI datos abiertos)
+o los combinan con BCRPData. **Conjunto** `data/multifuente_v1.jsonl` (44 preguntas, ids `f*`; 89 conceptos: WB 38,
+FMI 20, MEF 12, INEI 12, BCRP 7; 9 preguntas combinan fuentes). Mismo esquema que detalle_v* más `conceptos` (uno por
+grupo de `relevantes`): `concepto_esperado`, `fuente_esperada`, `codigos_aceptables` (WB/FMI con espacio de nombres
+`FUENTE:INDICADOR:PAIS`, p. ej. `WB:NY.GDP.PCAP.KD:PER`), `palabras_clave` (MEF/INEI, cuyos códigos aún no existen: cada
+grupo debe aparecer en el código o la etiqueta de la serie) y `alternativas_otras_fuentes` (concepto correcto desde otra
+fuente). Indicadores WB/FMI verificados contra los metadatos públicos (solo lectura; instantánea sin valores en
+`data/multifuente_v1_indicadores.json`). Congelado en `data/multifuente_v1.manifest.json` (sha256 `4781ebdf…bb9c7`) y
+confirmado en git (`a7eea3f`) antes de correr el sistema.
+
+Puntuación (solo ítems con `conceptos`; v1–v5 se regeneran igual, prueba
+`tests/test_detalle.py::test_corridas_guardadas_v1_v5_se_regeneran_identicas`): un código acierta un concepto si es de
+la fuente esperada y coincide con un código aceptable (mismas partes en cualquier orden; `BCRP:X` = `X`) o con sus
+palabras clave. Las métricas de siempre usan esa coincidencia; además `subgrupo_multifuente` da por fuente esperada el
+acierto estricto (fuente + concepto), laxo (incluye alternativas de otra fuente) y fuente presente, y por pregunta
+«todos los conceptos» y «todas las fuentes». Las vistas con códigos de otra fuente no se verifican contra BCRPData
+(`vistas_otra_fuente_no_verificadas`). `comparar` añade la tabla pareada multifuente.
+
+```powershell
+$env:PYTHONIOENCODING="utf-8"; $env:PLAN_CACHE="0"
+env\Scripts\python.exe evaluation/validar_detalle.py --conjunto multifuente_v1
+env\Scripts\python.exe evaluation/run_detalle.py ejecutar --etiqueta despues_llm --modo llm --conjunto multifuente_v1 --cache-periodos aislada --presupuesto-usd 0.15
+env\Scripts\python.exe evaluation/run_detalle.py comparar results/multifuente_v1_antes_llm_<ts>_<commit>.json results/multifuente_v1_despues_llm_<ts>_<commit>.json
+```
+
 ## Costos
 
 - Precios por 1M de tokens en `config.yaml` (gpt-4o-mini 0,15/0,60; gpt-4o 2,50/10,00;
