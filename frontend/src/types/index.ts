@@ -25,6 +25,8 @@ export interface PlotlySeries {
   values: (number | null)[]
   color?: string
   labels?: string[]
+  /** Institución de la serie cuando el gráfico mezcla fuentes (BCRP, Banco Mundial, FMI…). */
+  source?: string
 }
 
 export interface ChartConfig {
@@ -42,7 +44,10 @@ export interface ChartConfig {
     series_codes?: string[]
     category: string
     category_label?: string
+    /** Fuente(s) de la vista: «Banco Central de Reserva del Perú; Banco Mundial (WDI)». */
     source: string
+    /** Fuente por código de serie. */
+    sources?: Record<string, string>
     frequency: string
     n_points: number
     api_name?: string
@@ -113,7 +118,10 @@ export interface QueryResponse {
     api_name?: string
     category: string
     category_label?: string
+    /** Fuente(s) de la respuesta: «Banco Central de Reserva del Perú; Banco Mundial (WDI)». */
     source: string
+    /** Fuente por código de serie (respuestas que combinan proveedores). */
+    sources?: Record<string, string>
     frequency: string
     n_points: number
     used_llm?: boolean
