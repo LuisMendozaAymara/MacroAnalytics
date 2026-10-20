@@ -224,3 +224,20 @@ def test_fuente_sin_url_se_publica_sin_enlace():
     pub = ea.public_report_sources([doc])[0]
     assert pub["source"] == "BCRP (descarga manual)" and pub["url"] is None
     assert pub["page"] == "4" and pub["date"] == "2026-06-20" and pub["period"] == "marzo 2026 a junio 2026"
+
+
+def test_manifiesto_no_se_reescribe_si_solo_cambian_marcas_de_tiempo(tmp_path):
+    from app.fuentes import ingesta
+
+    p = tmp_path / "manifest.json"
+    m = {"version": 1, "actualizado": None, "documentos": [{"doc_id": "x", "fuente_id": "a"}],
+         "fuentes": {"a": {"estado": "ok", "revisado": "2026-01-01T00:00:00+00:00"}}}
+    ingesta.guardar_manifest(m, p)
+    antes = p.read_text(encoding="utf-8")
+    m2 = ingesta.cargar_manifest(p)
+    m2["fuentes"]["a"]["revisado"] = "2026-02-01T00:00:00+00:00"
+    ingesta.guardar_manifest(m2, p)
+    assert p.read_text(encoding="utf-8") == antes
+    m2["documentos"].append({"doc_id": "y", "fuente_id": "a"})
+    ingesta.guardar_manifest(m2, p)
+    assert '"y"' in p.read_text(encoding="utf-8")

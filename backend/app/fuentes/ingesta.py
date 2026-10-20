@@ -124,10 +124,23 @@ def cargar_manifest(path: Path | None = None) -> dict:
     return {"version": 1, "actualizado": None, "documentos": [], "fuentes": {}}
 
 
+def _contenido_estable(manifest: dict) -> str:
+    """Manifiesto sin marcas de tiempo de revisión: lo que justifica reescribir el archivo."""
+    fuentes = {
+        k: {kk: vv for kk, vv in (v or {}).items() if kk != "revisado"}
+        for k, v in (manifest.get("fuentes") or {}).items()
+    }
+    return json.dumps([manifest.get("documentos") or [], fuentes], ensure_ascii=False, sort_keys=True)
+
+
 def guardar_manifest(manifest: dict, path: Path | None = None) -> None:
     p = path or MANIFEST_PATH
-    manifest["actualizado"] = _ahora()
     manifest["documentos"].sort(key=lambda d: (d.get("fuente_id", ""), d.get("publicado") or "", d.get("pagina", "")))
+    # El manifiesto está versionado: una revisión sin documentos ni estados nuevos no lo
+    # reescribe (solo cambiaría marcas de tiempo y ensuciaría el repositorio en cada ciclo).
+    if p.exists() and _contenido_estable(cargar_manifest(p)) == _contenido_estable(manifest):
+        return
+    manifest["actualizado"] = _ahora()
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     tmp.replace(p)
