@@ -446,6 +446,16 @@ def test_ordenar_candidatos_periodo_primero_y_respaldo_cercano():
     # Umbral de distancia: un acierto léxico sin parecido semántico no entra.
     orden3 = R.ordenar_candidatos(idx, {"a#0": 0.9}, bm25, desde="2026-01", hasta="2026-08", **kw)
     assert orden3 == []
+    # Consulta sin tema de ninguna fuente: umbral más estricto (fuera lo tangencial).
+    temas = R.temas_por_serie(CFG)
+    kw2 = dict(kw, temas=temas)
+    tangencial = {"a#0": 0.48, "b#0": 0.40}
+    orden4 = R.ordenar_candidatos(idx, tangencial, bm25, desde="2025-01", hasta="2026-08",
+                                  **dict(kw2, texto_tema="tipo de cambio"))
+    assert [r for r, _ in orden4] == ["b#0"]
+    orden5 = R.ordenar_candidatos(idx, tangencial, bm25, desde="2025-01", hasta="2026-08",
+                                  **dict(kw2, texto_tema="producción nacional pbi"))
+    assert {r for r, _ in orden5} == {"a#0", "b#0"}
 
 
 def test_factor_tematico_desde_la_configuracion():
@@ -504,6 +514,9 @@ def test_verificar_citas():
     assert malo["unsupported_numbers"][0]["cifra"] == "0,45 %" and malo["unsupported_numbers"][0]["citas"] == [2]
     otra = citas.verificar_citas("El transporte subió 0,31 % por el crudo [1].", frags, datos)
     assert otra["unsupported_numbers"]  # la cifra no está en el fragmento CITADO
+    # Miles con espacio en el informe del INEI y con coma en el texto del modelo.
+    anchoveta = ["Ficha.", "La captura de anchoveta pasó de 1 327 933 toneladas a 31 771 toneladas."]
+    assert citas.verificar_citas("Pasó de 1,327,933 a 31,771 toneladas [2].", anchoveta, "")["citation_numbers_ok"]
     sin = citas.verificar_citas("El IPC nacional subió 0,14 %.", frags, datos)
     assert sin["uncited_doc_numbers"][0]["cifra"] == "0,14 %"
 

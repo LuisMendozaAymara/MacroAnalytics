@@ -16,6 +16,12 @@ _MESES = (
     "noviembre|diciembre"
 )
 _SENT_RE = re.compile(r"(?<=[.!?…])\s+(?=\S)")
+# Miles separados por espacio, como en los informes del INEI («1 327 933»).
+_MILES_ESPACIO_RE = re.compile(r"(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d])")
+
+
+def _unir_miles(text: str) -> str:
+    return _MILES_ESPACIO_RE.sub(lambda m: re.sub(r"\s", "", m.group(0)), text or "")
 
 
 def valores(token: str) -> tuple[set[float], int]:
@@ -82,6 +88,7 @@ def _en(token: str, fuente_vals: list[tuple[set[float], int]]) -> bool:
 
 
 def _valores_de(text: str) -> list[tuple[set[float], int]]:
+    text = _unir_miles(text)
     return [valores(tok) for tok in cifras(text)] + [
         valores(tok) for tok in re.findall(r"(?<![\w])\d+(?:[.,]\d+)*", _CITATION_RE.sub(" ", text or ""))
     ]
@@ -103,7 +110,7 @@ def verificar_citas(text: str, fragmentos: list[str], datos: str = "") -> dict:
             int(n) for grp in _CITATION_RE.findall(sent) for n in re.split(r"\s*,\s*", grp)
         })
         validas = [n for n in citas if 1 <= n <= len(fragmentos)]
-        for tok in cifras(sent):
+        for tok in cifras(_unir_miles(sent)):
             if _en(tok, datos_vals):
                 continue
             if citas:

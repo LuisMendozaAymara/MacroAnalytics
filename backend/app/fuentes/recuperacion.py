@@ -349,8 +349,23 @@ def ordenar_candidatos(
     temas: dict[str, list[str]],
     max_distance: float,
     max_gap: int,
+    max_distance_sin_tema: float = 0.45,
 ) -> list[tuple[str, float]]:
-    """Candidatos elegibles con su puntaje final = RRF normalizado × temporal × temático."""
+    """Candidatos elegibles con su puntaje final = RRF normalizado × temporal × temático.
+
+    Si el tema de la consulta no coincide con ninguna fuente (p. ej. «tipo de cambio» con
+    solo informes del INEI de producción y precios), se exige más parecido semántico
+    (``max_distance_sin_tema``): así no entran fragmentos tangenciales.
+    """
+    # Solo cuentan los temas de fuentes que tienen fragmentos indexados (una fuente
+    # bloqueada no debe «cubrir» el tema de la consulta).
+    presentes = {f.category for f in idx.frags}
+    temas = {k: v for k, v in temas.items() if k in presentes}
+    tema = factores_tematicos(texto_tema, temas)
+    if temas and set(tema.values()) == {1.0} and not any(
+        f" {t} " in f" {_norm(texto_tema)} " for ts in temas.values() for t in ts
+    ):
+        max_distance = min(max_distance, max_distance_sin_tema)
     dense_ok = bool(dense)
     elegibles: dict[str, float] = {}
     for ref in set(dense) | {r for r, _ in bm25}:
@@ -369,7 +384,6 @@ def ordenar_candidatos(
     b_rank = [r for r, _ in bm25 if r in elegibles]
     fused = rrf([d_rank, b_rank] if dense_ok else [b_rank])
     max_rrf = (2 if dense_ok else 1) / 61
-    tema = factores_tematicos(texto_tema, temas)
     out = []
     for ref, s in fused.items():
         f = idx.by_ref[ref]
@@ -413,6 +427,7 @@ async def recuperar_fragmentos(
         idx, dense, bm25, desde=desde, hasta=hasta, texto_tema=texto_tema,
         temas=_temas_config(), max_distance=float(os.getenv("DOC_MAX_DISTANCE", "0.72")),
         max_gap=_int_env("DOC_MAX_GAP_MONTHS", 12),
+        max_distance_sin_tema=float(os.getenv("DOC_MAX_DISTANCE_SIN_TEMA", "0.45")),
     )[:20]
     tokens = {r: idx.tok_by_ref.get(r, set()) for r, _ in ordenados}
     elegidos = mmr(ordenados, tokens, {r: idx.by_ref[r].doc_id for r, _ in ordenados}, k=k)
