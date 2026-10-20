@@ -118,7 +118,7 @@
     }
   },
   "geografias": {
-    "NACIONAL": {"nombre": "Perú"},
+    "NACIONAL": {"nombre": "total nacional"},
     "AREA": {"variable": "area", "codigos": {"1": ["URBANO", "Área urbana"], "2": ["RURAL", "Área rural"]}},
     "DEPARTAMENTO": {
       "variable": "dpto",

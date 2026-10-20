@@ -70,6 +70,7 @@ def microdata_indicators(series_file: dict) -> list[ExternalIndicator]:
             source_label=s.get("fuente") or "INEI – MICRODATOS", dataset=s.get("receta", ""),
             value_kind="level", coverage={HOME_COUNTRY: cov}, countries=[HOME_COUNTRY],
             extra={"microdatos": True, "validacion": s.get("validacion", ""), "geografia": s.get("geografia", ""),
+                   "geografia_nombre": geo,
                    "receta": s.get("receta", ""), "indicador": s.get("indicador", "")},
             updated=str(series_file.get("generado", ""))[:10],
         ))

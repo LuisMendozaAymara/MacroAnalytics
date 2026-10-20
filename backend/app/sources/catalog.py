@@ -342,6 +342,9 @@ class ExternalCatalog:
                 score -= 0.005 * prefs.index(ind.provider)
             if "total" in name_toks:
                 score += 0.03  # a igualdad, el agregado antes que un desglose
+            geo_name = (ind.extra or {}).get("geografia_nombre") if ind.extra.get("geografia") != "NACIONAL" else None
+            if geo_name and not (concept_tokens(geo_name) & qset):
+                score -= 0.02  # desglose geográfico (INEI) que la pregunta no nombra: antes el nacional
             hits.append(ExternalHit(key=key, score=round(score, 4), coverage=round(cov, 4),
                                     bm25=round(b, 4), coverage_full=round(cov_full, 4)))
         hits.sort(key=lambda h: (-h.score, h.key))

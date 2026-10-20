@@ -519,6 +519,8 @@ def _publish(recipe: dict, cfg: dict, catalog: dict, computed: dict, gated: list
 
 def ficha_candidates() -> list[dict]:
     """Fichas técnicas para la ingesta documental (``app.fuentes``): URL estática del PDF."""
+    if not C.enabled():
+        return []
     out = []
     for key, f in (load_catalog().get("fichas") or {}).items():
         if f.get("url"):
