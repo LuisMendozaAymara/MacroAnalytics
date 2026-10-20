@@ -1,0 +1,14 @@
+{
+ "proveedor": "INEI",
+ "generado": "2026-10-20T03:27:24+00:00",
+ "indicadores": [],
+ "stats": {
+  "paquetes_catalogo": 3625,
+  "paquetes_inei": 131,
+  "descartados_microdatos": 131,
+  "examinados": 0,
+  "incluidos": 0,
+  "descartados": {},
+  "motivo": "El INEI no publica cuadros agregados legibles por máquina en el catálogo nacional (solo microdatos) e inei.gob.pe no es accesible; los indicadores de origen INEI se consultan vía Banco Mundial."
+ }
+}

@@ -89,6 +89,12 @@ class WorldBankProvider(Provider):
                 if tlabel not in topic_of[iid]:
                     topic_of[iid].append(tlabel)
         res.stats["listados"] = len(listed)
+        # Categoría = el tema más específico del indicador (el que tiene menos indicadores):
+        # «Desempleo» está en Educación y en Trabajo; su categoría es Trabajo.
+        topic_size: dict[str, int] = defaultdict(int)
+        for labels in topic_of.values():
+            for lbl in labels:
+                topic_size[lbl] += 1
         try:
             res.countries = await self._countries(cfg)
         except Exception as exc:
@@ -144,7 +150,7 @@ class WorldBankProvider(Provider):
                 name=name,
                 unit=unit,
                 frequency="anual",
-                category=topic_of[iid][0] if topic_of[iid] else "",
+                category=min(topic_of[iid], key=lambda t: (topic_size[t], t)) if topic_of[iid] else "",
                 topics=list(topic_of[iid]),
                 description=str(r.get("sourceNote") or "").strip()[:800],
                 source_label=LABEL,

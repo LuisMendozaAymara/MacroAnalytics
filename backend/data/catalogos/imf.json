@@ -1,0 +1,680 @@
+{
+ "proveedor": "IMF",
+ "generado": "2026-10-20T03:28:34+00:00",
+ "indicadores": [
+  {
+   "provider": "IMF",
+   "id": "BCA",
+   "name": "Saldo de cuenta corriente",
+   "unit": "Miles de millones de dólares estadounidenses",
+   "frequency": "anual",
+   "category": "WEO",
+   "description": "The current account is the record of all transactions in the balance of payments covering the exports and imports of goods and services, payments of income, and current transfers between residents of a country and nonresidents.",
+   "topics": [
+    "WEO"
+   ],
+   "source_label": "FMI — World Economic Outlook (October 2026)",
+   "dataset": "WEO",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "1980",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Current account balance U.S. dollars",
+   "extra": {
+    "unit_en": "Billions of U.S. dollars",
+    "traducido": true
+   },
+   "updated": "2026-10-08"
+  },
+  {
+   "provider": "IMF",
+   "id": "BCA_NGDPD",
+   "name": "Saldo de cuenta corriente, % del PBI",
+   "unit": "% del PBI",
+   "frequency": "anual",
+   "category": "WEO",
+   "description": "The current account is the record of all transactions in the balance of payments covering the exports and imports of goods and services, payments of income, and current transfers between residents of a country and nonresidents.",
+   "topics": [
+    "WEO"
+   ],
+   "source_label": "FMI — World Economic Outlook (October 2026)",
+   "dataset": "WEO",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "1980",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Current account balance, percent of GDP",
+   "extra": {
+    "unit_en": "Percent of GDP",
+    "traducido": true
+   },
+   "updated": "2026-10-08"
+  },
+  {
+   "provider": "IMF",
+   "id": "GGCBP_G01_PGDP_PT",
+   "name": "Saldo primario ajustado cíclicamente",
+   "unit": "% del PBI potencial",
+   "frequency": "anual",
+   "category": "FM",
+   "description": "Cyclically adjusted balance excluding net interest payment (interest expenditure minus interest revenue).",
+   "topics": [
+    "FM"
+   ],
+   "source_label": "FMI — Fiscal Monitor (October 2026)",
+   "dataset": "FM",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "2000",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Cyclically adjusted primary balance",
+   "extra": {
+    "unit_en": "% of Potential GDP",
+    "traducido": true
+   },
+   "updated": "2026-10-13"
+  },
+  {
+   "provider": "IMF",
+   "id": "GGCB_G01_PGDP_PT",
+   "name": "Saldo ajustado cíclicamente",
+   "unit": "% del PBI potencial",
+   "frequency": "anual",
+   "category": "FM",
+   "description": "Difference between the overall balance and the automatic stabilizers; equivalently, an estimate of the fiscal balance that would apply under current policies if output were equal to potential.",
+   "topics": [
+    "FM"
+   ],
+   "source_label": "FMI — Fiscal Monitor (October 2026)",
+   "dataset": "FM",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "2000",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Cyclically adjusted balance",
+   "extra": {
+    "unit_en": "% of Potential GDP",
+    "traducido": true
+   },
+   "updated": "2026-10-13"
+  },
+  {
+   "provider": "IMF",
+   "id": "GGR_G01_GDP_PT",
+   "name": "Ingresos",
+   "unit": "% del PBI",
+   "frequency": "anual",
+   "category": "FM",
+   "description": "Revenue",
+   "topics": [
+    "FM"
+   ],
+   "source_label": "FMI — Fiscal Monitor (October 2026)",
+   "dataset": "FM",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "2000",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Revenue",
+   "extra": {
+    "unit_en": "% of GDP",
+    "traducido": true
+   },
+   "updated": "2026-10-13"
+  },
+  {
+   "provider": "IMF",
+   "id": "GGXCNL_G01_GDP_PT",
+   "name": "Préstamos/netos (también referido como saldo general)",
+   "unit": "% del PBI",
+   "frequency": "anual",
+   "category": "FM",
+   "description": "Defined as the difference between revenue and total expenditure, using the 2014 edition of the IMFs Government Finance Statistics Manual (GFSM 2014). Does not include policy lending. For some countries, the overall balance continues to be based on GFSM 1986, which is defined as total revenue and grants minus total expenditure and net lending.",
+   "topics": [
+    "FM"
+   ],
+   "source_label": "FMI — Fiscal Monitor (October 2026)",
+   "dataset": "FM",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "2000",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Net lending/borrowing (also referred as overall balance)",
+   "extra": {
+    "unit_en": "% of GDP",
+    "traducido": true
+   },
+   "updated": "2026-10-13"
+  },
+  {
+   "provider": "IMF",
+   "id": "GGXCNL_NGDP",
+   "name": "Préstamos/netos del gobierno general",
+   "unit": "% del PBI",
+   "frequency": "anual",
+   "category": "WEO",
+   "description": "Net lending (+)/ borrowing () is calculated as revenue minus total expenditure. This is a core GFS balance that measures the extent to which general government is either putting financial resources at the disposal of other sectors in the economy and nonresidents (net lending), or utilizing the financial resources generated by other sectors and nonresidents (net borrowing). This balance may be viewed as an indicator of the financial impact of general government activity on the rest of the economy and nonresidents (GFSM 2001, paragraph 4.17). Note: Net lending (+)/borrowing () is also equal to net acquisition of financial assets minus net incurrence of liabilities.",
+   "topics": [
+    "WEO"
+   ],
+   "source_label": "FMI — World Economic Outlook (October 2026)",
+   "dataset": "WEO",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "2000",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "General government net lending/borrowing",
+   "extra": {
+    "unit_en": "Percent of GDP",
+    "traducido": true
+   },
+   "updated": "2026-10-08"
+  },
+  {
+   "provider": "IMF",
+   "id": "GGXONLB_G01_GDP_PT",
+   "name": "Préstamos/netos primarios (también referido como saldo primario)",
+   "unit": "% del PBI",
+   "frequency": "anual",
+   "category": "FM",
+   "description": "Overall balance excluding net interest payment (interest expenditure minus interest revenue).",
+   "topics": [
+    "FM"
+   ],
+   "source_label": "FMI — Fiscal Monitor (October 2026)",
+   "dataset": "FM",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "2000",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Primary net lending/borrowing (also referred as primary balance)",
+   "extra": {
+    "unit_en": "% of GDP",
+    "traducido": true
+   },
+   "updated": "2026-10-13"
+  },
+  {
+   "provider": "IMF",
+   "id": "GGXWDG_NGDP",
+   "name": "Deuda bruta del gobierno general",
+   "unit": "% del PBI",
+   "frequency": "anual",
+   "category": "WEO",
+   "description": "Gross debt consists of all liabilities that require payment or payments of interest and/or principal by the debtor to the creditor at a date or dates in the future. This includes debt liabilities in the form of SDRs, currency and deposits, debt securities, loans, insurance, pensions and standardized guarantee schemes, and other accounts payable. Thus, all liabilities in the GFSM 2001 system are debt, except for equity and investment fund shares and financial derivatives and employee stock options. Debt can be valued at current market, nominal, or face values (GFSM 2001, paragraph 7.110).",
+   "topics": [
+    "WEO"
+   ],
+   "source_label": "FMI — World Economic Outlook (October 2026)",
+   "dataset": "WEO",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "2000",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "General government gross debt",
+   "extra": {
+    "unit_en": "Percent of GDP",
+    "traducido": true
+   },
+   "updated": "2026-10-08"
+  },
+  {
+   "provider": "IMF",
+   "id": "GGXWDN_G01_GDP_PT",
+   "name": "Deuda neta",
+   "unit": "% del PBI",
+   "frequency": "anual",
+   "category": "FM",
+   "description": "Gross debt minus financial assets corresponding to debt instruments. These financial assets are: monetary gold and SDRs, currency and deposits, debt securities, loans, insurance, pension, and standardized guarantee schemes, and other accounts receivable. In some countries the reported net debt can deviate from this definition on the basis of available information and national fiscal accounting practices.",
+   "topics": [
+    "FM"
+   ],
+   "source_label": "FMI — Fiscal Monitor (October 2026)",
+   "dataset": "FM",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "2000",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Net debt",
+   "extra": {
+    "unit_en": "% of GDP",
+    "traducido": true
+   },
+   "updated": "2026-10-13"
+  },
+  {
+   "provider": "IMF",
+   "id": "G_XWDG_G01_GDP_PT",
+   "name": "Posición de deuda bruta",
+   "unit": "% del PBI",
+   "frequency": "anual",
+   "category": "FM",
+   "description": "All liabilities that require future payment of interest and/or principal by the debtor to the creditor. This includes debt liabilities in the form of special drawing rights, currency, and deposits; debt securities; loans; insurance, pension, and standardized guarantee schemes; and other accounts payable. (See the 2014 edition of the IMF's Government Finance Statistics Manual and Public Sector Debt Statistics Manual). The term \"public debt\" is used in the Fiscal Monitor, for simplicity, as synonymous with gross debt of the general government, unless otherwise specified. (Strictly speaking, the term \"public debt\" refers to the debt of the public sector as a whole, which includes financial and nonfinancial public enterprises and the central bank.)",
+   "topics": [
+    "FM"
+   ],
+   "source_label": "FMI — Fiscal Monitor (October 2026)",
+   "dataset": "FM",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "2000",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Gross debt position",
+   "extra": {
+    "unit_en": "% of GDP",
+    "traducido": true
+   },
+   "updated": "2026-10-13"
+  },
+  {
+   "provider": "IMF",
+   "id": "G_X_G01_GDP_PT",
+   "name": "Gasto",
+   "unit": "% del PBI",
+   "frequency": "anual",
+   "category": "FM",
+   "description": "Expenditure",
+   "topics": [
+    "FM"
+   ],
+   "source_label": "FMI — Fiscal Monitor (October 2026)",
+   "dataset": "FM",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "2000",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Expenditure",
+   "extra": {
+    "unit_en": "% of GDP",
+    "traducido": true
+   },
+   "updated": "2026-10-13"
+  },
+  {
+   "provider": "IMF",
+   "id": "LP",
+   "name": "Población",
+   "unit": "Millones de personas",
+   "frequency": "anual",
+   "category": "WEO",
+   "description": "Total population of a country, region, or group of countries.",
+   "topics": [
+    "WEO"
+   ],
+   "source_label": "FMI — World Economic Outlook (October 2026)",
+   "dataset": "WEO",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "1980",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Population",
+   "extra": {
+    "unit_en": "Millions of people",
+    "traducido": true
+   },
+   "updated": "2026-10-08"
+  },
+  {
+   "provider": "IMF",
+   "id": "LUR",
+   "name": "Tasa de desempleo",
+   "unit": "%",
+   "frequency": "anual",
+   "category": "WEO",
+   "description": "The number of unemployed persons as a percentage of the total labor force.",
+   "topics": [
+    "WEO"
+   ],
+   "source_label": "FMI — World Economic Outlook (October 2026)",
+   "dataset": "WEO",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "1980",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Unemployment rate",
+   "extra": {
+    "unit_en": "Percent",
+    "traducido": true
+   },
+   "updated": "2026-10-08"
+  },
+  {
+   "provider": "IMF",
+   "id": "NGDPD",
+   "name": "PBI, precios corrientes",
+   "unit": "Miles de millones de dólares estadounidenses",
+   "frequency": "anual",
+   "category": "WEO",
+   "description": "Gross domestic product is the most commonly used single measure of a country's overall economic activity. It represents the total value at current prices of final goods and services produced within a country during a specified time period, such as one year.",
+   "topics": [
+    "WEO"
+   ],
+   "source_label": "FMI — World Economic Outlook (October 2026)",
+   "dataset": "WEO",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "1980",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "GDP, current prices",
+   "extra": {
+    "unit_en": "Billions of U.S. dollars",
+    "traducido": true
+   },
+   "updated": "2026-10-08"
+  },
+  {
+   "provider": "IMF",
+   "id": "NGDPDPC",
+   "name": "PBI per cápita, precios corrientes",
+   "unit": "Dólares estadounidenses por persona",
+   "frequency": "anual",
+   "category": "WEO",
+   "description": "Gross domestic product is the most commonly used single measure of a country's overall economic activity. It represents the total value at current prices of final goods and services produced within a country during a specified time period divided by the average population for the same one year.",
+   "topics": [
+    "WEO"
+   ],
+   "source_label": "FMI — World Economic Outlook (October 2026)",
+   "dataset": "WEO",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "1980",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "GDP per capita, current prices",
+   "extra": {
+    "unit_en": "U.S. dollars per capita",
+    "traducido": true
+   },
+   "updated": "2026-10-08"
+  },
+  {
+   "provider": "IMF",
+   "id": "NGDP_RPCH",
+   "name": "Crecimiento del PBI real",
+   "unit": "Cambio porcentual anual",
+   "frequency": "anual",
+   "category": "WEO",
+   "description": "Gross domestic product is the most commonly used single measure of a country's overall economic activity. It represents the total value at constant prices of final goods and services produced within a country during a specified time period, such as one year.",
+   "topics": [
+    "WEO"
+   ],
+   "source_label": "FMI — World Economic Outlook (October 2026)",
+   "dataset": "WEO",
+   "value_kind": "annual_pct",
+   "coverage": {
+    "PER": [
+     "1980",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Real GDP growth",
+   "extra": {
+    "unit_en": "Annual percent change",
+    "traducido": true
+   },
+   "updated": "2026-10-08"
+  },
+  {
+   "provider": "IMF",
+   "id": "PCPIEPCH",
+   "name": "Tasa de inflación, precios al consumidor al final del período",
+   "unit": "Cambio porcentual anual",
+   "frequency": "anual",
+   "category": "WEO",
+   "description": "The end of period consumer price index (CPI) is a measure of a country's general level of prices based on the cost of a typical basket of consumer goods and services at the end of a given period. The rate of inflation is the percent change in the end of period CPI.",
+   "topics": [
+    "WEO"
+   ],
+   "source_label": "FMI — World Economic Outlook (October 2026)",
+   "dataset": "WEO",
+   "value_kind": "annual_pct",
+   "coverage": {
+    "PER": [
+     "1982",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Inflation rate, end of period consumer prices",
+   "extra": {
+    "unit_en": "Annual percent change",
+    "traducido": true
+   },
+   "updated": "2026-10-08"
+  },
+  {
+   "provider": "IMF",
+   "id": "PCPIPCH",
+   "name": "Tasa de inflación, precios al consumidor promedio",
+   "unit": "Cambio porcentual anual",
+   "frequency": "anual",
+   "category": "WEO",
+   "description": "The average consumer price index (CPI) is a measure of a country's average level of prices based on the cost of a typical basket of consumer goods and services in a given period. The rate of inflation is the percent change in the average CPI.",
+   "topics": [
+    "WEO"
+   ],
+   "source_label": "FMI — World Economic Outlook (October 2026)",
+   "dataset": "WEO",
+   "value_kind": "annual_pct",
+   "coverage": {
+    "PER": [
+     "1980",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Inflation rate, average consumer prices",
+   "extra": {
+    "unit_en": "Annual percent change",
+    "traducido": true
+   },
+   "updated": "2026-10-08"
+  },
+  {
+   "provider": "IMF",
+   "id": "PPPEX",
+   "name": "Tasa de conversión PPP implícita",
+   "unit": "Moneda nacional por dólar internacional",
+   "frequency": "anual",
+   "category": "WEO",
+   "description": "Purchasing Power Parity (PPP) is a theory which relates changes in the nominal exchange rate between two countries currencies to changes in the countries' price levels. More information on PPP methodology can be found on the World Economic Outlook FAQ - <a href=\"https://data.imf.org/en/Datasets/WEO/Frequently-Asked-Questions\" target=\"new\">click here</a>",
+   "topics": [
+    "WEO"
+   ],
+   "source_label": "FMI — World Economic Outlook (October 2026)",
+   "dataset": "WEO",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "1980",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "Implied PPP conversion rate",
+   "extra": {
+    "unit_en": "National currency per international dollar",
+    "traducido": true
+   },
+   "updated": "2026-10-08"
+  },
+  {
+   "provider": "IMF",
+   "id": "PPPGDP",
+   "name": "PBI, precios corrientes",
+   "unit": "Paridad del poder adquisitivo; miles de millones de dólares internacionales",
+   "frequency": "anual",
+   "category": "WEO",
+   "description": "Gross domestic product is the most commonly used single measure of a country's overall economic activity. It represents the total value in PPP terms of final goods and services produced within a country during a specified time period.\n\nPurchasing Power Parity (PPP) is a theory which relates changes in the nominal exchange rate between two countries currencies to changes in the countries' price levels. More information on PPP methodology can be found on the World Economic Outlook FAQ - <a href=\"https://data.imf.org/en/Datasets/WEO/Frequently-Asked-Questions\" target=\"new\">click here</a>",
+   "topics": [
+    "WEO"
+   ],
+   "source_label": "FMI — World Economic Outlook (October 2026)",
+   "dataset": "WEO",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "1980",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "GDP, current prices",
+   "extra": {
+    "unit_en": "Purchasing power parity; billions of international dollars",
+    "traducido": true
+   },
+   "updated": "2026-10-08"
+  },
+  {
+   "provider": "IMF",
+   "id": "PPPPC",
+   "name": "PBI per cápita, precios corrientes",
+   "unit": "Paridad del poder adquisitivo; dólares internacionales por persona",
+   "frequency": "anual",
+   "category": "WEO",
+   "description": "Gross domestic product (GDP) is the most commonly used single measure of a country's overall economic activity. Per capita GDP represents the total value in PPP terms of final goods and services produced within a country during a specified time period divided by the average population for the same one year.\n\nPurchasing Power Parity (PPP) is a theory which relates changes in the nominal exchange rate between two countries currencies to changes in the countries' price levels. More information on PPP methodology can be found on the World Economic Outlook FAQ - <a href=\"https://data.imf.org/en/Datasets/WEO/Frequently-Asked-Questions\" target=\"new\">click here</a>",
+   "topics": [
+    "WEO"
+   ],
+   "source_label": "FMI — World Economic Outlook (October 2026)",
+   "dataset": "WEO",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "1980",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "GDP per capita, current prices",
+   "extra": {
+    "unit_en": "Purchasing power parity; international dollars per capita",
+    "traducido": true
+   },
+   "updated": "2026-10-08"
+  },
+  {
+   "provider": "IMF",
+   "id": "PPPSH",
+   "name": "PBI basado en PPP, participación en el mundo",
+   "unit": "% del mundo",
+   "frequency": "anual",
+   "category": "WEO",
+   "description": "Purchasing Power Parity (PPP) weights are individual countries' share of total World gross domestic product at purchasing power parities.\n\nPurchasing Power Parity (PPP) is a theory which relates changes in the nominal exchange rate between two countries currencies to changes in the countries' price levels. More information on PPP methodology can be found on the World Economic Outlook FAQ - <a href=\"https://data.imf.org/en/Datasets/WEO/Frequently-Asked-Questions\" target=\"new\">click here</a>",
+   "topics": [
+    "WEO"
+   ],
+   "source_label": "FMI — World Economic Outlook (October 2026)",
+   "dataset": "WEO",
+   "value_kind": "level",
+   "coverage": {
+    "PER": [
+     "1980",
+     "2031"
+    ]
+   },
+   "countries": "*",
+   "projections_from": 2026,
+   "name_en": "GDP based on PPP, share of world",
+   "extra": {
+    "unit_en": "Percent of World",
+    "traducido": true
+   },
+   "updated": "2026-10-08"
+  }
+ ],
+ "stats": {
+  "listados": 23,
+  "traducidos": 23,
+  "incluidos": 23,
+  "sin_datos_del_peru": 0,
+  "paises": 241
+ }
+}

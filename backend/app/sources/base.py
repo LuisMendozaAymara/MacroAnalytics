@@ -36,7 +36,10 @@ from app.bcrp.bcrp_client import BcrpApiError, BcrpNoDataError
 from app.paths import DATA_DIR
 
 CONFIG_PATH = DATA_DIR / "fuentes_config.json"
-USER_AGENT = "MacroAnalytics/2.0 (prototipo de tesis UNMSM; datos abiertos)"
+# Agente de usuario veraz: el cliente HTTP real (httpx) y el proyecto. El CDN del FMI
+# rechaza (403) agentes desconocidos como «MacroAnalytics/2.0» y acepta los de bibliotecas
+# HTTP conocidas; no se imita a ningún navegador.
+USER_AGENT = f"python-httpx/{httpx.__version__} (MacroAnalytics; prototipo de tesis UNMSM)"
 HOME_COUNTRY = "PER"
 
 
@@ -175,13 +178,21 @@ def infer_value_kind(name: str, unit: str = "") -> str:
     return "level"
 
 
-_PAREN_RE = re.compile(r"\(([^()]{1,80})\)\s*$")
+_PARENS_RE = re.compile(r"\(([^()]{1,80})\)")
+_UNIT_HINT_RE = re.compile(
+    r"%|\$|numero|anos|dias|personas|habitantes|indice|kg|kilogram|tonelad|"
+    r"hectar|kilometr|metros|por cada|por \d|precios|moneda|dolares|ratio|puntaje|escala|"
+    r"kwh|tasa|valor|base"
+)
 
 
 def unit_from_label(name: str, fallback: str = "") -> str:
-    m = _PAREN_RE.search(name or "")
-    if m:
-        return m.group(1).strip()
+    """Unidad del nombre: el último paréntesis que describe una medida («% del PIB»,
+    «US$ a precios constantes de 2015», «años»); no las aclaraciones («estimación modelada
+    de la OIT»)."""
+    for raw in reversed(_PARENS_RE.findall(name or "")):
+        if _UNIT_HINT_RE.search(norm(raw)) or "$" in raw or "%" in raw:
+            return raw.strip()
     return fallback or "—"
 
 
