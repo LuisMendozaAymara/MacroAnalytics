@@ -10,3 +10,7 @@
 - ``recuperacion``: recuperación híbrida (denso + BM25, RRF) con filtro temporal,
   afinidad temática y MMR para el CONTEXTO DOCUMENTAL del informe.
 """
+
+# Tipos de documento de las fuentes oficiales en ``rag_documents`` (DOC_SOURCES=0 los
+# excluye del informe; el glosario y las notas propias siguen siendo glossary/methodology).
+DOC_TYPES_EXTERNOS = ("reporte_inflacion", "programa_monetario", "glosario", "inei_tecnico")

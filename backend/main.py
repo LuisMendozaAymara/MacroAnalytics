@@ -291,7 +291,22 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         warn(f"No se pudo precalentar el ranker del catálogo ({type(exc).__name__}): {exc}")
 
+    # Documentos oficiales (BCRP/INEI): índice del informe precargado en segundo plano e
+    # ingesta programada (DOC_INGEST_INTERVAL_HOURS; 0 la desactiva). Nunca bloquean.
+    ingest_task = None
+    try:
+        from app.core.background import spawn
+        from app.fuentes import ingesta, recuperacion
+
+        spawn(recuperacion.calentar_indice())
+        ingest_task = ingesta.iniciar_programador()
+    except Exception as exc:
+        warn(f"No se pudo iniciar la ingesta de fuentes ({type(exc).__name__}): {exc}")
+
     yield
+
+    if ingest_task is not None:
+        ingest_task.cancel()
 
     # Apagado: cierra el cliente HTTP compartido de BCRPData y el pool de la BD.
     from app.bcrp.bcrp_client import aclose_shared_client
@@ -1113,7 +1128,11 @@ async def _build_query_response(
                 date_from=result.date_from,
                 date_to=result.date_to,
             ),
-            prefetch_report_documents(req.query_text, charted_series),
+            prefetch_report_documents(
+                req.query_text, charted_series,
+                date_from=result.date_from, date_to=result.date_to,
+                category=serie_meta.category_label or serie_meta.category,
+            ),
         )
         report = await generate_economist_report(
             query_text=req.query_text,

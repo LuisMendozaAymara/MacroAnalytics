@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from app.core.runtime_log import debug, warn
+from app.fuentes import DOC_TYPES_EXTERNOS
 from app.fuentes import texto as T
 from app.fuentes.descubrimiento import (
     Candidato,
@@ -50,8 +51,6 @@ MANIFEST_PATH = DATA_DIR / "fuentes_manifest.json"
 ESTADO_PATH = RAW_DIR / "estado.json"
 LOCK_PATH = RAW_DIR / ".ingesta.lock"
 
-# Tipos de documento de las fuentes oficiales (DOC_SOURCES=0 los excluye del informe).
-DOC_TYPES_EXTERNOS = ("reporte_inflacion", "programa_monetario", "glosario", "inei_tecnico")
 
 _LOCK_STALE_S = 6 * 3600
 _EMBED_BATCH = 128
