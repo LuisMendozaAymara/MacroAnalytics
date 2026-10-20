@@ -388,6 +388,14 @@ class Ejecucion:
 
 
 async def _descubrir(cli: ClienteFuentes, fuente: dict, run: Ejecucion) -> list[Candidato]:
+    if fuente.get("formato") == "inei_microdatos_fichas":
+        # Fichas técnicas de MICRODATOS: las URL estáticas las resuelve el catálogo de
+        # app.sources.inei_micro (última edición de cada encuesta con receta y de cada
+        # producto agregado); aquí solo se descargan, fragmentan e indexan como el resto.
+        from app.sources.inei_micro.proceso import ficha_candidates
+
+        fichas = [Candidato(fuente["id"], c["url"], c["titulo"], True) for c in ficha_candidates()]
+        return fichas[: int(fuente.get("max_documentos", 30))]
     candidatos: list[Candidato] = []
     for listado in fuente.get("listados", []):
         resp = await cli.get(listado)

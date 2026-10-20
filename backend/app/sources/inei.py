@@ -1,4 +1,12 @@
-"""INEI — tablas agregadas publicadas en el catálogo nacional de datos abiertos.
+"""INEI — indicadores calculados desde MICRODATOS y tablas del catálogo nacional.
+
+1. MICRODATOS (proyectos.inei.gob.pe/microdatos, ``app.sources.inei_micro``): pobreza
+   monetaria, gasto e ingreso reales y empleo (ENAHO), y empleo de Lima Metropolitana (EPEN),
+   calculados con la metodología oficial a partir de los microdatos y publicados SOLO si
+   pasan la compuerta de validación. Códigos ``INEI:<INDICADOR>.<GEOGRAFÍA>:PER`` (p. ej.
+   ``INEI:POBREZA_TOTAL.NACIONAL:PER``, ``INEI:POBREZA_TOTAL.DEP_15:PER``); el último
+   segmento es el país, como en el resto de proveedores.
+2. Catálogo nacional de datos abiertos (lo que sigue).
 
 Acceso verificado (2026-10):
 - www.inei.gob.pe, m.inei.gob.pe e inei.gob.pe no responden desde fuera (la conexión se
@@ -39,11 +47,73 @@ from app.sources.tabular import download_csv, period_table, to_number
 LABEL = "INEI"
 
 
+def microdata_indicators(series_file: dict) -> list[ExternalIndicator]:
+    """Indicadores publicados desde MICRODATOS (solo series que pasaron la validación)."""
+    out = []
+    for code, s in sorted((series_file.get("series") or {}).items()):
+        obs = s.get("observaciones") or []
+        if not obs:
+            continue
+        monthly = s.get("frecuencia") == "mensual"
+        first, last = obs[0][0], obs[-1][0]
+        cov = [first[:7], last[:7]] if monthly else [first[:4], last[:4]]
+        geo = s.get("geografia_nombre") or s.get("geografia", "")
+        topics = list(s.get("temas") or [])
+        desc = (f"{s.get('descripcion', '')} Geografía: {geo}. Validación: {s.get('validacion', '')}. "
+                f"Fuente: {s.get('fuente', '')}; encuesta {s.get('encuesta', '')} en la plataforma "
+                f"MICRODATOS del INEI (se cita la fuente).").strip()
+        _p, ind_id, _c = split_code(code)
+        out.append(ExternalIndicator(
+            provider="INEI", id=ind_id, name=f"{s.get('nombre', ind_id)} - {geo}",
+            unit=s.get("unidad") or "—", frequency=s.get("frecuencia") or "anual",
+            category=topics[0] if topics else "INEI", description=desc[:1500], topics=topics,
+            source_label=s.get("fuente") or "INEI – MICRODATOS", dataset=s.get("receta", ""),
+            value_kind="level", coverage={HOME_COUNTRY: cov}, countries=[HOME_COUNTRY],
+            extra={"microdatos": True, "validacion": s.get("validacion", ""), "geografia": s.get("geografia", ""),
+                   "receta": s.get("receta", ""), "indicador": s.get("indicador", "")},
+            updated=str(series_file.get("generado", ""))[:10],
+        ))
+    return out
+
+
 class IneiProvider(Provider):
     key = "INEI"
     label = LABEL
 
     async def discover(self, previous: dict[str, ExternalIndicator]) -> DiscoveryResult:
+        """Tablas del catálogo nacional + indicadores calculados desde MICRODATOS.
+
+        La corrida de MICRODATOS (catálogo de encuestas, descargas incrementales, recetas y
+        validación) se ejecuta aquí, dentro de la actualización programada; si falla o se
+        omite, se publican las series validadas de la corrida anterior."""
+        from app.sources.inei_micro import config as micro_config
+        from app.sources.inei_micro import proceso
+
+        res = DiscoveryResult()
+        try:
+            res = await self._discover_open_data(previous)
+        except Exception as exc:  # el catálogo nacional no impide publicar los microdatos
+            res.errors.append(f"catálogo nacional: {type(exc).__name__}: {exc}"[:300])
+        if not micro_config.enabled():
+            return res
+        if proceso.due():
+            summary = await proceso.run(trigger="actualizacion_catalogos")
+            res.stats["microdatos"] = {k: summary.get(k) for k in (
+                "ok", "omitida", "motivo", "bloqueado", "catalogo", "descargas", "mb_descargados", "peticiones",
+                "publicacion", "informe_validacion", "errores")}
+            if summary.get("bloqueado"):
+                res.errors.append(f"MICRODATOS detenido: {summary['bloqueado']}")
+        else:
+            res.stats["microdatos"] = {"omitida": True, "motivo": "corrida reciente (INEI_MICRODATOS_MIN_HORAS)"}
+        micro = microdata_indicators(proceso.load_series())
+        res.indicators.extend(micro)
+        res.stats["incluidos"] = len(res.indicators)
+        res.stats["microdatos_indicadores"] = len(micro)
+        if micro:
+            res.stats["motivo"] = ""
+        return res
+
+    async def _discover_open_data(self, previous: dict[str, ExternalIndicator]) -> DiscoveryResult:
         cfg = provider_config("inei")
         res = DiscoveryResult()
         catalog = cfg.get("catalogo_nacional") or "https://www.datosabiertos.gob.pe/api/3/action"
@@ -109,6 +179,22 @@ class IneiProvider(Provider):
         })
         return res
 
+    @staticmethod
+    def _microdata_obs(code: str, ind: ExternalIndicator, date_from: str, date_to: str):
+        """Observaciones validadas de MICRODATOS (archivo de series publicado; sin red)."""
+        from app.sources.catalog import get_external_catalog
+        from app.sources.inei_micro import proceso
+
+        s = (proceso.load_series().get("series") or {}).get(code.upper())
+        if not s:
+            return SourceNoDataError(f"El INEI (MICRODATOS) no tiene datos publicados de {code}.")
+        lo, hi = date_from[:7], date_to[:7]
+        obs = [{"date": d[:7], "value": float(v)} for d, v in s.get("observaciones") or [] if lo <= d[:7] <= hi]
+        if not obs:
+            return SourceNoDataError(f"El INEI no tiene datos de {code} en {lo}–{hi}.")
+        sm = get_external_catalog().meta_for(code)
+        return obs, (sm.name_short if sm else ind.name)
+
     async def fetch(self, codes: list[str], date_from: str, date_to: str) -> dict:
         from app.sources.catalog import get_external_catalog
 
@@ -119,6 +205,9 @@ class IneiProvider(Provider):
             ind = cat.indicator(code)
             if ind is None or split_code(code)[2] != HOME_COUNTRY:
                 out.append(SourceNoDataError(f"Serie del INEI desconocida: {code}."))
+                continue
+            if ind.extra.get("microdatos"):
+                out.append(self._microdata_obs(code, ind, date_from, date_to))
                 continue
             try:
                 _h, rows = await download_csv(ind.extra["url"], max_mb)
