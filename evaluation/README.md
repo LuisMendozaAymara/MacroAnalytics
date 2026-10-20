@@ -535,6 +535,11 @@ acierto estricto (fuente + concepto), laxo (incluye alternativas de otra fuente)
 «todos los conceptos» y «todas las fuentes». Las vistas con códigos de otra fuente no se verifican contra BCRPData
 (`vistas_otra_fuente_no_verificadas`). `comparar` añade la tabla pareada multifuente.
 
+Línea base «antes» (código actual sin proveedores, con LLM, `PLAN_CACHE=0`, caché de periodos aislada):
+`results/multifuente_v1_antes_llm_20261020-035205_73fee0b.json` (costo estimado 0,041 USD central). Ninguna serie WB,
+FMI, MEF ni INEI en los planes (40 de 44 planes solo con BCRP); acierto estricto por fuente: BCRP 5/7, WB 0/38, FMI 0/20,
+MEF 0/12, INEI 0/12; ninguna pregunta con todos sus conceptos.
+
 ```powershell
 $env:PYTHONIOENCODING="utf-8"; $env:PLAN_CACHE="0"
 env\Scripts\python.exe evaluation/validar_detalle.py --conjunto multifuente_v1
