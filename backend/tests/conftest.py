@@ -51,4 +51,6 @@ def _sin_fuentes_ni_ingesta(monkeypatch):
     (las de ``app.fuentes`` los activan con sus propios dobles)."""
     monkeypatch.setenv("DOC_SOURCES", "0")
     monkeypatch.setenv("DOC_INGEST_INTERVAL_HOURS", "0")
+    # MICRODATOS del INEI: sin red en las pruebas (las suyas lo activan con transporte simulado).
+    monkeypatch.setenv("INEI_MICRODATOS", "0")
     yield

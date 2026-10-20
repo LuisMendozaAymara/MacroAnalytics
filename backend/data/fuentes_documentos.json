@@ -92,6 +92,20 @@
       "ventana_meses": 0,
       "periodo_desde": "cuerpo",
       "temas": ["inflacion", "precios", "ipc", "consumidor", "por mayor", "alimentos", "combustibles", "canasta", "costo de vida", "importados", "materiales de construccion"]
+    },
+    {
+      "id": "inei_microdatos_fichas",
+      "activa": true,
+      "doc_type": "inei_tecnico",
+      "fuente": "INEI",
+      "nombre": "Ficha técnica de encuesta (MICRODATOS del INEI)",
+      "formato": "inei_microdatos_fichas",
+      "_comentario": "Sin listado: los candidatos (solo la ficha técnica de la última edición de cada encuesta con receta y de cada producto agregado; nunca los censos) los da el catálogo de app/sources/inei_micro.",
+      "listados": [],
+      "sin_periodo": true,
+      "max_documentos": 10,
+      "ventana_meses": 0,
+      "temas": ["pobreza", "gasto", "ingreso", "empleo", "desempleo", "informalidad", "encuesta", "muestra", "factor de expansion", "enaho", "epen", "metodologia", "hogares"]
     }
   ],
   "entrada": {

@@ -312,7 +312,7 @@ async def _run(providers: list[str], *, trigger: str, seed: bool, dense: bool) -
     summary["paises"] = len(catalog.countries)
     if dense:
         try:
-            dstats = await _dense_index(catalog.documents(), embed_max_usd())
+            dstats = await _dense_index(catalog.documents() + extra_documents(), embed_max_usd())
         except Exception as exc:
             dstats = {"disponible": False, "error": f"{type(exc).__name__}: {exc}"[:300]}
             summary["errores"].append(f"índice denso: {type(exc).__name__}")
@@ -329,6 +329,23 @@ async def _run(providers: list[str], *, trigger: str, seed: bool, dense: bool) -
     _write_state(state)
     debug(f"Catálogos de fuentes actualizados: {summary['por_proveedor']} en {summary['ms']} ms")
     return summary
+
+
+def extra_documents() -> list[dict]:
+    """Fichas del índice denso que no son indicadores: una por encuesta del catálogo de
+    MICRODATOS del INEI (``ref_id`` ``INEI_ENCUESTA:…``), para responder qué encuestas hay
+    sobre un tema y citar la plataforma."""
+    try:
+        from app.sources.inei_micro import config as micro_config
+        from app.sources.inei_micro.catalogo import survey_documents
+        from app.sources.inei_micro.proceso import load_catalog
+
+        if not micro_config.enabled():
+            return []
+        return survey_documents(load_catalog(), micro_config.load())
+    except Exception as exc:
+        warn(f"Catálogo de encuestas del INEI no indexado ({type(exc).__name__}): {exc}")
+        return []
 
 
 def summary_brief(summary: dict) -> dict:
@@ -354,7 +371,17 @@ def status() -> dict:
         },
         "ultima_corrida": state.get("ultima_corrida"),
         "historial": state.get("historial") or [],
+        "inei_microdatos": _micro_status(),
     }
+
+
+def _micro_status() -> dict:
+    try:
+        from app.sources.inei_micro.proceso import status as micro_status
+
+        return micro_status()
+    except Exception as exc:
+        return {"error": f"{type(exc).__name__}: {exc}"[:300]}
 
 
 # ---------------------------------------------------------------------------

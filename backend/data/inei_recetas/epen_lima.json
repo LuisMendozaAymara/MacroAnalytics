@@ -1,0 +1,86 @@
+{
+  "id": "epen_lima",
+  "version": 1,
+  "nombre": "EPEN – Lima Metropolitana y Callao (trimestre móvil)",
+  "encuesta": "3|EPEN – LIMA METROPOLITANA Y CALLAO",
+  "periodo_regex": "trimestre movil",
+  "frecuencia": "mensual",
+  "fecha": {"tipo": "datos", "tabla": "epen", "anio": "anio_dato", "mes": "mes_dato"},
+  "anio_minimo": 2022,
+  "etiqueta_fuente": "INEI – EPEN Lima Metropolitana (microdatos), cálculo propio con metodología oficial",
+  "minimo_observaciones": 30,
+  "documentacion": [
+    "Cada periodo es un trimestre móvil; se fecha con el último mes con datos (ANIO, MES), como el INEI y el BCRP («promedio móvil tres meses»).",
+    "Residentes habituales (RESIDENT = 1); OCUP300: 1 ocupado, 2 desocupado abierto (la tasa de desempleo usa la PEA = ocupados + desocupados abiertos).",
+    "El factor de expansión cambia de nombre en cada periodo (fa_ond25, fa_jas25…): se toma la única columna que empieza por «fa_».",
+    "Ingreso promedio mensual: media ponderada de INGTOTP (ingreso total por trabajo) entre los ocupados con ingreso positivo."
+  ],
+  "tablas": {
+    "epen": {
+      "modulo": "76",
+      "archivo": "(?i)\\.(csv|dta)$",
+      "variables": {
+        "anio_dato": ["ANIO"],
+        "mes_dato": ["MES"],
+        "ocup300": ["OCUP300"],
+        "resident": ["RESIDENT"],
+        "ingtotp": ["INGTOTP"],
+        "factor": ["re:^fa_[a-z]{3}\\d{2}$", "re:^fa_"]
+      },
+      "peso": "factor"
+    }
+  },
+  "geografias": {
+    "NACIONAL": {"nombre": "Lima Metropolitana y Callao"}
+  },
+  "codigo_geografia": {"NACIONAL": "LIMA_METROPOLITANA"},
+  "indicadores": [
+    {
+      "id": "EPEN_DESEMPLEO",
+      "tabla": "epen",
+      "nombre": "Tasa de desempleo de Lima Metropolitana (EPEN, trimestre móvil)",
+      "unidad": "% de la PEA",
+      "tipo": "proporcion",
+      "universo": "(resident == 1) & en(ocup300, [1, 2])",
+      "condicion": "ocup300 == 2",
+      "desgloses": ["NACIONAL"],
+      "decimales": 1,
+      "temas": ["Empleo", "Lima Metropolitana"],
+      "descripcion": "Desocupados abiertos como porcentaje de la PEA de Lima Metropolitana y Callao en el trimestre móvil que termina en el mes indicado. Fórmula: 100 × Σ(fa × [OCUP300 = 2]) / Σ(fa × [OCUP300 ∈ {1,2}]), residentes habituales.",
+      "referencia": {"codigo": "PN38063GM", "etiqueta": "BCRP PN38063GM (cifra del INEI)", "tolerancia": 0.1, "geografia": "NACIONAL", "obligatoria": true},
+      "ancla": true
+    },
+    {
+      "id": "EPEN_PEA_OCUPADA",
+      "tabla": "epen",
+      "nombre": "PEA ocupada de Lima Metropolitana (EPEN, trimestre móvil)",
+      "unidad": "miles de personas",
+      "tipo": "total",
+      "escala": 1000,
+      "universo": "resident == 1",
+      "condicion": "ocup300 == 1",
+      "desgloses": ["NACIONAL"],
+      "decimales": 1,
+      "temas": ["Empleo", "Lima Metropolitana"],
+      "descripcion": "Ocupados residentes habituales de Lima Metropolitana y Callao, en miles. Fórmula: Σ(fa × [OCUP300 = 1]) / 1000.",
+      "referencia": {"codigo": "PN38051GM", "etiqueta": "BCRP PN38051GM (cifra del INEI)", "tolerancia_relativa": 0.005, "geografia": "NACIONAL", "obligatoria": true}
+    },
+    {
+      "id": "EPEN_INGRESO_PROMEDIO",
+      "tabla": "epen",
+      "nombre": "Ingreso promedio mensual por trabajo en Lima Metropolitana (EPEN, trimestre móvil)",
+      "unidad": "soles corrientes por mes",
+      "tipo": "media",
+      "universo": "(resident == 1) & (ocup300 == 1) & (ingtotp > 0)",
+      "valor": "ingtotp",
+      "desgloses": ["NACIONAL"],
+      "decimales": 1,
+      "temas": ["Empleo", "Ingresos", "Lima Metropolitana"],
+      "descripcion": "Ingreso promedio mensual proveniente del trabajo (INGTOTP) de los ocupados con ingreso, Lima Metropolitana y Callao. Fórmula: Σ(fa × INGTOTP) / Σ(fa) entre ocupados con INGTOTP > 0.",
+      "referencia": {"codigo": "PN38070GM", "etiqueta": "BCRP PN38070GM (cifra del INEI)", "tolerancia_relativa": 0.005, "geografia": "NACIONAL", "obligatoria": true}
+    }
+  ],
+  "comprobaciones": [
+    {"tipo": "rango", "indicador": "EPEN_DESEMPLEO", "min": 0, "max": 100, "indicadores": ["EPEN_DESEMPLEO"]}
+  ]
+}
