@@ -33,12 +33,20 @@
     "exigir_datos_del_pais_propio": true,
     "anios_maximos_sin_datos": 15,
     "indicadores_por_peticion": 50,
-    "agregados_permitidos": ["LCN", "WLD", "EUU", "OED"]
+    "agregados_permitidos": [
+      "LCN",
+      "WLD",
+      "EUU",
+      "OED"
+    ]
   },
   "imf": {
     "habilitado": true,
     "etiqueta": "FMI",
-    "conjuntos": ["WEO", "FM"],
+    "conjuntos": [
+      "WEO",
+      "FM"
+    ],
     "exigir_datos_del_pais_propio": true,
     "traducir_etiquetas": true
   },
@@ -46,17 +54,33 @@
     "habilitado": true,
     "etiqueta": "MEF (datos abiertos)",
     "portal": "https://datosabiertos.mef.gob.pe/Rest",
-    "categorias": ["endeudamiento-y-tesoro-publico", "presupuesto-publico", "inversion-publica"],
+    "categorias": [
+      "endeudamiento-y-tesoro-publico",
+      "presupuesto-publico",
+      "inversion-publica"
+    ],
     "catalogo_nacional": "https://www.datosabiertos.gob.pe/api/3/action",
     "tamano_maximo_mb": 5,
     "tablas": [
       {
         "_comentario": "Tablas con columnas de año y mes y un valor numérico: se agregan por suma a nivel nacional (total y por cada valor de las dimensiones indicadas).",
-        "columnas_requeridas": ["ANIO", "MES"],
+        "columnas_requeridas": [
+          "ANIO",
+          "MES"
+        ],
         "columna_valor_prefijo": "VALOR_",
-        "dimensiones": ["DEUDA", "INSTRUMENTO"],
-        "excluir_si_columnas": ["ANIO_PROYECTADO", "TIPO", "PROGRAMA_REAL"],
-        "unidad_por_columna": {"VALOR_SDP": "millones de US$"},
+        "dimensiones": [
+          "DEUDA",
+          "INSTRUMENTO"
+        ],
+        "excluir_si_columnas": [
+          "ANIO_PROYECTADO",
+          "TIPO",
+          "PROGRAMA_REAL"
+        ],
+        "unidad_por_columna": {
+          "VALOR_SDP": "millones de US$"
+        },
         "categoria": "Deuda pública"
       }
     ]
@@ -66,10 +90,27 @@
     "etiqueta": "INEI",
     "catalogo_nacional": "https://www.datosabiertos.gob.pe/api/3/action",
     "patron_organizacion": "instituto-nacional-de-estad",
-    "excluir_titulos": ["encuesta", "censo", "registro", "muestra", "ubigeo", "ubicaci", "estadisticas vitales", "directorio"],
-    "formatos": ["csv"],
+    "excluir_titulos": [
+      "encuesta",
+      "censo",
+      "registro",
+      "muestra",
+      "ubigeo",
+      "ubicaci",
+      "estadisticas vitales",
+      "directorio"
+    ],
+    "formatos": [
+      "csv"
+    ],
     "tamano_maximo_mb": 5,
-    "columnas_periodo": ["ANIO", "AÑO", "ANO", "PERIODO", "YEAR"],
+    "columnas_periodo": [
+      "ANIO",
+      "AÑO",
+      "ANO",
+      "PERIODO",
+      "YEAR"
+    ],
     "maximo_paquetes_por_corrida": 200
   },
   "alias_paises": {
@@ -121,7 +162,15 @@
     "unemployment": "desempleo",
     "desocupacion": "desempleo",
     "per capita": "percapita",
-    "per cápita": "percapita"
+    "per cápita": "percapita",
+    "crecio": "crecimiento",
+    "crecer": "crecimiento",
+    "crece": "crecimiento",
+    "creciendo": "crecimiento",
+    "deuda publica": "deuda gobierno",
+    "deuda del sector publico": "deuda gobierno",
+    "gasto publico": "gasto gobierno",
+    "pobreza monetaria": "incidencia pobreza linea pobreza nacional"
   },
   "frases_fuente": {
     "WB": "banco mundial|world bank|\\bbm\\b|\\bwdi\\b|indicadores del desarrollo mundial",
@@ -131,5 +180,68 @@
     "BCRP": "\\bbcrp\\b|banco central de reserva"
   },
   "frases_proyeccion": "proyecc\\w*|pronostic\\w*|proyectad\\w*|perspectivas|se espera|estimad[oa]s? para|futur[oa]",
-  "preferencia_proveedores": ["WB", "IMF", "MEF", "INEI"]
+  "preferencia_proveedores": [
+    "WB",
+    "IMF",
+    "MEF",
+    "INEI"
+  ],
+  "palabras_relleno": [
+    "cuanto",
+    "cuanta",
+    "cuantos",
+    "cual",
+    "cuales",
+    "como",
+    "ano",
+    "anos",
+    "pasado",
+    "ultimo",
+    "ultimos",
+    "actual",
+    "actualmente",
+    "hoy",
+    "fue",
+    "es",
+    "esta",
+    "estan",
+    "ha",
+    "han",
+    "evolucion",
+    "evoluciono",
+    "comportamiento",
+    "muestrame",
+    "dame",
+    "quiero",
+    "ver",
+    "datos",
+    "dato",
+    "cifra",
+    "cifras",
+    "grafico",
+    "compara",
+    "comparar",
+    "comparacion",
+    "nivel",
+    "valor",
+    "serie",
+    "periodo",
+    "desde",
+    "hasta",
+    "durante",
+    "entre",
+    "mes",
+    "meses",
+    "reciente",
+    "recientes",
+    "segun",
+    "pais",
+    "paises",
+    "vs",
+    "versus",
+    "porcentaje",
+    "proporcion",
+    "ratio",
+    "tanto por ciento"
+  ]
 }

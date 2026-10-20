@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import threading
 from dataclasses import dataclass
@@ -112,6 +113,22 @@ def search_tokens(text: str) -> list[str]:
     return tokens(t)
 
 
+_PARENS = re.compile(r"\([^()]*\)")
+
+
+@lru_cache(maxsize=1)
+def _filler() -> frozenset[str]:
+    from app.catalog.series_ranker import tokens
+
+    words = load_config().get("palabras_relleno") or []
+    return frozenset(t for w in words for t in tokens(w))
+
+
+def concept_tokens(text: str) -> set[str]:
+    """Palabras de contenido del concepto (sin relleno de la pregunta ni números)."""
+    return {t for t in search_tokens(text) if t not in _filler() and not t.isdigit()}
+
+
 def _query_tokens(text: str) -> list[str]:
     """Tokens de la consulta + sinónimos del vocabulario («inflación» → «IPC»)."""
     toks = search_tokens(text)
@@ -140,8 +157,9 @@ def _query_tokens(text: str) -> list[str]:
 class ExternalHit:
     key: str  # PROVEEDOR:INDICADOR
     score: float
-    coverage: float  # fracción de las palabras del concepto en el nombre del indicador
+    coverage: float  # fracción (IDF) de las palabras del concepto en el núcleo del nombre
     bm25: float = 0.0
+    coverage_full: float = 0.0  # ídem con la unidad del nombre («% del PIB»)
 
 
 class ExternalCatalog:
@@ -156,6 +174,9 @@ class ExternalCatalog:
         self._keys: list[str] = []
         self._name_toks: dict[str, frozenset[str]] = {}
         self._lock = threading.Lock()
+        self._idf: dict[str, float] = {}
+        self._idf_missing = 1.0
+        self._core_toks: dict[str, frozenset[str]] = {}
 
     # -- consulta por código ------------------------------------------------
     @property
@@ -237,7 +258,22 @@ class ExternalCatalog:
                 k: frozenset(search_tokens(f"{self.indicators[k].name} {self.indicators[k].name_en}"))
                 for k in keys
             }
+            # Núcleo del nombre sin paréntesis: «Ahorro interno bruto (% del PIB)» no nombra
+            # el PBI; «PIB (US$ a precios actuales)» sí.
+            self._core_toks = {
+                k: frozenset(search_tokens(_PARENS.sub(" ", f"{self.indicators[k].name} {self.indicators[k].name_en}")))
+                for k in keys
+            }
             self._keys = keys
+            df: dict[str, int] = {}
+            for toks in self._name_toks.values():
+                for t in toks:
+                    df[t] = df.get(t, 0) + 1
+            n = len(keys)
+            # IDF de las palabras en los NOMBRES: «precio» o «tasa» pesan poco en la
+            # cobertura del concepto; «vivienda» (ausente) o «esperanza» pesan mucho.
+            self._idf = {t: math.log((n + 1) / (c + 1)) + 1.0 for t, c in df.items()}
+            self._idf_missing = math.log(n + 1) + 1.0
             self._bm25 = BM25Okapi([d or ["_"] for d in docs])
 
     def search(
@@ -267,7 +303,9 @@ class ExternalCatalog:
         scores = self._bm25.get_scores(q)
         top = float(scores.max()) if len(scores) else 0.0
         order = np.argsort(-scores, kind="stable")[: max(60, k * 4)]
-        qset = set(search_tokens(text)) or set(q)
+        qset = concept_tokens(text)
+        if not qset:
+            return []
         prefs = list(load_config().get("preferencia_proveedores") or EXTERNAL_PROVIDERS)
         dense_pos = {key: i for i, key in enumerate(dense_rank or [])}
         cand_keys = [self._keys[i] for i in order if scores[i] > 0]
@@ -281,10 +319,14 @@ class ExternalCatalog:
             if country and not ind.supports(country):
                 continue
             name_toks = self._name_toks.get(key, frozenset())
-            cov = len(qset & name_toks) / len(qset) if qset else 0.0
-            prec = len(qset & name_toks) / len(name_toks) if name_toks else 0.0
+            core = self._core_toks.get(key, frozenset())
+            # Cobertura del NÚCLEO del nombre (la que decide si el indicador responde); la del
+            # nombre con su unidad solo suma al puntaje («ahorro como % del PBI»).
+            cov = self._weighted_coverage(qset, core)
+            cov_full = self._weighted_coverage(qset, name_toks)
+            prec = len(qset & core) / len(core) if core else 0.0
             b = (bm25_of.get(key, 0.0) / top) if top > 0 else 0.0
-            score = 0.55 * cov + 0.3 * b + 0.15 * prec
+            score = 0.45 * cov + 0.1 * cov_full + 0.3 * b + 0.15 * prec
             if key in dense_pos:
                 score += 0.1 / (1 + dense_pos[key] / 5)
             end = (ind.coverage.get(HOME_COUNTRY) or ["", ""])[-1]
@@ -292,10 +334,20 @@ class ExternalCatalog:
                 score -= 0.05  # indicador sin datos recientes del Perú
             if ind.provider in prefs:
                 score -= 0.005 * prefs.index(ind.provider)
+            if "total" in name_toks:
+                score += 0.01  # a igualdad, el agregado antes que un desglose
             hits.append(ExternalHit(key=key, score=round(score, 4), coverage=round(cov, 4),
-                                    bm25=round(b, 4)))
+                                    bm25=round(b, 4), coverage_full=round(cov_full, 4)))
         hits.sort(key=lambda h: (-h.score, h.key))
         return hits[:k]
+
+    def _weighted_coverage(self, qset: set[str], name_toks: frozenset[str]) -> float:
+        """Fracción (ponderada por IDF) de las palabras del concepto en el nombre."""
+        if not qset:
+            return 0.0
+        weights = {t: self._idf.get(t, self._idf_missing) for t in qset}
+        total = sum(weights.values())
+        return sum(w for t, w in weights.items() if t in name_toks) / total if total else 0.0
 
     def documents(self) -> list[dict]:
         """Fichas RAG (``doc_type="series_ext"``) por indicador, para el índice denso."""
