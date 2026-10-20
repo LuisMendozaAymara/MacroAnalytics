@@ -1,0 +1,241 @@
+{
+  "id": "enaho",
+  "version": 1,
+  "nombre": "ENAHO – Condiciones de Vida y Pobreza (metodología actualizada)",
+  "encuesta": "2|Condiciones de Vida y Pobreza - ENAHO",
+  "periodo_regex": "^anual",
+  "frecuencia": "anual",
+  "fecha": {"tipo": "anio"},
+  "anio_minimo": 2004,
+  "etiqueta_fuente": "INEI – ENAHO (microdatos), cálculo propio con metodología oficial",
+  "minimo_observaciones": 30,
+  "documentacion": [
+    "Pobreza monetaria: variable POBREZA de la Sumaria (1 pobre extremo, 2 pobre no extremo, 3 no pobre), peso FACTOR07 × MIEPERHO (personas).",
+    "Gasto e ingreso reales: do-file oficial «ConstrVarGastoIngreso» del INEI que acompaña a la Sumaria (deflactores temporales i00–i08 por año y departamento, deflactor espacial por dominio, precios de Lima Metropolitana del año base de la última edición), peso redondeado como factornd07.",
+    "Empleo: módulo 500, residentes habituales de 14 y más años, OCU500 (1 ocupado, 2 desocupado abierto), peso FAC500A."
+  ],
+  "tablas": {
+    "sumaria": {
+      "modulo": "34",
+      "archivo": "(?i)(^|/)sumaria-\\d{4}\\.(csv|dta)$",
+      "variables": {
+        "pobreza": ["POBREZA"],
+        "factor07": ["FACTOR07"],
+        "mieperho": ["MIEPERHO"],
+        "ubigeo": ["UBIGEO"],
+        "estrato": ["ESTRATO"],
+        "dominio": ["DOMINIO"],
+        "gashog2d": ["GASHOG2D"],
+        "inghog1d": ["INGHOG1D"]
+      },
+      "variables_mismo_nombre": [
+        "gru11hd", "gru12hd1", "gru12hd2", "gru13hd1", "gru13hd2", "gru13hd3", "g05hd", "g05hd1", "g05hd2", "g05hd3",
+        "g05hd4", "g05hd5", "g05hd6", "ig06hd", "sg23", "sig24", "gru14hd", "gru14hd1", "gru14hd2", "gru14hd3",
+        "gru14hd4", "gru14hd5", "sg25", "sig26", "sg27", "sig28",
+        "gru21hd", "gru22hd1", "gru22hd2", "gru23hd1", "gru23hd2", "gru23hd3", "gru24hd",
+        "gru31hd", "gru32hd1", "gru32hd2", "gru33hd1", "gru33hd2", "gru33hd3", "gru34hd",
+        "gru41hd", "gru42hd1", "gru42hd2", "gru43hd1", "gru43hd2", "gru43hd3", "gru44hd", "sg421", "sg42d1", "sg423", "sg42d3",
+        "gru51hd", "gru52hd1", "gru52hd2", "gru53hd1", "gru53hd2", "gru53hd3", "gru54hd",
+        "gru61hd", "gru62hd1", "gru62hd2", "gru63hd1", "gru63hd2", "gru63hd3", "gru64hd", "g07hd", "ig08hd", "sg422", "sg42d2",
+        "gru71hd", "gru72hd1", "gru72hd2", "gru73hd1", "gru73hd2", "gru73hd3", "gru74hd", "sg42", "sg42d",
+        "gru81hd", "gru82hd1", "gru82hd2", "gru83hd1", "gru83hd2", "gru83hd3", "gru84hd"
+      ],
+      "_comentario_cero": "Como en el do-file oficial (recode … (.=0)): los componentes del gasto vacíos o ausentes valen 0. La identidad contable (suma de componentes = GASHOG2D) comprueba que no falte ninguno con valor.",
+      "cero_si_falta": [
+        "gru11hd", "gru12hd1", "gru12hd2", "gru13hd1", "gru13hd2", "gru13hd3", "g05hd", "g05hd1", "g05hd2", "g05hd3",
+        "g05hd4", "g05hd5", "g05hd6", "ig06hd", "sg23", "sig24", "gru14hd", "gru14hd1", "gru14hd2", "gru14hd3",
+        "gru14hd4", "gru14hd5", "sg25", "sig26", "sg27", "sig28",
+        "gru21hd", "gru22hd1", "gru22hd2", "gru23hd1", "gru23hd2", "gru23hd3", "gru24hd",
+        "gru31hd", "gru32hd1", "gru32hd2", "gru33hd1", "gru33hd2", "gru33hd3", "gru34hd",
+        "gru41hd", "gru42hd1", "gru42hd2", "gru43hd1", "gru43hd2", "gru43hd3", "gru44hd", "sg421", "sg42d1", "sg423", "sg42d3",
+        "gru51hd", "gru52hd1", "gru52hd2", "gru53hd1", "gru53hd2", "gru53hd3", "gru54hd",
+        "gru61hd", "gru62hd1", "gru62hd2", "gru63hd1", "gru63hd2", "gru63hd3", "gru64hd", "g07hd", "ig08hd", "sg422", "sg42d2",
+        "gru71hd", "gru72hd1", "gru72hd2", "gru73hd1", "gru73hd2", "gru73hd3", "gru74hd", "sg42", "sg42d",
+        "gru81hd", "gru82hd1", "gru82hd2", "gru83hd1", "gru83hd2", "gru83hd3", "gru84hd"
+      ],
+      "rellenar_cero": "*",
+      "derivadas": {
+        "dpto": "ent(ubigeo / 10000)",
+        "dpto_deflactor": "si(dpto == 7, 15, dpto)",
+        "estrato_ajustado": "si(dominio == 8, 1, estrato)",
+        "area": "si(estrato_ajustado < 6, 1, 2)",
+        "dominio_a": "si(dominio == 8, 17, si((dominio == 7) & en(dpto, [16, 17, 25]), 14 + area, (dominio - 1) * 2 + area))",
+        "gn1": "gru11hd + gru12hd1 + gru12hd2 + gru13hd1 + gru13hd2 + gru13hd3 + g05hd + g05hd1 + g05hd2 + g05hd3 + g05hd4 + g05hd5 + g05hd6 + ig06hd + sg23 + sig24 + gru14hd + gru14hd1 + gru14hd2 + gru14hd3 + gru14hd4 + gru14hd5 + sg25 + sig26 + sg27 + sig28",
+        "gn2": "gru21hd + gru22hd1 + gru22hd2 + gru23hd1 + gru23hd2 + gru23hd3 + gru24hd",
+        "gn3": "gru31hd + gru32hd1 + gru32hd2 + gru33hd1 + gru33hd2 + gru33hd3 + gru34hd",
+        "gn4": "gru41hd + gru42hd1 + gru42hd2 + gru43hd1 + gru43hd2 + gru43hd3 + gru44hd + sg421 + sg42d1 + sg423 + sg42d3",
+        "gn5": "gru51hd + gru52hd1 + gru52hd2 + gru53hd1 + gru53hd2 + gru53hd3 + gru54hd",
+        "gn6": "gru61hd + gru62hd1 + gru62hd2 + gru63hd1 + gru63hd2 + gru63hd3 + gru64hd + g07hd + ig08hd + sg422 + sg42d2",
+        "gn7": "gru71hd + gru72hd1 + gru72hd2 + gru73hd1 + gru73hd2 + gru73hd3 + gru74hd + sg42 + sg42d",
+        "gn8": "gru81hd + gru82hd1 + gru82hd2 + gru83hd1 + gru83hd2 + gru83hd3 + gru84hd"
+      },
+      "uniones": [
+        {
+          "_comentario": "Deflactores temporales por año y departamento (base = año de la última edición), del ZIP de la Sumaria más reciente.",
+          "de": "ultima_edicion",
+          "dentro": "(?i)constvargasto.*\\.zip$",
+          "archivo": "(?i)deflactores_base\\d{4}.*\\.dta$",
+          "claves": {"aniorec": "anio", "dpto": "dpto_deflactor"},
+          "columnas": {"i00": "i00", "i01": "i01", "i02": "i02", "i03": "i03", "i04": "i04", "i05": "i05", "i06": "i06", "i07": "i07", "i08": "i08"}
+        },
+        {
+          "_comentario": "Deflactor espacial por dominio (dominioA del do-file).",
+          "de": "ultima_edicion",
+          "dentro": "(?i)constvargasto.*\\.zip$",
+          "archivo": "(?i)despacial.*\\.dta$",
+          "claves": {"dominioa": "dominio_a"},
+          "columnas": {"ld": "ld_espacial"}
+        }
+      ],
+      "derivadas_tras_union": {
+        "gasto_real_hogar": "gn1 / i01 + gn2 / i02 + gn3 / i03 + gn4 / i04 + gn5 / i05 + gn6 / i06 + gn7 / i07 + gn8 / i08"
+      },
+      "peso": "factor07 * mieperho"
+    },
+    "empleo": {
+      "modulo": "5",
+      "archivo": "(?i)(^|/)enaho01a?-\\d{4}-500\\.(csv|dta)$",
+      "variables": {
+        "ocu500": ["OCU500"],
+        "fac500a": ["FAC500A", "FAC500A7", "FAC500"],
+        "p204": ["P204"],
+        "p205": ["P205"],
+        "p206": ["P206"],
+        "edad": ["P208A"],
+        "ubigeo": ["UBIGEO"],
+        "estrato": ["ESTRATO"],
+        "dominio": ["DOMINIO"],
+        "ocupinf": ["OCUPINF"]
+      },
+      "opcionales": ["ocupinf"],
+      "derivadas": {
+        "dpto": "ent(ubigeo / 10000)",
+        "estrato_ajustado": "si(dominio == 8, 1, estrato)",
+        "area": "si(estrato_ajustado < 6, 1, 2)",
+        "residente": "((p204 == 1) & (p205 == 2)) | ((p204 == 2) & (p206 == 1))"
+      },
+      "peso": "fac500a"
+    }
+  },
+  "geografias": {
+    "NACIONAL": {"nombre": "Perú"},
+    "AREA": {"variable": "area", "codigos": {"1": ["URBANO", "Área urbana"], "2": ["RURAL", "Área rural"]}},
+    "DEPARTAMENTO": {
+      "variable": "dpto",
+      "codigos": {
+        "1": ["DEP_01", "Amazonas"], "2": ["DEP_02", "Áncash"], "3": ["DEP_03", "Apurímac"], "4": ["DEP_04", "Arequipa"],
+        "5": ["DEP_05", "Ayacucho"], "6": ["DEP_06", "Cajamarca"], "7": ["DEP_07", "Callao"], "8": ["DEP_08", "Cusco"],
+        "9": ["DEP_09", "Huancavelica"], "10": ["DEP_10", "Huánuco"], "11": ["DEP_11", "Ica"], "12": ["DEP_12", "Junín"],
+        "13": ["DEP_13", "La Libertad"], "14": ["DEP_14", "Lambayeque"], "15": ["DEP_15", "Lima"], "16": ["DEP_16", "Loreto"],
+        "17": ["DEP_17", "Madre de Dios"], "18": ["DEP_18", "Moquegua"], "19": ["DEP_19", "Pasco"], "20": ["DEP_20", "Piura"],
+        "21": ["DEP_21", "Puno"], "22": ["DEP_22", "San Martín"], "23": ["DEP_23", "Tacna"], "24": ["DEP_24", "Tumbes"],
+        "25": ["DEP_25", "Ucayali"]
+      }
+    }
+  },
+  "indicadores": [
+    {
+      "id": "POBREZA_TOTAL",
+      "tabla": "sumaria",
+      "nombre": "Pobreza monetaria total",
+      "unidad": "% de la población",
+      "tipo": "proporcion",
+      "universo": "en(pobreza, [1, 2, 3])",
+      "condicion": "en(pobreza, [1, 2])",
+      "desgloses": ["NACIONAL", "AREA", "DEPARTAMENTO"],
+      "decimales": 1,
+      "temas": ["Pobreza", "Condiciones de vida"],
+      "descripcion": "Porcentaje de la población cuyo gasto per cápita es menor que la línea de pobreza (canasta básica de consumo alimentario y no alimentario). Fórmula: 100 × Σ(FACTOR07 × MIEPERHO × [POBREZA ∈ {1,2}]) / Σ(FACTOR07 × MIEPERHO), Sumaria de la ENAHO.",
+      "referencia": {"codigo": "WB:SI.POV.NAHC:PER", "etiqueta": "Banco Mundial SI.POV.NAHC (cifra oficial del INEI)", "tolerancia": 0.3, "geografia": "NACIONAL", "obligatoria": true},
+      "ancla": true
+    },
+    {
+      "id": "POBREZA_EXTREMA",
+      "tabla": "sumaria",
+      "nombre": "Pobreza monetaria extrema",
+      "unidad": "% de la población",
+      "tipo": "proporcion",
+      "universo": "en(pobreza, [1, 2, 3])",
+      "condicion": "pobreza == 1",
+      "desgloses": ["NACIONAL", "AREA", "DEPARTAMENTO"],
+      "decimales": 1,
+      "temas": ["Pobreza", "Condiciones de vida"],
+      "descripcion": "Porcentaje de la población cuyo gasto per cápita es menor que la línea de pobreza extrema (canasta básica de alimentos). Fórmula: 100 × Σ(FACTOR07 × MIEPERHO × [POBREZA = 1]) / Σ(FACTOR07 × MIEPERHO)."
+    },
+    {
+      "id": "GASTO_REAL_PC",
+      "tabla": "sumaria",
+      "nombre": "Gasto real promedio per cápita mensual",
+      "unidad": "soles por mes (precios de Lima Metropolitana del año base)",
+      "tipo": "media",
+      "peso": "redondear(factor07 * mieperho)",
+      "valor": "gasto_real_hogar / (12 * mieperho * ld_espacial)",
+      "desgloses": ["NACIONAL", "AREA", "DEPARTAMENTO"],
+      "decimales": 1,
+      "temas": ["Pobreza", "Gasto de los hogares"],
+      "descripcion": "Gasto real per cápita mensual de los hogares (gpgru0 del do-file oficial del INEI): cada uno de los 8 grupos de la canasta deflactado con su índice temporal (i01–i08, por año y departamento) y con el deflactor espacial del dominio; promedio ponderado por FACTOR07 × MIEPERHO. Base: precios de Lima Metropolitana del año de la última edición de la ENAHO."
+    },
+    {
+      "id": "INGRESO_REAL_PC",
+      "tabla": "sumaria",
+      "nombre": "Ingreso real promedio per cápita mensual",
+      "unidad": "soles por mes (precios de Lima Metropolitana del año base)",
+      "tipo": "media",
+      "peso": "redondear(factor07 * mieperho)",
+      "valor": "inghog1d / (12 * mieperho * ld_espacial * i00)",
+      "desgloses": ["NACIONAL", "AREA", "DEPARTAMENTO"],
+      "decimales": 1,
+      "temas": ["Pobreza", "Ingresos"],
+      "descripcion": "Ingreso real per cápita mensual de los hogares (ipcr_0 del do-file oficial del INEI, igual a INGHOG1D): ingreso bruto total deflactado con el índice general i00 y el deflactor espacial; promedio ponderado por FACTOR07 × MIEPERHO."
+    },
+    {
+      "id": "DESEMPLEO",
+      "tabla": "empleo",
+      "nombre": "Tasa de desempleo (ENAHO)",
+      "unidad": "% de la PEA",
+      "tipo": "proporcion",
+      "universo": "residente & (edad >= 14) & en(ocu500, [1, 2])",
+      "condicion": "ocu500 == 2",
+      "desgloses": ["NACIONAL", "AREA", "DEPARTAMENTO"],
+      "decimales": 1,
+      "temas": ["Empleo"],
+      "descripcion": "Desocupados abiertos como porcentaje de la población económicamente activa (residentes habituales de 14 y más años). Fórmula: 100 × Σ(FAC500A × [OCU500 = 2]) / Σ(FAC500A × [OCU500 ∈ {1,2}]), módulo 500 de la ENAHO.",
+      "referencia": {"codigo": "WB:SL.UEM.TOTL.NE.ZS:PER", "etiqueta": "Banco Mundial SL.UEM.TOTL.NE.ZS (estimación nacional)", "tolerancia": 0.3, "geografia": "NACIONAL", "obligatoria": true},
+      "ancla": true
+    },
+    {
+      "id": "PEA_OCUPADA",
+      "tabla": "empleo",
+      "nombre": "Población económicamente activa ocupada (ENAHO)",
+      "unidad": "miles de personas",
+      "tipo": "total",
+      "escala": 1000,
+      "universo": "residente & (edad >= 14)",
+      "condicion": "ocu500 == 1",
+      "desgloses": ["NACIONAL", "AREA", "DEPARTAMENTO"],
+      "decimales": 1,
+      "temas": ["Empleo"],
+      "descripcion": "Ocupados de 14 y más años (residentes habituales), en miles de personas. Fórmula: Σ(FAC500A × [OCU500 = 1]) / 1000, módulo 500 de la ENAHO."
+    },
+    {
+      "id": "EMPLEO_INFORMAL",
+      "tabla": "empleo",
+      "nombre": "Tasa de empleo informal (ENAHO)",
+      "unidad": "% de la PEA ocupada",
+      "tipo": "proporcion",
+      "universo": "residente & (edad >= 14) & (ocu500 == 1)",
+      "condicion": "ocupinf == 1",
+      "desgloses": ["NACIONAL", "AREA", "DEPARTAMENTO"],
+      "decimales": 1,
+      "temas": ["Empleo", "Informalidad"],
+      "descripcion": "Ocupados con empleo informal (OCUPINF = 1) como porcentaje de la PEA ocupada, con FAC500A. Solo en los años en que el módulo 500 publica OCUPINF."
+    }
+  ],
+  "comprobaciones": [
+    {"tipo": "particion", "tabla": "sumaria", "variable": "pobreza", "categorias": [1, 2, 3], "tolerancia": 1e-6, "indicadores": ["POBREZA_TOTAL", "POBREZA_EXTREMA"]},
+    {"tipo": "orden", "a": "POBREZA_EXTREMA", "b": "POBREZA_TOTAL", "indicadores": ["POBREZA_EXTREMA", "POBREZA_TOTAL"]},
+    {"tipo": "identidad", "tabla": "sumaria", "izquierda": "gn1 + gn2 + gn3 + gn4 + gn5 + gn6 + gn7 + gn8", "derecha": "gashog2d", "tolerancia": 1.0, "indicadores": ["GASTO_REAL_PC"]},
+    {"tipo": "rango", "indicador": "DESEMPLEO", "min": 0, "max": 100, "indicadores": ["DESEMPLEO"]},
+    {"tipo": "rango", "indicador": "EMPLEO_INFORMAL", "min": 0, "max": 100, "indicadores": ["EMPLEO_INFORMAL"]}
+  ]
+}

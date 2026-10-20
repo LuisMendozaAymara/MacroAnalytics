@@ -1,0 +1,67 @@
+{
+  "_descripcion": [
+    "Plataforma MICRODATOS del INEI (proyectos.inei.gob.pe/microdatos): SOLO puntos de entrada y",
+    "reglas de lectura. Encuestas, años, periodos, módulos y URL de descarga se descubren en cada",
+    "corrida con los mismos formularios AJAX que usa la página (no hay listas por año).",
+    "Uso autorizado: «el INEI autoriza el uso de la información de este Website siempre que se",
+    "cite la fuente»; uso académico, no comercial. robots.txt se consulta en cada corrida.",
+    "Las recetas de cálculo están en data/inei_recetas/*.json. Ver docs/fuentes_de_datos.md."
+  ],
+  "habilitado": true,
+  "sitio": "https://proyectos.inei.gob.pe",
+  "robots": "https://proyectos.inei.gob.pe/robots.txt",
+  "dominios_permitidos": ["proyectos.inei.gob.pe"],
+  "user_agent": "MacroAnalytics/1.0 (prototipo de tesis UNMSM; uso academico no comercial; descarga cortes de microdatos)",
+  "pausa_s": 2.5,
+  "timeout_s": 180,
+  "reintentos": 2,
+  "codificacion": "cp1252",
+  "marcas_bloqueo": ["Pardon Our Interruption", "_Incapsula_Resource", "captcha", "cf-challenge", "Access Denied", "Request Rejected"],
+  "entradas": {
+    "consulta": "https://proyectos.inei.gob.pe/microdatos/Consulta_por_Encuesta.asp?CU=19558",
+    "anios": "https://proyectos.inei.gob.pe/microdatos/CambiaEnc.asp",
+    "periodos": "https://proyectos.inei.gob.pe/microdatos/CambiaAnio.asp",
+    "modulos": "https://proyectos.inei.gob.pe/microdatos/cambiaPeriodo.asp",
+    "documentos": "https://proyectos.inei.gob.pe/microdatos/CambiaPeriodoDoc.asp",
+    "ficha": "https://proyectos.inei.gob.pe/microdatos/VerificaFicha.asp?CE={ce}&MO={mo}",
+    "portal": "https://proyectos.inei.gob.pe/microdatos/"
+  },
+  "reglas": {
+    "_comentario": "Formularios del selector «Consulta por Encuestas». Los grupos numéricos del primer combo (ENAHO anterior/actualizada, EPEN) despliegan un segundo combo con las encuestas del grupo.",
+    "combo_encuestas": "cmbEncuesta0",
+    "combos_grupo": {"1": "cmbEncuestaA", "2": "cmbEncuestaN", "3": "cmbEncuesta_EPE"},
+    "parametros_anios": {"bandera": "1", "_cmbEncuesta": "{encuesta}", "_cmbEncuesta0": "{grupo}"},
+    "parametros_periodos": {"bandera": "1", "_cmbEncuesta": "{encuesta}", "_cmbAnno": "{anio}", "_cmbEncuesta0": "{grupo}"},
+    "parametros_modulos": {"bandera": "1", "_cmbEncuesta": "{encuesta}", "_cmbAnno": "{anio}", "_cmbTrimestre": "{periodo}"},
+    "columnas_fila": ["nro", "anio", "periodo", "codigo_encuesta", "encuesta", "codigo_modulo", "modulo"],
+    "enlace_descarga": "/iinei/srienaho/descarga/(?P<formato>[A-Za-z]+)/(?P<archivo>[^\"'#]+?\\.zip)",
+    "enlace_documento": "/iinei/srienaho/descarga/DocumentosZIP/(?P<archivo>[^\"'#]+?\\.zip)"
+  },
+  "formatos_preferidos": ["CSV", "STATA"],
+  "limites": {
+    "_comentario": "Topes por corrida; las variables de entorno mandan (INEI_MICRODATOS_MAX_MB_INICIAL, INEI_MICRODATOS_MAX_MB, INEI_MICRODATOS_MAX_PETICIONES).",
+    "mb_carga_inicial": 1500,
+    "mb_por_corrida": 300,
+    "mb_maximo_por_archivo": 400,
+    "peticiones_catalogo_por_corrida": 600,
+    "anios_recientes_a_revisar": 2
+  },
+  "productos_agregados": {
+    "_comentario": "Productos del INEI que se inspeccionan como posibles tablas listas (indicadores por distrito o departamento). Si un módulo trae solo microdatos, modelos o simulaciones, se cataloga pero no se ingiere.",
+    "encuestas": ["MAPA DE POBREZA", "POBREZA MULTIDIMENSIONAL", "VULNERABILIDAD ECONÓMICA A LA POBREZA MONETARIA"],
+    "extensiones_tabla": [".csv", ".xlsx", ".xls"],
+    "tamano_maximo_tabla_mb": 20
+  },
+  "temas_por_palabra": {
+    "_comentario": "Temas del documento de catálogo de cada encuesta (para el índice): palabra del nombre o de los módulos → tema.",
+    "pobreza": "pobreza", "gasto": "gasto de los hogares", "ingreso": "ingresos", "empleo": "empleo",
+    "salud": "salud", "educa": "educación", "vivienda": "vivienda", "agropecuari": "agro",
+    "empresa": "empresas", "municipal": "gobiernos locales", "victimizaci": "seguridad ciudadana",
+    "delito": "seguridad ciudadana", "denuncia": "seguridad ciudadana", "comisar": "seguridad ciudadana",
+    "programas presupuestales": "programas presupuestales", "uso del tiempo": "uso del tiempo",
+    "discapacidad": "discapacidad", "trabajo infantil": "trabajo infantil", "venezolan": "migración",
+    "demograf": "demografía", "nacimientos": "demografía", "censo": "censos", "lectura": "cultura",
+    "nutrici": "nutrición", "innovaci": "innovación", "mercados": "comercio", "universit": "educación superior"
+  },
+  "recetas_dir": "inei_recetas"
+}
