@@ -336,7 +336,6 @@ async def init_db() -> None:
             await _migrate_user_queries(conn)
             await _migrate_perception_ratings(conn)
             await _migrate_series_metadata(conn)
-            await _migrate_rag_documents_fuentes(conn)
             await _migrate_rag_indexes(conn)
 
         async with engine.connect() as conn:
@@ -435,24 +434,14 @@ async def _migrate_series_metadata(conn) -> None:
         await conn.execute(text(stmt))
 
 
-async def _migrate_rag_documents_fuentes(conn) -> None:
-    """Metadatos de los fragmentos de documentos oficiales (BCRP, INEI) en rag_documents."""
-    for stmt in (
-        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS source VARCHAR(40)",
-        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS url TEXT",
-        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS published VARCHAR(10)",
-        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS period_start VARCHAR(7)",
-        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS period_end VARCHAR(7)",
-        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS pages VARCHAR(24)",
-        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS doc_id VARCHAR(80)",
-        "ALTER TABLE rag_documents ADD COLUMN IF NOT EXISTS doc_sha256 VARCHAR(64)",
-        "CREATE INDEX IF NOT EXISTS ix_rag_documents_doc_id ON rag_documents (doc_id)",
-    ):
-        await conn.execute(text(stmt))
-
-
 async def _migrate_rag_indexes(conn) -> None:
-    """Índice HNSW para búsqueda vectorial rápida en rag_documents."""
+    """Índice HNSW para búsqueda vectorial rápida en rag_documents.
+
+    ef_construction = 200: con 64, un índice construido de cero sobre las ~17 000 fichas
+    (muchas casi idénticas) dejaba regiones mal conectadas y la búsqueda filtrada por
+    ``doc_type`` caía a recall@10 = 0,71 frente a la búsqueda exacta (30 consultas de
+    prueba); con 200, 0,96. Solo afecta a instalaciones nuevas (IF NOT EXISTS).
+    """
     try:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         await conn.execute(
@@ -460,7 +449,7 @@ async def _migrate_rag_indexes(conn) -> None:
                 """
                 CREATE INDEX IF NOT EXISTS ix_rag_documents_embedding_hnsw
                 ON rag_documents USING hnsw (embedding vector_cosine_ops)
-                WITH (m = 16, ef_construction = 64)
+                WITH (m = 16, ef_construction = 200)
                 """
             )
         )

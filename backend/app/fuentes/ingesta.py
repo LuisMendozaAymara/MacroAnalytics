@@ -280,18 +280,14 @@ def _etiqueta_titulo(doc: DocumentoFuente, frag: T.Fragmento, i: int) -> str:
 # ---------------------------------------------------------------------------
 
 async def documentos_indexados() -> dict[str, str]:
-    """``{doc_id: sha256}`` de los documentos oficiales ya presentes en ``rag_documents``."""
+    """``{doc_id: sha256}`` de los documentos oficiales ya indexados en ``rag_fuentes``."""
     from sqlalchemy import distinct, select
 
     from app.core.db import run_with_retry
-    from app.core.models import RagDocument
+    from app.core.models import RagFuente
 
     async def _read(session) -> dict[str, str]:
-        rows = await session.execute(
-            select(distinct(RagDocument.doc_id), RagDocument.doc_sha256).where(
-                RagDocument.doc_type.in_(DOC_TYPES_EXTERNOS), RagDocument.doc_id.is_not(None)
-            )
-        )
+        rows = await session.execute(select(distinct(RagFuente.doc_id), RagFuente.doc_sha256))
         return {doc_id: sha for doc_id, sha in rows.all()}
 
     return await run_with_retry(_read)
@@ -324,7 +320,7 @@ async def _guardar_fragmentos(doc: DocumentoFuente, frags: list[T.Fragmento], ve
     from sqlalchemy.dialects.postgresql import insert as pg_insert
 
     from app.core.db import get_session
-    from app.core.models import RagDocument
+    from app.core.models import RagFuente
 
     rows = []
     for i, (frag, vec) in enumerate(zip(frags, vectores)):
@@ -347,12 +343,12 @@ async def _guardar_fragmentos(doc: DocumentoFuente, frags: list[T.Fragmento], ve
             "doc_sha256": doc.sha256,
         })
     async with get_session() as session:
-        await session.execute(delete(RagDocument).where(RagDocument.doc_id == doc.doc_id))
+        await session.execute(delete(RagFuente).where(RagFuente.doc_id == doc.doc_id))
         for i in range(0, len(rows), 200):
-            ins = pg_insert(RagDocument).values(rows[i:i + 200])
+            ins = pg_insert(RagFuente).values(rows[i:i + 200])
             await session.execute(ins.on_conflict_do_update(
-                constraint="uq_rag_type_ref",
-                set_={k: getattr(ins.excluded, k) for k in rows[0] if k not in ("doc_type", "ref_id")},
+                constraint="uq_rag_fuentes_ref",
+                set_={k: getattr(ins.excluded, k) for k in rows[0] if k != "ref_id"},
             ))
 
 

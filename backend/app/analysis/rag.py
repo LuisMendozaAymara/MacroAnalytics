@@ -959,4 +959,15 @@ async def rag_stats() -> dict:
             select(RagDocument.doc_type, func.count()).group_by(RagDocument.doc_type)
         )
         counts = {doc_type: int(n) for doc_type, n in rows.all()}
-    return {"available": True, "counts": counts, "total": sum(counts.values())}
+    out = {"available": True, "counts": counts, "total": sum(counts.values())}
+    try:  # fragmentos de documentos oficiales (tabla aparte, ver app.fuentes)
+        from app.core.models import RagFuente
+
+        async with get_session() as session:
+            rows = await session.execute(
+                select(RagFuente.doc_type, func.count()).group_by(RagFuente.doc_type)
+            )
+            out["fuentes"] = {doc_type: int(n) for doc_type, n in rows.all()}
+    except Exception:
+        out["fuentes"] = {}
+    return out

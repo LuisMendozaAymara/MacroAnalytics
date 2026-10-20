@@ -1,8 +1,8 @@
 """Recuperación de fragmentos de documentos oficiales para el informe del analista.
 
 Diseño (todo determinista salvo el embedding de la consulta):
-1. **Híbrida**: ranking denso (pgvector, búsqueda EXACTA sobre los fragmentos oficiales,
-   una sola ida y vuelta) + BM25 en memoria sobre los mismos fragmentos, fusionados con
+1. **Híbrida**: ranking denso (pgvector, búsqueda EXACTA en ``rag_fuentes``, una sola
+   ida y vuelta) + BM25 en memoria sobre los mismos fragmentos, fusionados con
    RRF (como la recuperación de series).
 2. **Temporal**: los fragmentos cuyo período analizado se superpone con el período
    graficado van primero (y, dentro de ellos, los más cercanos al final del período);
@@ -129,7 +129,7 @@ async def _leer_fragmentos() -> list[FragmentoIndexado]:
     from sqlalchemy import select
 
     from app.core.db import run_with_retry
-    from app.core.models import RagDocument as R
+    from app.core.models import RagFuente as R
 
     async def _read(session) -> list[FragmentoIndexado]:
         rows = await session.execute(
@@ -175,15 +175,14 @@ async def _ranking_denso(qvec: list[float], depth: int) -> dict[str, float]:
     from sqlalchemy import select
 
     from app.core.db import run_with_retry
-    from app.core.models import RagDocument as R
+    from app.core.models import RagFuente as R
 
     async def _search(session) -> dict[str, float]:
         dist = R.embedding.cosine_distance(qvec)
-        # «distancia + 0» impide usar el HNSW global (dominado por ~17 000 fichas de series):
-        # búsqueda exacta sobre los pocos miles de fragmentos oficiales.
+        # ``rag_fuentes`` no tiene índice vectorial: búsqueda EXACTA sobre unos miles de filas.
         rows = await session.execute(
             select(R.ref_id, dist.label("d")).where(R.doc_type.in_(DOC_TYPES_EXTERNOS))
-            .order_by(dist + 0).limit(depth)
+            .order_by(dist).limit(depth)
         )
         return {ref: float(d) for ref, d in rows.all() if d is not None}
 
