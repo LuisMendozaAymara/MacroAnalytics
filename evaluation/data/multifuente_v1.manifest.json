@@ -1,0 +1,64 @@
+{
+  "conjunto": "multifuente_v1",
+  "archivo": "evaluation/data/multifuente_v1.jsonl",
+  "sha256": "4781ebdf1e703d8d8ceab5a4024a42d666dc326cb51fa9bf25045dd35ccbb9c7",
+  "estado": "conjunto de prueba (held-out) multifuente v1, borrador para revisión del asesor",
+  "fecha_congelado_utc": "2026-10-20T03:30:29+00:00",
+  "commit_al_congelar": "364b048f4389c2f019152e67dd13807ecd4aaecf",
+  "rama": "mejora-rag",
+  "fecha_referencia_frases_relativas": "2026-10-17",
+  "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+  "n_items": 44,
+  "por_nivel": {
+    "N1": 0,
+    "N2": 0,
+    "N3": 8,
+    "N4": 0,
+    "N5": 1,
+    "N6": 35
+  },
+  "n_codigos_distintos": 79,
+  "validacion": {
+    "errores": 0,
+    "advertencias": [],
+    "similitud_maxima_con_golden_v1": {
+      "ratio": 0.613,
+      "jaccard": 0.318,
+      "ratio_detalle_v1": 0.533,
+      "jaccard_detalle_v1": 0.278,
+      "ratio_detalle_v2": 0.603,
+      "jaccard_detalle_v2": 0.316,
+      "ratio_detalle_v3": 0.622,
+      "jaccard_detalle_v3": 0.353,
+      "ratio_detalle_v4": 0.547,
+      "jaccard_detalle_v4": 0.333,
+      "ratio_detalle_v5": 0.627,
+      "jaccard_detalle_v5": 0.333
+    },
+    "subgrupo_multifuente": {
+      "n": 44,
+      "n_conceptos": 89,
+      "conceptos_por_fuente": {
+        "BCRP": 7,
+        "WB": 38,
+        "IMF": 20,
+        "MEF": 12,
+        "INEI": 12
+      },
+      "items_que_combinan_fuentes": 9
+    }
+  },
+  "metadatos_indicadores_sha256": "f590349b111819df9e3ea98d2bd11c555695c87abe15f0b5ffea10dd7f20b700",
+  "protocolo": [
+    "Preguntas redactadas por el autor del arnés (no copiadas de los golden sets); se verificó la similitud con el golden set v1 (umbrales de config.yaml). El golden set v2 no se abrió.",
+    "Etiquetas (relevantes, principal_aceptable) tomadas SOLO del catálogo backend/data/BCRPData-metadata.csv (búsquedas por nombre/grupo con scripts propios) y de la nomenclatura pública del BCRP; no se usó la salida del sistema.",
+    "Ninguna pregunta se ejecutó en el sistema antes de congelar este archivo (sha256 arriba).",
+    "relevantes = series que responden la pregunta AL NIVEL DE DETALLE PEDIDO (en N4/N5 la serie agregada no cuenta); principal_aceptable = series válidas como primera serie del plan (medida precisa en N3). N6: relevantes es lista de grupos, uno por concepto.",
+    "Frases relativas («últimos seis meses», «desde 2020») resueltas contra la fecha de referencia, con tolerancia_meses declarada por ítem.",
+    "Conjunto de PRUEBA (held-out) multifuente v1: preguntas de datos que requieren los proveedores nuevos (Banco Mundial WDI, FMI DataMapper, MEF y INEI datos abiertos) o los combinan con BCRPData. Un grupo de relevantes por concepto (campo conceptos: concepto_esperado, fuente_esperada, codigos_aceptables, palabras_clave, alternativas_otras_fuentes).",
+    "WB/FMI: códigos con espacio de nombres FUENTE:INDICADOR:PAIS; indicadores verificados contra los metadatos públicos (api.worldbank.org e imf.org/external/datamapper/api/v1/indicators, solo lectura; instantánea sin valores en data/multifuente_v1_indicadores.json); en WB se comprobó además que haya datos en el periodo pedido (solo conteos). FMI: solo metadatos (cobertura por país no verificada).",
+    "MEF/INEI: sus códigos aún no están definidos; se etiquetan por concepto: fuente esperada + palabras clave (cada grupo debe aparecer en el código o la etiqueta de la serie). alternativas_otras_fuentes = series de otra fuente que responden el concepto (acierto laxo, fuente incorrecta).",
+    "Similitud (difflib y Jaccard) < 0,70 frente a detalle_v1–v5 y al golden set v1; el golden set v2 y los resultados *v2test* no se abrieron. Ninguna cifra en el conjunto.",
+    "Para no contaminarlo: no se comparte con quien implementa los proveedores, y se congela y confirma en git ANTES de cualquier ejecución del sistema sobre él."
+  ]
+}

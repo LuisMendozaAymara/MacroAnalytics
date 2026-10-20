@@ -59,18 +59,27 @@ ESTADOS = {
     "detalle_v3": "conjunto de prueba (held-out) v3, borrador para revisión del asesor",
     "detalle_v4": "conjunto de prueba (held-out) v4, borrador para revisión del asesor",
     "detalle_v5": "conjunto de prueba (held-out) v5, borrador para revisión del asesor",
+    "multifuente_v1": "conjunto de prueba (held-out) multifuente v1, borrador para revisión del asesor",
 }
 # Conjuntos «nivel de detalle» previos contra los que se buscan casi duplicados (además del golden v1).
 PREVIOS = {"detalle_v2": ["detalle_v1"], "detalle_v3": ["detalle_v1", "detalle_v2"],
            "detalle_v4": ["detalle_v1", "detalle_v2", "detalle_v3"],
-           "detalle_v5": ["detalle_v1", "detalle_v2", "detalle_v3", "detalle_v4"]}
+           "detalle_v5": ["detalle_v1", "detalle_v2", "detalle_v3", "detalle_v4"],
+           "multifuente_v1": ["detalle_v1", "detalle_v2", "detalle_v3", "detalle_v4", "detalle_v5"]}
 # Umbral único (difflib y Jaccard) más estricto que config.yaml para conjuntos nuevos.
-UMBRAL_ESTRICTO = {"detalle_v3": 0.70, "detalle_v4": 0.70, "detalle_v5": 0.70}
+UMBRAL_ESTRICTO = {"detalle_v3": 0.70, "detalle_v4": 0.70, "detalle_v5": 0.70, "multifuente_v1": 0.70}
 CAMPO_CONOCIMIENTO = "periodo_depende_de_conocimiento"
 # Marca opcional (detalle_v4): pregunta simple de un solo indicador claro (subgrupo de sobre-aclaración).
 CAMPO_SIMPLE = "pregunta_simple"
 # Marca opcional (detalle_v5): N6 con indicadores nombrados en orden explícito (grupos ordenados).
 CAMPO_ORDEN = "orden_explicito"
+# Conjuntos multifuente (multifuente_v1): un concepto por grupo de ``relevantes`` con su fuente esperada.
+CAMPO_CONCEPTOS = "conceptos"
+FUENTES = ("BCRP", "WB", "IMF", "MEF", "INEI")
+# Prefijos de código con espacio de nombres aceptados por fuente ("WB:NY.GDP.PCAP.KD:PER"); sin prefijo = BCRP.
+ALIAS_FUENTE = {"WB": "WB", "WDI": "WB", "BM": "WB", "IMF": "IMF", "FMI": "IMF", "WEO": "IMF",
+                "MEF": "MEF", "INEI": "INEI", "BCRP": "BCRP"}
+RE_CODIGO_BCRP = re.compile(r"^[A-Z]{2}\d{5}[A-Z]{2}$")
 
 
 def rutas_conjunto(nombre: str = CONJUNTO_DEFECTO) -> tuple[Path, Path]:
@@ -142,6 +151,116 @@ def tipos_aceptables(item: dict) -> list[str] | None:
     return [t] if isinstance(t, str) else list(t)
 
 
+def fuente_de_codigo(codigo: str) -> str:
+    """Fuente de un código del plan: prefijo con espacio de nombres (``WB:``, ``IMF:``, ``MEF:``, ``INEI:``,
+    ``BCRP:``) o, sin prefijo, BCRP si tiene la forma de código BCRPData; si no, ``OTRA``."""
+    c = str(codigo or "").strip()
+    if ":" in c:
+        return ALIAS_FUENTE.get(c.split(":", 1)[0].strip().upper(), "OTRA")
+    return "BCRP" if RE_CODIGO_BCRP.match(c.upper()) else "OTRA"
+
+
+def _partes(codigo: str) -> tuple[str, set[str]]:
+    c = str(codigo or "").strip().upper()
+    fuente = fuente_de_codigo(c)
+    resto = c.split(":", 1)[1] if ":" in c else c
+    return fuente, {x for x in resto.split(":") if x}
+
+
+def coincide_codigo(codigo: str, patron: str) -> bool:
+    """Igualdad de códigos sin distinguir mayúsculas; con espacio de nombres basta la misma fuente y que las
+    partes del patrón (indicador, país) estén entre las del código, en cualquier orden
+    (``WB:NY.GDP.PCAP.KD:PER`` coincide con ``WB:PER:NY.GDP.PCAP.KD``). ``BCRP:PN01273PM`` = ``PN01273PM``."""
+    if str(codigo).strip().upper() == str(patron).strip().upper():
+        return True
+    fc, pc = _partes(codigo)
+    fp, pp = _partes(patron)
+    return fc == fp and fc != "OTRA" and bool(pp) and pp <= pc
+
+
+def _norm_simple(t: str) -> str:
+    return unicodedata.normalize("NFKD", (t or "").lower()).encode("ascii", "ignore").decode()
+
+
+def coincide_concepto(concepto: dict, codigo: str, etiqueta: str = "", laxo: bool = False) -> bool:
+    """¿El código del plan responde al concepto? Estricto: fuente esperada y (código aceptable o, con
+    ``palabras_clave``, cada grupo con alguna raíz presente en código + etiqueta de la serie). Laxo: además
+    acepta ``alternativas_otras_fuentes`` (concepto correcto desde otra fuente)."""
+    if fuente_de_codigo(codigo) == concepto["fuente_esperada"]:
+        if any(coincide_codigo(codigo, p) for p in concepto.get("codigos_aceptables") or []):
+            return True
+        grupos = concepto.get("palabras_clave") or []
+        if grupos:
+            txt = _norm_simple(f"{codigo} {etiqueta}")
+            if all(any(_norm_simple(k) in txt for k in g) for g in grupos):
+                return True
+    if laxo:
+        return any(coincide_codigo(codigo, p) for p in concepto.get("alternativas_otras_fuentes") or [])
+    return False
+
+
+def es_multifuente(item: dict) -> bool:
+    return bool(item.get(CAMPO_CONCEPTOS))
+
+
+def leer_indicadores(conjunto: str) -> dict | None:
+    p = common.eval_path("data", f"{conjunto}_indicadores.json")
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+
+
+def _validar_conceptos(it: dict, cat: dict, indicadores: dict | None, errores: list) -> None:
+    """Esquema de un ítem multifuente (``conceptos``), códigos BCRP en el catálogo, indicadores WB/FMI en la
+    instantánea de metadatos y cobertura temporal (catálogo) de los conceptos BCRP."""
+    iid = it["id"]
+    conceptos = it[CAMPO_CONCEPTOS]
+    if [list(c.get("codigos_aceptables") or []) for c in conceptos] != grupos_relevantes(it):
+        errores.append(f"{iid}: relevantes debe ser la lista de codigos_aceptables de cada concepto")
+    if int(it["n_series_min"]) != len(conceptos):
+        errores.append(f"{iid}: n_series_min != n.º de conceptos")
+    if list(it["principal_aceptable"]) != list(conceptos[0].get("codigos_aceptables") or []):
+        errores.append(f"{iid}: principal_aceptable debe ser los códigos del primer concepto")
+    if len(conceptos) >= 2 and it["nivel"] != "N6":
+        errores.append(f"{iid}: con >= 2 conceptos el nivel debe ser N6")
+    tipos = tipos_aceptables(it)
+    if tipos is not None and any(t not in TIPOS for t in tipos):
+        errores.append(f"{iid}: tipo_esperado inválido {it['tipo_esperado']}")
+    per = it["periodo_esperado"]
+    if per is not None and not all(RE_AAAAMM.match(str(per.get(k, ""))) for k in ("desde", "hasta")):
+        errores.append(f"{iid}: periodo_esperado no es AAAA-MM")
+        per = None
+    for k, c in enumerate(conceptos, start=1):
+        f = c.get("fuente_esperada")
+        if f not in FUENTES:
+            errores.append(f"{iid}: concepto {k}: fuente_esperada inválida {f}")
+            continue
+        if not str(c.get("concepto_esperado") or "").strip():
+            errores.append(f"{iid}: concepto {k}: falta concepto_esperado")
+        cods = list(c.get("codigos_aceptables") or [])
+        if not cods and not c.get("palabras_clave"):
+            errores.append(f"{iid}: concepto {k}: sin codigos_aceptables ni palabras_clave")
+        if f in ("MEF", "INEI") and cods:
+            errores.append(f"{iid}: concepto {k}: {f} se etiqueta por concepto (palabras_clave), sin códigos")
+        for cod in cods + list(c.get("alternativas_otras_fuentes") or []):
+            fc = fuente_de_codigo(cod)
+            if cod in cods and fc != f:
+                errores.append(f"{iid}: concepto {k}: {cod} no es de la fuente {f}")
+            if fc == "BCRP" and cod.split(":")[-1] not in cat:
+                errores.append(f"{iid}: código {cod} no existe en el catálogo")
+            elif fc in ("WB", "IMF"):
+                partes = cod.split(":")
+                if len(partes) != 3 or not re.fullmatch(r"[A-Z]{3}", partes[2]):
+                    errores.append(f"{iid}: código {cod} no tiene la forma FUENTE:INDICADOR:PAIS")
+                elif indicadores is None or partes[1] not in (indicadores.get(fc) or {}).get("indicadores", {}):
+                    errores.append(f"{iid}: indicador {partes[1]} no está en la instantánea de metadatos {fc}")
+            elif fc == "OTRA":
+                errores.append(f"{iid}: código {cod} sin fuente reconocida")
+        if f == "BCRP" and per is not None:
+            cubre = [x for x in cods if x in cat and cat[x]["ini"] and cat[x]["fin"]
+                     and cat[x]["ini"] <= per["desde"] and cat[x]["fin"] >= per["hasta"]]
+            if not cubre:
+                errores.append(f"{iid}: concepto {k}: ninguna serie BCRP cubre {per['desde']}–{per['hasta']}")
+
+
 def _mes_catalogo(txt: str, fin: bool) -> str | None:
     t = (txt or "").strip()
     m = re.fullmatch(r"([A-Za-z]{3})-(\d{4})", t)
@@ -199,11 +318,17 @@ def validar(items: list[dict], conjunto: str = CONJUNTO_DEFECTO) -> dict:
     if len(set(ids)) != len(ids):
         errores.append("ids duplicados")
 
+    indicadores = leer_indicadores(conjunto) if any(es_multifuente(i) for i in items) else None
     for it in items:
         iid = it.get("id")
         faltan = [c for c in CAMPOS if c not in it]
         if faltan:
             errores.append(f"{iid}: faltan campos {faltan}")
+            continue
+        if es_multifuente(it):
+            if it["nivel"] not in NIVELES:
+                errores.append(f"{iid}: nivel inválido {it['nivel']}")
+            _validar_conceptos(it, cat, indicadores, errores)
             continue
         if it["nivel"] not in NIVELES:
             errores.append(f"{iid}: nivel inválido {it['nivel']}")
@@ -345,6 +470,14 @@ def validar(items: list[dict], conjunto: str = CONJUNTO_DEFECTO) -> dict:
             "n": len(ordenados), "ids": [i["id"] for i in ordenados],
             "por_n_grupos": {str(k): sum(1 for i in ordenados if len(grupos_relevantes(i)) == k)
                              for k in sorted({len(grupos_relevantes(i)) for i in ordenados})}}
+    multi = [i for i in items if es_multifuente(i)]
+    if multi:
+        conceptos = [c for i in multi for c in i[CAMPO_CONCEPTOS]]
+        informe["subgrupo_multifuente"] = {
+            "n": len(multi), "n_conceptos": len(conceptos),
+            "conceptos_por_fuente": {f: sum(1 for c in conceptos if c["fuente_esperada"] == f) for f in FUENTES},
+            "items_que_combinan_fuentes": sum(1 for i in multi
+                                              if len({c["fuente_esperada"] for c in i[CAMPO_CONCEPTOS]}) >= 2)}
     return informe
 
 
@@ -353,7 +486,25 @@ def congelar(informe: dict, conjunto: str = CONJUNTO_DEFECTO) -> dict:
     sha = sha256_canonico(set_path)
     git = common.git_info()
     protocolo_extra: list[str] = []
-    if conjunto == "detalle_v5":
+    if conjunto == "multifuente_v1":
+        protocolo_extra = [
+            "Conjunto de PRUEBA (held-out) multifuente v1: preguntas de datos que requieren los proveedores nuevos "
+            "(Banco Mundial WDI, FMI DataMapper, MEF y INEI datos abiertos) o los combinan con BCRPData. Un grupo de "
+            "relevantes por concepto (campo conceptos: concepto_esperado, fuente_esperada, codigos_aceptables, "
+            "palabras_clave, alternativas_otras_fuentes).",
+            "WB/FMI: códigos con espacio de nombres FUENTE:INDICADOR:PAIS; indicadores verificados contra los metadatos "
+            "públicos (api.worldbank.org e imf.org/external/datamapper/api/v1/indicators, solo lectura; instantánea "
+            "sin valores en data/multifuente_v1_indicadores.json); en WB se comprobó además que haya datos en el "
+            "periodo pedido (solo conteos). FMI: solo metadatos (cobertura por país no verificada).",
+            "MEF/INEI: sus códigos aún no están definidos; se etiquetan por concepto: fuente esperada + palabras "
+            "clave (cada grupo debe aparecer en el código o la etiqueta de la serie). alternativas_otras_fuentes = "
+            "series de otra fuente que responden el concepto (acierto laxo, fuente incorrecta).",
+            "Similitud (difflib y Jaccard) < 0,70 frente a detalle_v1–v5 y al golden set v1; el golden set v2 y los "
+            "resultados *v2test* no se abrieron. Ninguna cifra en el conjunto.",
+            "Para no contaminarlo: no se comparte con quien implementa los proveedores, y se congela y confirma en git "
+            "ANTES de cualquier ejecución del sistema sobre él.",
+        ]
+    elif conjunto == "detalle_v5":
         protocolo_extra = [
             "Conjunto de PRUEBA (held-out) v5: 120 preguntas nuevas (20 por nivel, ids m*), redactadas cuando "
             "detalle_v1 a detalle_v4 ya eran conjuntos de desarrollo, con temas y redacción distintos (turismo y "
@@ -450,7 +601,11 @@ def congelar(informe: dict, conjunto: str = CONJUNTO_DEFECTO) -> dict:
                            "subgrupo_conocimiento": informe["subgrupo_conocimiento"]}
                           if "subgrupo_conocimiento" in informe else {}),
                        **({"subgrupo_simple": informe["subgrupo_simple"]} if "subgrupo_simple" in informe else {}),
-                       **({"subgrupo_orden": informe["subgrupo_orden"]} if "subgrupo_orden" in informe else {})},
+                       **({"subgrupo_orden": informe["subgrupo_orden"]} if "subgrupo_orden" in informe else {}),
+                       **({"subgrupo_multifuente": informe["subgrupo_multifuente"]}
+                          if "subgrupo_multifuente" in informe else {})},
+        **({"metadatos_indicadores_sha256": sha256_canonico(common.eval_path("data", f"{conjunto}_indicadores.json"))}
+           if "subgrupo_multifuente" in informe else {}),
         "protocolo": [
             "Preguntas redactadas por el autor del arnés (no copiadas de los golden sets); se verificó "
             "la similitud con el golden set v1 (umbrales de config.yaml). El golden set v2 no se abrió.",

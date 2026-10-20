@@ -1,0 +1,174 @@
+{
+ "descripcion": "Metadatos de indicadores consultados en solo lectura para etiquetar multifuente_v1 (sin valores).",
+ "fecha_consulta_utc": "2026-10-20T03:29:07+00:00",
+ "WB": {
+  "url": "https://api.worldbank.org/v2/indicator/<id>?format=json",
+  "indicadores": {
+   "BX.KLT.DINV.WD.GD.ZS": {
+    "nombre": "Foreign direct investment, net inflows (% of GDP)",
+    "fuente": "World Development Indicators"
+   },
+   "FP.CPI.TOTL.ZG": {
+    "nombre": "Inflation, consumer prices (annual %)",
+    "fuente": "World Development Indicators"
+   },
+   "GC.DOD.TOTL.GD.ZS": {
+    "nombre": "Central government debt, total (% of GDP)",
+    "fuente": "World Development Indicators"
+   },
+   "GC.TAX.TOTL.GD.ZS": {
+    "nombre": "Tax revenue (% of GDP)",
+    "fuente": "World Development Indicators"
+   },
+   "NE.EXP.GNFS.ZS": {
+    "nombre": "Exports of goods and services (% of GDP)",
+    "fuente": "World Development Indicators"
+   },
+   "NE.GDI.TOTL.ZS": {
+    "nombre": "Gross capital formation (% of GDP)",
+    "fuente": "World Development Indicators"
+   },
+   "NY.GDP.MKTP.CD": {
+    "nombre": "GDP (current US$)",
+    "fuente": "World Development Indicators"
+   },
+   "NY.GDP.MKTP.KD.ZG": {
+    "nombre": "GDP growth (annual %)",
+    "fuente": "World Development Indicators"
+   },
+   "NY.GDP.PCAP.KD": {
+    "nombre": "GDP per capita (constant 2015 US$)",
+    "fuente": "World Development Indicators"
+   },
+   "NY.GDP.PCAP.PP.KD": {
+    "nombre": "GDP per capita, PPP (constant 2021 international $)",
+    "fuente": "World Development Indicators"
+   },
+   "NY.GDS.TOTL.ZS": {
+    "nombre": "Gross domestic savings (% of GDP)",
+    "fuente": "World Development Indicators"
+   },
+   "SE.XPD.TOTL.GD.ZS": {
+    "nombre": "Government expenditure on education, total (% of GDP)",
+    "fuente": "World Development Indicators"
+   },
+   "SH.XPD.CHEX.GD.ZS": {
+    "nombre": "Current health expenditure (% of GDP)",
+    "fuente": "World Development Indicators"
+   },
+   "SI.POV.DDAY": {
+    "nombre": "Poverty headcount ratio at $3.00 a day (2021 PPP) (% of population)",
+    "fuente": "World Development Indicators"
+   },
+   "SI.POV.GINI": {
+    "nombre": "Gini index",
+    "fuente": "World Development Indicators"
+   },
+   "SI.POV.NAHC": {
+    "nombre": "Poverty headcount ratio at national poverty lines (% of population)",
+    "fuente": "World Development Indicators"
+   },
+   "SL.EMP.SELF.ZS": {
+    "nombre": "Self-employed, total (% of total employment) (modeled ILO estimate)",
+    "fuente": "World Development Indicators"
+   },
+   "SL.TLF.CACT.FE.ZS": {
+    "nombre": "Labor force participation rate, female (% of female population ages 15+) (modeled ILO estimate)",
+    "fuente": "World Development Indicators"
+   },
+   "SL.UEM.TOTL.ZS": {
+    "nombre": "Unemployment, total (% of total labor force) (modeled ILO estimate)",
+    "fuente": "World Development Indicators"
+   }
+  }
+ },
+ "IMF": {
+  "url": "https://www.imf.org/external/datamapper/api/v1/indicators",
+  "indicadores": {
+   "BCA_NGDPD": {
+    "nombre": "Current account balance, percent of GDP",
+    "unidad": "Percent of GDP",
+    "dataset": "WEO",
+    "fuente": "World Economic Outlook (October 2026)"
+   },
+   "GGXCNL_G01_GDP_PT": {
+    "nombre": "Net lending/borrowing (also referred as overall balance)",
+    "unidad": "% of GDP",
+    "dataset": "FM",
+    "fuente": "Fiscal Monitor (October 2026)"
+   },
+   "GGXCNL_NGDP": {
+    "nombre": "General government net lending/borrowing",
+    "unidad": "Percent of GDP",
+    "dataset": "WEO",
+    "fuente": "World Economic Outlook (October 2026)"
+   },
+   "GGXWDG_NGDP": {
+    "nombre": "General government gross debt",
+    "unidad": "Percent of GDP",
+    "dataset": "WEO",
+    "fuente": "World Economic Outlook (October 2026)"
+   },
+   "GG_DEBT_GDP": {
+    "nombre": "General Government Debt",
+    "unidad": "Percent of GDP",
+    "dataset": "GDD",
+    "fuente": "Global Debt Database (Sep 2025)"
+   },
+   "HH_ALL": {
+    "nombre": "Household debt, all instruments",
+    "unidad": "Percent of GDP",
+    "dataset": "GDD",
+    "fuente": "Global Debt Database (Sep 2025)"
+   },
+   "HH_LS": {
+    "nombre": "Household debt, loans and debt securities",
+    "unidad": "Percent of GDP",
+    "dataset": "GDD",
+    "fuente": "Global Debt Database (Sep 2025)"
+   },
+   "LUR": {
+    "nombre": "Unemployment rate",
+    "unidad": "Percent",
+    "dataset": "WEO",
+    "fuente": "World Economic Outlook (October 2026)"
+   },
+   "NGDPD": {
+    "nombre": "GDP, current prices",
+    "unidad": "Billions of U.S. dollars",
+    "dataset": "WEO",
+    "fuente": "World Economic Outlook (October 2026)"
+   },
+   "NGDPDPC": {
+    "nombre": "GDP per capita, current prices",
+    "unidad": "U.S. dollars per capita",
+    "dataset": "WEO",
+    "fuente": "World Economic Outlook (October 2026)"
+   },
+   "NGDP_RPCH": {
+    "nombre": "Real GDP growth",
+    "unidad": "Annual percent change",
+    "dataset": "WEO",
+    "fuente": "World Economic Outlook (October 2026)"
+   },
+   "PCPIEPCH": {
+    "nombre": "Inflation rate, end of period consumer prices",
+    "unidad": "Annual percent change",
+    "dataset": "WEO",
+    "fuente": "World Economic Outlook (October 2026)"
+   },
+   "PCPIPCH": {
+    "nombre": "Inflation rate, average consumer prices",
+    "unidad": "Annual percent change",
+    "dataset": "WEO",
+    "fuente": "World Economic Outlook (October 2026)"
+   },
+   "PPPPC": {
+    "nombre": "GDP per capita, current prices",
+    "unidad": "Purchasing power parity; international dollars per capita",
+    "dataset": "WEO",
+    "fuente": "World Economic Outlook (October 2026)"
+   }
+  }
+ }
+}

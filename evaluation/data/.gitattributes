@@ -11,3 +11,6 @@ detalle_v5.jsonl text eol=lf
 detalle_v5.manifest.json text eol=lf
 porque_v1.jsonl text eol=lf
 porque_v1.manifest.json text eol=lf
+multifuente_v1.jsonl text eol=lf
+multifuente_v1.manifest.json text eol=lf
+multifuente_v1_indicadores.json text eol=lf
