@@ -226,11 +226,21 @@ def factor_temporal(ps: Optional[str], pe: Optional[str], desde: str, hasta: str
 
 
 def temas_por_serie(config: dict) -> dict[str, list[str]]:
-    """``{nombre de la serie documental: [temas normalizados]}`` desde la configuración."""
-    return {
+    """``{nombre de la serie documental: [temas normalizados]}`` desde la configuración
+    (fuentes descargadas y tipos de la carpeta de entrada; un tipo sin ``temas`` hereda
+    los de la fuente con su mismo nombre)."""
+    out = {
         f.get("nombre", ""): [_norm(t) for t in f.get("temas", []) if _norm(t)]
         for f in config.get("fuentes", [])
     }
+    entrada = config.get("entrada") or {}
+    for t in [*entrada.get("tipos", []), *([entrada["otro"]] if entrada.get("otro") else [])]:
+        name = t.get("nombre", "")
+        if "temas" in t:
+            out[name] = [_norm(x) for x in t["temas"] if _norm(x)]
+        else:
+            out.setdefault(name, [])
+    return out
 
 
 def factores_tematicos(texto_tema: str, temas: dict[str, list[str]]) -> dict[str, float]:

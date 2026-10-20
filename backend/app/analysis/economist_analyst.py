@@ -666,6 +666,7 @@ _DOC_TYPE_LABEL = {
     "programa_monetario": "Nota del Programa Monetario",
     "glosario": "Glosario BCRP",
     "inei_tecnico": "Informe técnico INEI",
+    "otro": "Documento oficial",
 }
 
 

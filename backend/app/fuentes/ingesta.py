@@ -176,7 +176,17 @@ def estado_publico() -> dict:
             "fuentes": manifest.get("fuentes", {}),
             "actualizado": manifest.get("actualizado"),
         },
+        "entrada": _estado_entrada(),
     }
+
+
+def _estado_entrada() -> dict:
+    try:
+        from app.fuentes.entrada import estado_entrada
+
+        return estado_entrada((_ESTADO.get("ultima") or {}).get("entrada") or {})
+    except Exception as exc:  # el estado nunca debe fallar por la carpeta
+        return {"error": f"{type(exc).__name__}: {exc}"}
 
 
 # ---------------------------------------------------------------------------
@@ -243,7 +253,11 @@ class _Procesado:
 
 def procesar_pdf(path: Path, descartar: list[str]) -> _Procesado:
     """PDF → páginas limpias y saneadas → fragmentos (CPU: se llama en un hilo)."""
-    raw = T.extraer_paginas_pdf(path)
+    return procesar_paginas(T.extraer_paginas_pdf(path), descartar)
+
+
+def procesar_paginas(raw: list[str], descartar: list[str]) -> _Procesado:
+    """Texto crudo por página → páginas limpias y saneadas → fragmentos."""
     pages = T.limpiar_paginas(raw, descartar=descartar)
     saneadas = [T.sanear(p) for p in pages]
     frags = T.fragmentar([s for s, _ in saneadas])
@@ -372,6 +386,9 @@ class Ejecucion:
     forzar: bool = False  # reprocesar aunque la URL y el sha256 ya estén indexados
     peticiones: int = 0
     mb_descargados: float = 0.0
+    # Carpeta de entrada: {"procesados": [...], "duplicados": [...], "rechazados": [...],
+    # "pendientes": [...]} (ver app.fuentes.entrada).
+    entrada: dict = field(default_factory=dict)
     duracion_s: float = 0.0
 
     def resumen(self) -> str:
@@ -501,22 +518,30 @@ async def _procesar_candidato(
         doc.estado = "sin_texto"
         return doc
 
-    textos = [texto_para_embedding(doc, f) for f in proc.fragmentos]
+    await embeber_e_indexar(doc, proc.fragmentos, run)
+    return doc
+
+
+async def embeber_e_indexar(doc: DocumentoFuente, fragmentos: list[T.Fragmento], run: "Ejecucion") -> None:
+    """Embebe e indexa los fragmentos si caben en el tope de costo de la ejecución.
+
+    Deja ``doc.estado`` en «indexado» o en «pendiente_presupuesto» (sin gastar nada).
+    """
+    textos = [texto_para_embedding(doc, f) for f in fragmentos]
     estimado = sum(T.estimar_tokens(t) for t in textos)
     precio = usd_por_millon_tokens() / 1e6
     if run.costo_usd + estimado * precio > run.tope_usd:
         run.presupuesto_agotado = True
         doc.estado = "pendiente_presupuesto"
-        return doc
+        return
     vectores, tokens = await _embeber(textos)
     run.tokens += tokens
     run.costo_usd += tokens * precio
-    await _guardar_fragmentos(doc, proc.fragmentos, vectores)
-    doc.fragmentos, doc.tokens = len(proc.fragmentos), tokens
+    await _guardar_fragmentos(doc, fragmentos, vectores)
+    doc.fragmentos, doc.tokens = len(fragmentos), tokens
     doc.estado, doc.indexado_en = "indexado", _ahora()
     run.nuevos.append({"doc_id": doc.doc_id, "titulo": doc.titulo, "fuente_id": doc.fuente_id,
                        "periodo": doc.periodo_fin, "fragmentos": doc.fragmentos})
-    return doc
 
 
 async def ejecutar_ingesta(
@@ -621,6 +646,15 @@ async def _ejecutar(run: Ejecucion, *, solo: Optional[list[str]], config: Option
             }
         run.peticiones = cli.peticiones
         run.mb_descargados = round(cli.bytes_descargados / (1024 * 1024), 2)
+    if not solo or "entrada" in solo:
+        # Carpeta de entrada: PDF descargados a mano (p. ej. del BCRP, que bloquea la
+        # descarga automática). Ver app.fuentes.entrada.
+        from app.fuentes.entrada import procesar_entrada
+
+        try:
+            cambios = await procesar_entrada(run, cfg, indexados, previos) or cambios
+        except Exception as exc:
+            run.errores.append(f"entrada: {type(exc).__name__}: {exc}")
     manifest["documentos"] = list(previos.values())
     guardar_manifest(manifest)
     if cambios:
