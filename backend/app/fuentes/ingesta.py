@@ -595,7 +595,8 @@ async def _ejecutar(run: Ejecucion, *, solo: Optional[list[str]], config: Option
                 previos[doc.pagina] = asdict(doc)
                 manifest["documentos"] = list(previos.values())
                 guardar_manifest(manifest)  # tras cada documento: una caída no pierde lo hecho
-            manifest.setdefault("fuentes", {})[fuente["id"]] = {
+        for fid, info in run.fuentes.items():
+            manifest.setdefault("fuentes", {})[fid] = {
                 k: info.get(k) for k in ("estado", "detalle", "candidatos", "revisado") if info.get(k) is not None
             }
         run.peticiones = cli.peticiones

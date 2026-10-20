@@ -143,7 +143,9 @@ def sanear(text: str) -> tuple[str, int]:
     t = _BRACKET_NUM_RE.sub(lambda m: f"({m.group(1).strip()})", t)
     n = 0
     out: list[str] = []
-    for sent in dividir_oraciones(t):
+    # Corte por cualquier fin de oración (también ante minúscula): una orden pegada a
+    # una oración legítima no debe arrastrarla ni esconderse en ella.
+    for sent in (x.strip() for x in re.split(r"(?<=[.!?…:;])\s+", t) if x.strip()):
         if _INJECTION_RE.search(_sin_tildes(sent)) or _INJECTION_RE.search(sent):
             n += 1
             if not out or out[-1] != OMITIDO:

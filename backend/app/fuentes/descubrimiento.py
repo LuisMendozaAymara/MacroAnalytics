@@ -167,9 +167,14 @@ def fecha_desde_url(url: str) -> Optional[str]:
     m = re.search(r"(20\d{2})-(\d{2})-(\d{2})", url)
     if m:
         return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
-    meses = meses_mencionados(re.sub(r"[/_.-]", " ", urlsplit(url).path))
+    path = re.sub(r"[/_.-]", " ", urlsplit(url).path)
+    meses = meses_mencionados(path)
     if meses:
         return f"{meses[-1]}-01"
+    # «/2024/setiembre/»: año antes del mes.
+    m = re.search(r"\b(20\d{2})\s+([a-z]+)\b", _norm(path))
+    if m and meses_mencionados(f"{m.group(2)} {m.group(1)}"):
+        return f"{meses_mencionados(f'{m.group(2)} {m.group(1)}')[0]}-01"
     return None
 
 
