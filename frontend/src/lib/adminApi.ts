@@ -202,6 +202,50 @@ export async function triggerAdminReindex(force = false) {
   })
 }
 
+/** Una ejecución de la ingesta de documentos oficiales (BCRP/INEI). */
+export interface DocIngestRun {
+  motivo: string
+  inicio: string
+  fin: string | null
+  ok: boolean
+  fuentes: Record<
+    string,
+    { estado: string; detalle?: string; candidatos: number; nuevos: number; ya_indexados: number; errores: number }
+  >
+  nuevos: { doc_id: string; titulo: string; fuente_id: string; periodo: string | null; fragmentos: number }[]
+  errores: string[]
+  tokens: number
+  costo_usd: number
+  tope_usd: number
+  presupuesto_agotado: boolean
+  peticiones: number
+  mb_descargados: number
+  duracion_s: number
+}
+
+export interface DocIngestStatus {
+  en_curso: boolean
+  inicio_actual: string | null
+  ultima: DocIngestRun | null
+  proxima: string | null
+  intervalo_horas: number
+  max_usd_por_ejecucion: number
+  manifiesto: {
+    documentos: number
+    por_estado: Record<string, number>
+    fuentes: Record<string, { estado?: string; detalle?: string; candidatos?: number; revisado?: string }>
+    actualizado: string | null
+  }
+}
+
+export async function fetchDocIngestStatus(): Promise<DocIngestStatus> {
+  return adminFetch('/admin/fuentes/estado')
+}
+
+export async function triggerDocIngest(): Promise<{ started: boolean; estado: DocIngestStatus }> {
+  return adminFetch('/admin/fuentes/actualizar', { method: 'POST' })
+}
+
 export async function fetchAdminUsage(limit = 20): Promise<Record<string, unknown>> {
   return adminFetch(`/admin/usage?limit=${limit}`)
 }

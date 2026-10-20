@@ -193,9 +193,27 @@ export interface WebContextSnippet {
 /** Documento del CONTEXTO DOCUMENTAL citado en el informe como [n]. */
 export interface ReportSourceItem {
   n: number
-  doc_type: 'glossary' | 'methodology' | 'series' | string
+  doc_type:
+    | 'glossary'
+    | 'methodology'
+    | 'series'
+    | 'reporte_inflacion'
+    | 'programa_monetario'
+    | 'glosario'
+    | 'inei_tecnico'
+    | string
   ref_id: string
   title: string
+  /** Institución o procedencia (BCRP, INEI, catálogo de series, redacción propia). */
+  source?: string
+  /** Fecha de publicación (YYYY-MM-DD) de un documento oficial. */
+  date?: string | null
+  /** Período que analiza el documento («setiembre 2026»). */
+  period?: string | null
+  /** Página(s) del fragmento citado («4» o «4-5»). */
+  page?: string | null
+  /** Enlace al documento (con #page=N para los PDF). */
+  url?: string | null
 }
 
 export interface ReportChecks {
@@ -206,6 +224,10 @@ export interface ReportChecks {
   missing_series: string[]
   citations: number[]
   invalid_citations: number[]
+  /** Verificación de cifras citadas (solo cuando el informe recibió documentos). */
+  citation_numbers_ok?: boolean
+  unsupported_numbers?: { cifra: string; citas: number[]; oracion: string }[]
+  uncited_doc_numbers?: { cifra: string; oracion: string }[]
   warnings: string[]
 }
 

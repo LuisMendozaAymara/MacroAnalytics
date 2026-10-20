@@ -30,6 +30,27 @@ const REPORT_SOURCE_KIND: Record<string, string> = {
   glossary: 'Glosario',
   methodology: 'Nota metodológica',
   series: 'Serie BCRP',
+  reporte_inflacion: 'Reporte de Inflación',
+  programa_monetario: 'Programa Monetario',
+  glosario: 'Glosario BCRP',
+  inei_tecnico: 'Informe técnico INEI',
+}
+
+/** «2026-10-15» → «15/10/2026» (vacío si no hay fecha). */
+function formatSourceDate(date?: string | null): string {
+  const m = date?.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : ''
+}
+
+/** Solo enlaces http(s) a dominios oficiales del Estado peruano. */
+function safeSourceUrl(url?: string | null): string | null {
+  if (!url) return null
+  try {
+    const u = new URL(url)
+    return u.protocol === 'https:' && /(^|\.)gob\.pe$/.test(u.hostname) ? u.toString() : null
+  } catch {
+    return null
+  }
 }
 
 /** Fuentes [n] del informe, ordenadas por número (vacío si la API no las envía). */
@@ -240,24 +261,47 @@ export default function AnalystReport({ response, main }: Props) {
           onToggle={() => setReportSourcesOpen(o => !o)}
         >
             <ol className="px-3 pb-3 space-y-1.5 border-t border-bcrp-dark-border/50">
-              {reportSources.map(src => (
-                <li
-                  key={`${src.n}-${src.doc_type}-${src.ref_id}`}
-                  id={`fuente-informe-${src.n}`}
-                  className="pt-1.5 first:pt-2.5 flex items-baseline gap-2 text-[12px] leading-snug"
-                >
-                  <span className="font-mono text-[11px] text-bcrp-blue shrink-0">[{src.n}]</span>
-                  <span className="text-bcrp-dark-text">
-                    <span className="text-bcrp-dark-subtle">
-                      {REPORT_SOURCE_KIND[src.doc_type] ?? 'Documento'} ·{' '}
+              {reportSources.map(src => {
+                const url = safeSourceUrl(src.url)
+                const details = [
+                  src.source,
+                  src.period ? `analiza ${src.period}` : '',
+                  formatSourceDate(src.date) ? `publicado ${formatSourceDate(src.date)}` : '',
+                  src.page ? `pág. ${src.page}` : '',
+                ].filter(Boolean)
+                return (
+                  <li
+                    key={`${src.n}-${src.doc_type}-${src.ref_id}`}
+                    id={`fuente-informe-${src.n}`}
+                    className="pt-1.5 first:pt-2.5 flex items-baseline gap-2 text-[12px] leading-snug"
+                  >
+                    <span className="font-mono text-[11px] text-bcrp-blue shrink-0">[{src.n}]</span>
+                    <span className="text-bcrp-dark-text min-w-0 break-words">
+                      <span className="text-bcrp-dark-subtle">
+                        {REPORT_SOURCE_KIND[src.doc_type] ?? 'Documento'} ·{' '}
+                      </span>
+                      {url ? (
+                        <a
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-bcrp-teal hover:underline"
+                        >
+                          {src.title || src.ref_id}
+                        </a>
+                      ) : (
+                        src.title || src.ref_id
+                      )}
+                      {src.doc_type === 'series' && src.ref_id && (
+                        <span className="font-mono text-[11px] text-bcrp-dark-subtle"> ({src.ref_id})</span>
+                      )}
+                      {details.length > 0 && (
+                        <span className="block text-[11px] text-bcrp-dark-subtle">{details.join(' · ')}</span>
+                      )}
                     </span>
-                    {src.title || src.ref_id}
-                    {src.doc_type === 'series' && src.ref_id && (
-                      <span className="font-mono text-[11px] text-bcrp-dark-subtle"> ({src.ref_id})</span>
-                    )}
-                  </span>
-                </li>
-              ))}
+                  </li>
+                )
+              })}
             </ol>
         </Disclosure>
       )}
