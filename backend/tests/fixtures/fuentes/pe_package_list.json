@@ -1,0 +1,15 @@
+{
+ "help": "Return a list of the names of the site's datasets (packages).\n\n :param limit: if given, the list of datasets will be broken into pages of\n at most ``limit`` datasets per page and only one page will be returned\n at a time (optional)\n :type limit: int\n :param offset: when ``limit`` is given, the offset to start returning packages from\n :type offset: int\n\n :rtype: list of strings\n\n",
+ "success": true,
+ "result": [
+  "código-de-ubicación-geográfica-en-el-perú-instituto-nacional-de-estadística-e-informática",
+  "encuesta-nacional-de-hogares-enaho-2018-instituto-nacional-de-estadística-e-informática-inei",
+  "encuesta-nacional-de-hogares-enaho-2019-instituto-nacional-de-estadística-e-informática-inei",
+  "encuesta-económica-anual-eea-2017-instituto-nacional-de-estadística-e-informática-inei",
+  "encuesta-económica-anual-eea-2018-instituto-nacional-de-estadística-e-informática-inei",
+  "encuesta-nacional-de-programas-presupuestales-enapres-2018-instituto-nacional-de-estadística",
+  "deudas-por-tributos-municipalidad-distrital-de-san-miguel",
+  "ingreso-por-deudas-de-papeletas-mps",
+  "instrumentos-de-deuda-de-corto-plazo"
+ ]
+}

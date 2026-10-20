@@ -140,6 +140,21 @@ def next_run_iso(state: Optional[dict] = None) -> Optional[str]:
 # ---------------------------------------------------------------------------
 
 
+def within_budget(docs: list[dict], max_usd: float) -> tuple[list[dict], float]:
+    """Fichas que caben en el tope de costo de embeddings (en orden) y sus tokens estimados
+    (~4 caracteres por token). Lo que no cabe queda pendiente para la siguiente corrida."""
+    budget_tokens = max(0.0, max_usd) / EMBED_USD_PER_MTOK * 1e6
+    chosen: list[dict] = []
+    tokens = 0.0
+    for d in docs:
+        t = len(d["content"]) / 4 + 8
+        if tokens + t > budget_tokens:
+            break
+        chosen.append(d)
+        tokens += t
+    return chosen, tokens
+
+
 async def _dense_index(docs: list[dict], max_usd: float) -> dict:
     """Embebe solo las fichas nuevas o cambiadas (por hash) hasta ``max_usd``; borra las
     de indicadores que ya no existen. Devuelve estadísticas y el costo estimado."""
@@ -170,14 +185,7 @@ async def _dense_index(docs: list[dict], max_usd: float) -> dict:
                 RagDocument.doc_type == "series_ext", RagDocument.ref_id.in_(removed)))
         out["eliminados"] = len(removed)
     changed = [d for d in docs if existing.get(d["ref_id"]) != rag._content_hash(d["content"])]
-    budget_tokens = max_usd / EMBED_USD_PER_MTOK * 1e6
-    chosen, tokens = [], 0.0
-    for d in changed:
-        t = len(d["content"]) / 4 + 8
-        if tokens + t > budget_tokens:
-            break
-        chosen.append(d)
-        tokens += t
+    chosen, tokens = within_budget(changed, max_usd)
     out["pendientes"] = len(changed) - len(chosen)
     if chosen:
         stats = await rag.index_documents([dict(d) for d in chosen])

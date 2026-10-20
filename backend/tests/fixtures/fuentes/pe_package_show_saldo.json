@@ -1,0 +1,75 @@
+{
+ "help": "Return the metadata of a dataset (package) and its resources. :param id: the id or name of the dataset :type id: string",
+ "success": true,
+ "result": [
+  {
+   "id": "2972714b-b768-43d1-a457-7e9127c8bcb2",
+   "name": "servicio-de-deuda-saldo-adeudado",
+   "title": "Servicio de deuda - Saldo adeudado",
+   "maintainer": "Plataforma Nacional de Datos Abiertos ",
+   "maintainer_email": "gmaquera@pcm.gob.pe",
+   "notes": "<p>Saldo Adeudado de una Operación de Endeudamiento Público.</p>\n",
+   "url": "https://www.datosabiertos.gob.pe/dataset/servicio-de-deuda-saldo-adeudado",
+   "state": "Active",
+   "private": true,
+   "revision_timestamp": "Dom, 10/15/2023 - 21:45",
+   "metadata_created": "Dom, 10/15/2023 - 21:43",
+   "metadata_modified": "Dom, 10/15/2023 - 21:45",
+   "creator_user_id": "237d5bb4-c0e1-4306-bb57-c6eb8010f843",
+   "type": "Dataset",
+   "resources": [
+    {
+     "id": "40237130-9059-445b-abb3-2154abafe8c9",
+     "revision_id": "",
+     "url": "https://fs.datosabiertos.mef.gob.pe/datastorefiles/DATA_DGTP_ADEUDADO.csv",
+     "description": "<p>Monto desembolsado y pendiente de cancelación de un crédito, bono o cualquier otra modalidad de deuda; incluye los intereses vencidos y no atendidos.</p>\n",
+     "format": "url",
+     "state": "Active",
+     "revision_timestamp": "Dom, 10/15/2023 - 21:45",
+     "name": "DATA_DGTP_ADEUDADO.csv",
+     "mimetype": "url",
+     "size": "",
+     "created": "Dom, 10/15/2023 - 21:45",
+     "resource_group_id": "395e2e75-cff9-43e4-9338-9a7bbdd08d2a",
+     "last_modified": "Date changed  Dom, 10/15/2023 - 21:45"
+    },
+    {
+     "id": "64d98dcc-e735-41fd-9dd7-5cc1dbab754e",
+     "revision_id": "",
+     "url": "https://fs.datosabiertos.mef.gob.pe/datastorefiles/DATA_DGTP_ADEUDADO_Diccionario.csv",
+     "description": "<p>Diccionario de datos.</p>\n",
+     "format": "url",
+     "state": "Active",
+     "revision_timestamp": "Dom, 10/15/2023 - 21:45",
+     "name": "DATA_DGTP_ADEUDADO_Diccionario.csv",
+     "mimetype": "url",
+     "size": "",
+     "created": "Dom, 10/15/2023 - 21:45",
+     "resource_group_id": "395e2e75-cff9-43e4-9338-9a7bbdd08d2a",
+     "last_modified": "Date changed  Dom, 10/15/2023 - 21:45"
+    }
+   ],
+   "tags": [
+    {
+     "id": "50721b16-0dfa-4664-bd2d-a7f624cd1124",
+     "vocabulary_id": "2",
+     "name": "Deuda Pública"
+    },
+    {
+     "id": "c15aa624-a75e-44af-abb0-b5cb53c114e1",
+     "vocabulary_id": "2",
+     "name": "Endeudamiento"
+    }
+   ],
+   "groups": [
+    {
+     "description": "<p>Ministerio de Economía y Finanzas - MEF</p>\n",
+     "id": "395e2e75-cff9-43e4-9338-9a7bbdd08d2a",
+     "image_display_url": "",
+     "title": "Ministerio de Economía y Finanzas - MEF",
+     "name": "group/ministerio-de-economía-y-finanzas-mef"
+    }
+   ]
+  }
+ ]
+}

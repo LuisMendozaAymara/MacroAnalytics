@@ -1,0 +1,13 @@
+{
+ "countries": {
+  "CHL": {
+   "label": "Chile"
+  },
+  "PER": {
+   "label": "Peru"
+  },
+  "USA": {
+   "label": "United States"
+  }
+ }
+}

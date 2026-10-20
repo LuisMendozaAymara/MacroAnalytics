@@ -55,10 +55,10 @@ def _read_json(path: Path) -> Optional[dict]:
         return None
 
 
-def _newest(name: str) -> Optional[dict]:
+def _newest(name: str, *, seed_only: bool = False) -> Optional[dict]:
     """El JSON más reciente entre la caché de actualizaciones y la semilla versionada."""
     best: Optional[dict] = None
-    for base in (CACHE_DIR, SEED_DIR):
+    for base in ((SEED_DIR,) if seed_only else (CACHE_DIR, SEED_DIR)):
         data = _read_json(base / name)
         if data is None:
             continue
@@ -390,7 +390,9 @@ _catalog: Optional[ExternalCatalog] = None
 _catalog_lock = threading.Lock()
 
 
-def load_external_catalog() -> ExternalCatalog:
+def load_external_catalog(*, seed_only: bool = False) -> ExternalCatalog:
+    """Catálogo externo desde los JSON (``seed_only``: solo la semilla versionada, p. ej. en
+    las pruebas, para que una actualización local no cambie los resultados)."""
     indicators: list[ExternalIndicator] = []
     generated: dict[str, str] = {}
     cfg = load_config()
@@ -398,7 +400,7 @@ def load_external_catalog() -> ExternalCatalog:
         pkey = {"WB": "worldbank", "IMF": "imf", "MEF": "mef", "INEI": "inei"}[provider]
         if (cfg.get(pkey) or {}).get("habilitado") is False:
             continue
-        data = _newest(fname)
+        data = _newest(fname, seed_only=seed_only)
         if not data:
             continue
         generated[provider] = str(data.get("generado", ""))
@@ -407,7 +409,7 @@ def load_external_catalog() -> ExternalCatalog:
                 indicators.append(ExternalIndicator.from_dict(raw))
             except TypeError:
                 continue
-    countries = (_newest(COUNTRIES_FILE) or {}).get("paises") or {}
+    countries = (_newest(COUNTRIES_FILE, seed_only=seed_only) or {}).get("paises") or {}
     return ExternalCatalog(indicators, countries, generated)
 
 

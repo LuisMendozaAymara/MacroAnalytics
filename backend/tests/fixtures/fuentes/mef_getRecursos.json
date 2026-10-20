@@ -1,0 +1,25 @@
+{
+ "countTotal": "2",
+ "datasets": [
+  {
+   "dataset": "Índices Soberanos",
+   "dataset_id": "indices-soberanos",
+   "description": "Información diaria del Índice Soberano Nominal y VAC del Tesoro Público, entre los años 2012 y 2024.",
+   "formats": "CSV",
+   "orden": "1",
+   "tags": "Índice Soberano,Tesoro Público,VAC"
+  },
+  {
+   "dataset": "Servicio de deuda - Saldo adeudado",
+   "dataset_id": "servicio-de-deuda-saldo-adeudado",
+   "description": "Saldo Adeudado de una Operación de Endeudamiento Público.",
+   "formats": "CSV",
+   "orden": "5",
+   "tags": "Deuda Pública,Endeudamiento"
+  }
+ ],
+ "oCod": "200",
+ "page": 1,
+ "pagesCount": 1,
+ "status": "0000"
+}
