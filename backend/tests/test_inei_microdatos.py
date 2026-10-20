@@ -486,6 +486,22 @@ def test_cliente_secuencial_con_pausa_minima_y_codificacion():
     assert encode_form({"_cmbEncuesta": "EPEN – CIUDADES"}, "cp1252") == b"_cmbEncuesta=EPEN%20%96%20CIUDADES"
 
 
+def test_asistente_consulta_el_catalogo_de_encuestas_solo_si_se_pregunta(monkeypatch):
+    from app.analysis import assistant, rag
+
+    pedidos: list[list[str]] = []
+
+    async def fake_retrieve(question, *, k, doc_types, return_metrics):
+        pedidos.append(list(doc_types))
+        return [], {"embed_ms": 0, "search_ms": 0}
+
+    monkeypatch.setattr(rag, "retrieve", fake_retrieve)
+    monkeypatch.setattr(rag, "is_rag_available", lambda: True)
+    _run(assistant.answer_question("¿Qué encuestas del INEI hay sobre empleo?"))
+    _run(assistant.answer_question("¿Qué es la inflación?"))
+    assert "series_ext" in pedidos[0] and "series_ext" not in pedidos[1]
+
+
 def test_lectura_del_selector_real():
     html = CONSULTA
     rules = C.load()["reglas"]

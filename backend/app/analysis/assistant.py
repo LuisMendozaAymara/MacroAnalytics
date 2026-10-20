@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 
 from app.nlq.llm_orchestrator import get_openai_client, is_openai_available
 
@@ -33,6 +34,11 @@ Reglas:
 - No cites números concretos de coyuntura que no estén en el contexto.
 - Cuando sea útil, menciona qué serie o indicador del BCRP permite analizar el tema.
 """
+
+
+_SURVEY_RE = re.compile(
+    r"\b(encuestas?|microdatos?|enaho|epen|endes|enapres|renamu|cenagro|censos?|inei)\b", re.IGNORECASE
+)
 
 
 def _fallback_answer(docs: list[dict]) -> str:
@@ -71,9 +77,15 @@ async def answer_question(
     import time
     from app.admin.rag_log import save_rag_log, docs_to_context
 
+    doc_types = ["glossary", "methodology", "series"]
+    if _SURVEY_RE.search(question or ""):
+        # «¿Qué encuestas del INEI hay sobre…?»: fichas del catálogo de MICRODATOS (una por
+        # encuesta) e indicadores calculados desde ellas (``series_ext``). Solo para estas
+        # preguntas: el resto de respuestas del asistente no cambia.
+        doc_types.append("series_ext")
     try:
         docs, metrics = await retrieve(
-            question, k=k, doc_types=["glossary", "methodology", "series"], return_metrics=True
+            question, k=k, doc_types=doc_types, return_metrics=True
         )
     except Exception as exc:
         # Proveedor de embeddings o BD caídos: respuesta local en vez de HTTP 500 (RNF03).
