@@ -462,3 +462,138 @@ def test_detalle_v5_congelado_subgrupos_validos():
     inf = vd.validar(items, "detalle_v5")
     assert inf["errores"] == []
     assert all(v < 0.70 for v in inf["similitud_maxima_con_golden_v1"].values())
+
+
+# ---------------------------------------------------------------------------
+# Compatibilidad: las corridas guardadas de detalle_v1–v5 se regeneran igual tras la extensión multifuente
+# ---------------------------------------------------------------------------
+
+# Originales de detalle_v1 medidos con el instrumento 1 y un markdown anterior (sustituidos por sus
+# «_reverificado»): sus banderas se reproducen, pero no su .md ni sus agregados (ya no coincidían antes).
+_V1_ORIGINALES = {"detalle_v1_antes_20261017-232537_02d9fcf", "detalle_v1_despues_20261018-001840_eb051b5",
+                  "detalle_v1_comparacion_antes_vs_despues_20261018-001856_eb051b5"}
+
+
+def test_corridas_guardadas_v1_v5_se_regeneran_identicas():
+    from run_detalle import agregar
+
+    archivos = sorted(RESULTADOS.glob("detalle_v*.json"))
+    assert len(archivos) >= 30
+    for p in archivos:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        d = doc["resultados"]
+        if "registros" not in d:
+            if p.stem not in _V1_ORIGINALES:
+                assert markdown_comparacion(d) == p.with_suffix(".md").read_text(encoding="utf-8"), p.name
+            continue
+        conj = Path(d["conjunto"]["ruta"]).stem
+        items = {i["id"]: i for i in vd.cargar_conjunto(vd.rutas_conjunto(conj)[0])}
+        for r in d["registros"]:
+            assert evaluar_item(items[r["id"]], r) == r["banderas"], (p.name, r["id"])
+            assert "multifuente" not in r
+        if p.stem not in _V1_ORIGINALES:
+            assert agregar(d["registros"], 10000, 42) == d["agregados"], p.name
+            assert markdown_resumen(doc, p.name) == p.with_suffix(".md").read_text(encoding="utf-8"), p.name
+
+
+# ---------------------------------------------------------------------------
+# Multifuente: fuente esperada por concepto y códigos con espacio de nombres
+# ---------------------------------------------------------------------------
+
+from run_detalle import agregar_multifuente, banderas_multifuente, etiquetas_por_codigo  # noqa: E402
+
+_CONCEPTOS = [
+    {"concepto_esperado": "PBI per cápita Perú", "fuente_esperada": "WB", "codigos_aceptables": ["WB:NY.GDP.PCAP.KD:PER"],
+     "palabras_clave": [], "alternativas_otras_fuentes": ["IMF:NGDPDPC:PER"]},
+    {"concepto_esperado": "Deuda pública MEF", "fuente_esperada": "MEF", "codigos_aceptables": [],
+     "palabras_clave": [["deuda"], ["public"]], "alternativas_otras_fuentes": ["PN03371FQ"]},
+    {"concepto_esperado": "Tasa de referencia", "fuente_esperada": "BCRP", "codigos_aceptables": ["PD04722MM"],
+     "palabras_clave": [], "alternativas_otras_fuentes": []},
+]
+
+
+def _item_mf():
+    return {"id": "f9", "nivel": "N6", "relevantes": [c["codigos_aceptables"] for c in _CONCEPTOS],
+            "principal_aceptable": ["WB:NY.GDP.PCAP.KD:PER"], "periodo_esperado": None, "tipo_esperado": "comparison",
+            "n_series_min": 3, "conceptos": _CONCEPTOS}
+
+
+def test_fuente_y_coincidencia_de_codigos():
+    assert vd.fuente_de_codigo("WB:NY.GDP.PCAP.KD:PER") == "WB"
+    assert vd.fuente_de_codigo("imf:NGDP_RPCH:PER") == "IMF"
+    assert vd.fuente_de_codigo("PN01273PM") == "BCRP" and vd.fuente_de_codigo("BCRP:PN01273PM") == "BCRP"
+    assert vd.fuente_de_codigo("MEF:deuda_spnf") == "MEF" and vd.fuente_de_codigo("xyz") == "OTRA"
+    assert vd.coincide_codigo("WB:PER:NY.GDP.PCAP.KD", "WB:NY.GDP.PCAP.KD:PER")       # otro orden
+    assert not vd.coincide_codigo("WB:NY.GDP.PCAP.KD:CHL", "WB:NY.GDP.PCAP.KD:PER")   # otro país
+    assert not vd.coincide_codigo("IMF:NY.GDP.PCAP.KD:PER", "WB:NY.GDP.PCAP.KD:PER")  # otra fuente
+    assert vd.coincide_codigo("BCRP:PD04722MM", "PD04722MM")
+    mef = _CONCEPTOS[1]
+    assert vd.coincide_concepto(mef, "MEF:saldo_deuda", "Saldo de la deuda pública (millones S/)")
+    assert not vd.coincide_concepto(mef, "MEF:saldo_deuda", "Saldo de la deuda")      # falta «public»
+    assert not vd.coincide_concepto(mef, "PN03371FQ", "Deuda Pública")                 # fuente distinta
+    assert vd.coincide_concepto(mef, "PN03371FQ", "Deuda Pública", laxo=True)          # alternativa de otra fuente
+
+
+def test_evaluar_item_y_banderas_multifuente_a_mano():
+    rec = {"resultado": "respondida", "n_vistas": 4, "respuesta_meta": {"series_codes": ["a", "b"]},
+           "n_vistas_relacionales": 1,
+           "plan_ejecutado": {"series": ["IMF:NGDPDPC:PER", "MEF:x1", "PD04722MM"], "analysis_type": "comparison"},
+           "etiquetas_por_codigo": {"MEF:x1": "Deuda pública total"}}
+    f = evaluar_item(_item_mf(), rec)
+    # IMF no es la fuente esperada del concepto 1 → principal falla; MEF y BCRP aciertan.
+    assert f["acierto_serie"] is True and f["acierto_principal"] is False
+    assert f["cobertura_multiserie"] is False and f["n_relevantes_en_plan"] == 2
+    assert f["series_suficientes"] is False                    # 2 < n_series_min = 3
+    m = banderas_multifuente(_item_mf(), rec)
+    assert [c["estricto"] for c in m["conceptos"]] == [False, True, True]
+    assert [c["laxo"] for c in m["conceptos"]] == [True, True, True]
+    assert [c["fuente_presente"] for c in m["conceptos"]] == [False, True, True]
+    assert m["fuentes_en_plan"] == ["IMF", "MEF", "BCRP"] and m["combina_fuentes"] is True
+    assert m["todos_los_conceptos"] is False and m["todas_las_fuentes"] is False
+    assert banderas_multifuente(_item(), rec) is None          # ítems sin conceptos: sin banderas
+
+
+def test_agregar_multifuente_a_mano():
+    rec_ok = {"id": "a", "resultado": "respondida",
+              "plan_ejecutado": {"series": ["WB:NY.GDP.PCAP.KD:PER", "MEF:x1", "PD04722MM"]},
+              "etiquetas_por_codigo": {"MEF:x1": "Deuda pública"}}
+    rec_mal = {"id": "b", "resultado": "negativa", "plan_ejecutado": None}
+    regs = []
+    for r in (rec_ok, rec_mal):
+        r = dict(r)
+        r["multifuente"] = banderas_multifuente(_item_mf(), r)
+        regs.append(r)
+    ag = agregar_multifuente(regs, reps=10, seed=1)
+    assert ag["n"] == 2 and ag["n_conceptos"] == 6
+    for f in ("WB", "MEF", "BCRP"):
+        assert (ag["por_fuente"][f]["estricto"]["aciertos"], ag["por_fuente"][f]["estricto"]["n_aplicable"]) == (1, 2)
+    t = ag["por_pregunta"]["todas"]
+    assert (t["todos_los_conceptos"]["aciertos"], t["todas_las_fuentes"]["aciertos"]) == (1, 1)
+    assert ag["fuentes_en_planes"]["WB"] == 1 and ag["fuentes_en_planes"]["OTRA"] == 0
+    assert agregar_multifuente([{"id": "x"}], reps=10, seed=1) is None
+
+
+def test_etiquetas_por_codigo():
+    payload = {"metadata": {"series_code": "MEF:x1", "api_name": "Deuda pública"},
+               "charts": [{"title": "Comparación", "metadata": {"series_codes": ["MEF:x1", "PD04722MM"]},
+                           "series": [{"name": "Saldo de deuda"}, {"name": "Tasa de referencia"}]},
+                          {"title": "Deuda (nivel)", "metadata": {"series_code": "MEF:x1"}, "series": [{"name": "s"}]}]}
+    e = etiquetas_por_codigo(payload)
+    assert e["MEF:x1"] == "Deuda pública | Saldo de deuda | Deuda (nivel) | s"
+    assert e["PD04722MM"] == "Tasa de referencia"
+
+
+def test_multifuente_v1_congelado_y_valido():
+    import common
+
+    set_path, manifest = vd.rutas_conjunto("multifuente_v1")
+    m = vd.verificar_congelado(set_path, manifest)
+    items = vd.cargar_conjunto(set_path)
+    assert m["n_items"] == len(items) == 44
+    inf = vd.validar(items, "multifuente_v1")
+    assert inf["errores"] == []
+    por_fuente = inf["subgrupo_multifuente"]["conceptos_por_fuente"]
+    assert all(por_fuente[f] >= 7 for f in vd.FUENTES)
+    assert inf["subgrupo_multifuente"]["items_que_combinan_fuentes"] >= 8
+    assert m["metadatos_indicadores_sha256"] == vd.sha256_canonico(
+        common.eval_path("data", "multifuente_v1_indicadores.json"))

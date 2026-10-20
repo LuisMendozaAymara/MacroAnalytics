@@ -199,16 +199,28 @@ def evaluar_item(it: dict, rec: dict) -> dict:
     """Banderas por pregunta a partir del registro de ejecución (función pura)."""
     plan = rec.get("plan_ejecutado") or {}
     serie_plan = list(dict.fromkeys(plan.get("series") or []))
-    rel = set(vd.relevantes_planos(it))
-    grupos = vd.grupos_relevantes(it)
-    ppal = set(it["principal_aceptable"])
     resp = rec.get("resultado") == "respondida"
     f: dict[str, Any] = {"respondida": resp}
-    f["acierto_serie"] = any(c in rel for c in serie_plan)
-    f["acierto_principal"] = bool(serie_plan) and serie_plan[0] in ppal
-    f["cobertura_multiserie"] = (all(any(c in g for c in serie_plan) for g in grupos)
-                                 if len(grupos) >= 2 else None)
-    f["n_relevantes_en_plan"] = len({c for c in serie_plan if c in rel})
+    if vd.es_multifuente(it):
+        # Multifuente: un código acierta un concepto si es de la fuente esperada y coincide con un código
+        # aceptable (con espacio de nombres, en cualquier orden) o con sus palabras clave (MEF/INEI).
+        conceptos = it[vd.CAMPO_CONCEPTOS]
+        etq = rec.get("etiquetas_por_codigo") or {}
+        aciertos = [[c for c in serie_plan if vd.coincide_concepto(k, c, etq.get(c, ""))] for k in conceptos]
+        f["acierto_serie"] = any(aciertos)
+        f["acierto_principal"] = bool(serie_plan) and vd.coincide_concepto(conceptos[0], serie_plan[0],
+                                                                            etq.get(serie_plan[0], ""))
+        f["cobertura_multiserie"] = all(aciertos) if len(conceptos) >= 2 else None
+        f["n_relevantes_en_plan"] = len({c for a in aciertos for c in a})
+    else:
+        rel = set(vd.relevantes_planos(it))
+        grupos = vd.grupos_relevantes(it)
+        ppal = set(it["principal_aceptable"])
+        f["acierto_serie"] = any(c in rel for c in serie_plan)
+        f["acierto_principal"] = bool(serie_plan) and serie_plan[0] in ppal
+        f["cobertura_multiserie"] = (all(any(c in g for c in serie_plan) for g in grupos)
+                                     if len(grupos) >= 2 else None)
+        f["n_relevantes_en_plan"] = len({c for c in serie_plan if c in rel})
     f["series_suficientes"] = (f["n_relevantes_en_plan"] >= int(it["n_series_min"])
                                if int(it["n_series_min"]) >= 2 else None)
     f["periodo_correcto"] = (periodo_correcto(it["periodo_esperado"], plan.get("date_from"), plan.get("date_to"))
@@ -433,6 +445,95 @@ def agregar_orden(registros: list[dict], reps: int, seed: int) -> Optional[dict]
                    "primera_es_primero mira si la primera serie del plan pertenece al primer grupo; "
                    "acierto_principal (principal_aceptable ⊆ primer grupo) es la métrica general.")
     return out
+
+
+# ---------------------------------------------------------------------------
+# Multifuente (multifuente_v1): acierto por concepto y por fuente esperada
+# ---------------------------------------------------------------------------
+
+CLAVES_MULTIFUENTE = [
+    ("estricto", "Concepto con la fuente esperada"),
+    ("laxo", "Concepto desde cualquier fuente (incluye alternativas de otra fuente)"),
+    ("fuente_presente", "Alguna serie de la fuente esperada en el plan"),
+]
+CLAVES_MULTIFUENTE_ITEM = [
+    ("respondida", "Respondida (kind=result)"),
+    ("todos_los_conceptos", "Todos los conceptos con su fuente esperada"),
+    ("todas_las_fuentes", "Todas las fuentes esperadas presentes en el plan"),
+]
+
+
+def banderas_multifuente(it: dict, rec: dict) -> Optional[dict]:
+    """Banderas por concepto y por pregunta para ítems con ``conceptos`` (None en los demás; función pura)."""
+    if not vd.es_multifuente(it):
+        return None
+    serie_plan = list(dict.fromkeys((rec.get("plan_ejecutado") or {}).get("series") or []))
+    etq = rec.get("etiquetas_por_codigo") or {}
+    fuentes_plan = [vd.fuente_de_codigo(c) for c in serie_plan]
+    conceptos = []
+    for k in it[vd.CAMPO_CONCEPTOS]:
+        conceptos.append({
+            "concepto": k["concepto_esperado"], "fuente_esperada": k["fuente_esperada"],
+            "estricto": any(vd.coincide_concepto(k, c, etq.get(c, "")) for c in serie_plan),
+            "laxo": any(vd.coincide_concepto(k, c, etq.get(c, ""), laxo=True) for c in serie_plan),
+            "fuente_presente": k["fuente_esperada"] in fuentes_plan})
+    esperadas = list(dict.fromkeys(k["fuente_esperada"] for k in it[vd.CAMPO_CONCEPTOS]))
+    return {"respondida": rec.get("resultado") == "respondida",
+            "combina_fuentes": len(esperadas) >= 2, "fuentes_esperadas": esperadas,
+            "fuentes_en_plan": list(dict.fromkeys(fuentes_plan)),
+            "todos_los_conceptos": all(c["estricto"] for c in conceptos),
+            "todas_las_fuentes": all(f in fuentes_plan for f in esperadas),
+            "conceptos": conceptos}
+
+
+def agregar_multifuente(registros: list[dict], reps: int, seed: int) -> Optional[dict]:
+    """Exactitud por fuente esperada (sobre conceptos) y por pregunta (None si ningún registro es multifuente).
+    Los conceptos de una misma pregunta no son independientes: el IC bootstrap es por concepto (descriptivo)."""
+    fs = [r for r in registros if r.get("multifuente")]
+    if not fs:
+        return None
+    conceptos = [c for r in fs for c in r["multifuente"]["conceptos"]]
+    out: dict[str, Any] = {"n": len(fs), "n_conceptos": len(conceptos), "por_fuente": {}, "por_pregunta": {}}
+    for f in vd.FUENTES:
+        sub = [c for c in conceptos if c["fuente_esperada"] == f]
+        if sub:
+            out["por_fuente"][f] = {"n_conceptos": len(sub),
+                                    **{k: _tasa_ic([c[k] for c in sub], reps, seed) for k, _ in CLAVES_MULTIFUENTE}}
+    out["todas_las_fuentes_conceptos"] = {k: _tasa_ic([c[k] for c in conceptos], reps, seed)
+                                          for k, _ in CLAVES_MULTIFUENTE}
+    for nombre, sub in (("todas", fs), ("una_fuente", [r for r in fs if not r["multifuente"]["combina_fuentes"]]),
+                        ("combinan_fuentes", [r for r in fs if r["multifuente"]["combina_fuentes"]])):
+        if sub:
+            out["por_pregunta"][nombre] = {"n": len(sub), **{k: _tasa_ic([r["multifuente"][k] for r in sub], reps, seed)
+                                                             for k, _ in CLAVES_MULTIFUENTE_ITEM}}
+    out["fuentes_en_planes"] = {f: sum(1 for r in fs if f in r["multifuente"]["fuentes_en_plan"])
+                                for f in (*vd.FUENTES, "OTRA")}
+    out["nota"] = ("Acierto estricto: el plan trae una serie de la fuente esperada que coincide con el concepto "
+                   "(código aceptable con espacio de nombres, en cualquier orden de sus partes, o palabras clave en el "
+                   "código/etiqueta para MEF e INEI). Laxo: además cuenta una serie de otra fuente listada en "
+                   "alternativas_otras_fuentes. fuente_presente: alguna serie de esa fuente en el plan.")
+    return out
+
+
+def etiquetas_por_codigo(payload: Optional[dict]) -> dict[str, str]:
+    """Código → texto de etiqueta (nombres de serie y títulos de los gráficos que la muestran; api_name de la
+    principal). Se usa solo en conjuntos multifuente para reconocer conceptos MEF/INEI sin código fijo."""
+    out: dict[str, list[str]] = {}
+    if not payload:
+        return {}
+    meta = payload.get("metadata") or {}
+    if meta.get("series_code") and meta.get("api_name"):
+        out.setdefault(meta["series_code"], []).append(str(meta["api_name"]))
+    for ch in payload.get("charts") or []:
+        m = ch.get("metadata") or {}
+        codigos = m.get("series_codes") or ([m["series_code"]] if m.get("series_code") else [])
+        nombres = [str(x.get("name") or "") for x in ch.get("series") or []]
+        if len(codigos) == 1:
+            out.setdefault(codigos[0], []).extend([str(ch.get("title") or ""), *nombres])
+        elif len(codigos) == len(nombres):
+            for c, n in zip(codigos, nombres):
+                out.setdefault(c, []).append(n)
+    return {c: " | ".join(dict.fromkeys(x for x in v if x)) for c, v in out.items()}
 
 
 # ---------------------------------------------------------------------------
@@ -831,7 +932,11 @@ def _verificar(payload: dict, verdad, rel: float, relation_types: tuple = (),
     charts = resp.get("charts") or []
     if excluir is None:
         excluir = [es_relacional(c, relation_types) for c in charts]
-    keep = [c for c, x in zip(charts, excluir) if not x]
+    # Vistas con series de otro proveedor (código con espacio de nombres, p. ej. «WB:…»): la verdad de este
+    # instrumento es BCRPData, así que se excluyen y se cuentan aparte (en v1–v5 no hay ninguna).
+    otra = [any(":" in str(x) for x in ((c.get("metadata") or {}).get("series_codes")
+                                        or [(c.get("metadata") or {}).get("series_code")]) if x) for c in charts]
+    keep = [c for c, x, o in zip(charts, excluir, otra) if not x and not o]
     resp["charts"] = keep
     try:
         graf, descs = run_oe4.verificar_graficos(resp, verdad, rel, instrumento=instrumento)
@@ -839,6 +944,8 @@ def _verificar(payload: dict, verdad, rel: float, relation_types: tuple = (),
         return {"estado": "error", "detalle": f"{type(exc).__name__}: {exc}"[:400],
                 "vistas_excluidas": len(charts) - len(keep)}
     out = {"estado": "ok", "vistas_verificadas": len(keep), "vistas_excluidas": len(charts) - len(keep)}
+    if any(otra):
+        out["vistas_otra_fuente_no_verificadas"] = sum(otra)
     out.update(clasificar_cifras(graf, descs, instrumento))
     if instrumento >= 2:
         out["instrumento"] = instrumento
@@ -1033,6 +1140,9 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
             else:
                 rec.update(n_vistas=0, tipos_grafico=[], n_vistas_relacionales=0,
                            metadata_relations_presente=False)
+            if vd.es_multifuente(it):          # solo conjuntos multifuente: v1–v5 no cambian
+                rec["etiquetas_por_codigo"] = etiquetas_por_codigo(payload)
+                rec["metadata_source"] = ((payload or {}).get("metadata") or {}).get("source")
             if verdad is not None and rec["resultado"] == "respondida":
                 rec["verificacion"] = _verificar(payload, verdad, rel_tol, RELATION_TYPES)
             rec["banderas"] = evaluar_item(it, rec)
@@ -1045,6 +1155,9 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
             orden = banderas_orden(it, rec)
             if orden is not None:            # solo ítems marcados (detalle_v5)
                 rec["orden"] = orden
+            multi = banderas_multifuente(it, rec)
+            if multi is not None:            # solo ítems con conceptos (multifuente_v1)
+                rec["multifuente"] = multi
             if periodos_pregunta:
                 rec["periodo_entidad"] = list(periodos_pregunta)
             despues = costo_estimado(medidor.estado(), precios)
@@ -1074,11 +1187,14 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
             r["esperado"][CAMPO_SIMPLE] = True
         if es_ordenado(it):
             r["esperado"][CAMPO_ORDEN] = True
+        if vd.es_multifuente(it):
+            r["esperado"]["fuentes_esperadas"] = [k["fuente_esperada"] for k in it[vd.CAMPO_CONCEPTOS]]
 
     agregados = agregar(registros, reps, seed)
     subgrupo = agregar_conocimiento(registros, reps, seed)
     subgrupo_s = agregar_simple(registros, reps, seed)
     subgrupo_o = agregar_orden(registros, reps, seed)
+    subgrupo_m = agregar_multifuente(registros, reps, seed)
     git = common.git_info()
     ultimo_backend = common._git("log", "-1", "--format=%H", "--", "backend", "frontend")  # noqa: SLF001
     uso_llm = sum(1 for r in registros if (r.get("plan_ejecutado") or {}).get("used_llm"))
@@ -1103,6 +1219,8 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
         datos["subgrupo_simple"] = subgrupo_s
     if subgrupo_o is not None:
         datos["subgrupo_orden"] = subgrupo_o
+    if subgrupo_m is not None:
+        datos["subgrupo_multifuente"] = subgrupo_m
     datos["medidor_openai"] = {"uso": medidor.estado(), "costo": costo_estimado(medidor.estado(), precios),
                                "presupuesto_usd": presupuesto_usd, "corte_por_presupuesto": corte or None,
                                "nota": ("Uso devuelto por la API en cada llamada (create de chat.completions, "
@@ -1265,6 +1383,8 @@ def markdown_resumen(doc: dict, nombre: str) -> str:
         out += markdown_simple(d["subgrupo_simple"])
     if d.get("subgrupo_orden"):
         out += markdown_orden(d["subgrupo_orden"], d["registros"])
+    if d.get("subgrupo_multifuente"):
+        out += markdown_multifuente(d["subgrupo_multifuente"], d["registros"])
     if d.get("medidor_openai") or d.get("cache_periodos"):
         out += markdown_costo_cache(d)
     return "\n".join(out) + "\n"
@@ -1294,6 +1414,32 @@ def markdown_orden(sg: dict, registros: list[dict]) -> list[str]:
         o = r.get("orden")
         if o:
             out.append(f"| {r['id']} | {r['resultado']} | {o['posiciones']} | {'✔' if o['orden_correcto'] else '✘'} |")
+    return out
+
+
+def markdown_multifuente(sg: dict, registros: list[dict]) -> list[str]:
+    """Sección multifuente: exactitud por fuente esperada y por pregunta (solo si el conjunto la tiene)."""
+    out = ["", "## Multifuente: exactitud por fuente esperada", "", f"{sg['n']} preguntas, {sg['n_conceptos']} conceptos. "
+           f"{sg['nota']}", "", "| Fuente esperada | Conceptos | " + " | ".join(n for _, n in CLAVES_MULTIFUENTE) + " |",
+           "|---|---|" + "---|" * len(CLAVES_MULTIFUENTE)]
+    for f, m in sg["por_fuente"].items():
+        out.append(f"| {f} | {m['n_conceptos']} | " + " | ".join(_celda(m[k]) for k, _ in CLAVES_MULTIFUENTE) + " |")
+    t = sg["todas_las_fuentes_conceptos"]
+    out.append(f"| Todas | {sg['n_conceptos']} | " + " | ".join(_celda(t[k]) for k, _ in CLAVES_MULTIFUENTE) + " |")
+    out += ["", "| Preguntas | n | " + " | ".join(n for _, n in CLAVES_MULTIFUENTE_ITEM) + " |",
+            "|---|---|" + "---|" * len(CLAVES_MULTIFUENTE_ITEM)]
+    for g, m in sg["por_pregunta"].items():
+        out.append(f"| {g} | {m['n']} | " + " | ".join(_celda(m[k]) for k, _ in CLAVES_MULTIFUENTE_ITEM) + " |")
+    out += ["", "Fuentes presentes en los planes (n.º de preguntas): "
+            + ", ".join(f"{f} {n}" for f, n in sg["fuentes_en_planes"].items()), "",
+            "| id | resultado | fuentes esperadas | fuentes en el plan | conceptos (estricto/laxo) |", "|---|---|---|---|---|"]
+    for r in registros:
+        m = r.get("multifuente")
+        if m:
+            cc = " · ".join(f"{c['fuente_esperada']}:{'✔' if c['estricto'] else '✘'}/{'✔' if c['laxo'] else '✘'}"
+                            for c in m["conceptos"])
+            out.append(f"| {r['id']} | {r['resultado']} | {', '.join(m['fuentes_esperadas'])} | "
+                       f"{', '.join(m['fuentes_en_plan']) or '—'} | {cc} |")
     return out
 
 
@@ -1451,6 +1597,9 @@ def comparar(ruta_a: Path, ruta_b: Path) -> dict[str, Path]:
     sub_o = comparar_orden(ra, rb, ids)
     if sub_o is not None:
         data["subgrupo_orden"] = sub_o
+    sub_m = comparar_multifuente(ra, rb, ids)
+    if sub_m is not None:
+        data["subgrupo_multifuente"] = sub_m
     prov = common.provenance(corpus={"nota": "comparación de resultados guardados"},
                              extra={"fase": f"{conj}_comparacion", "a": data["a"], "b": data["b"],
                                     "instrumento": huella_instrumento()})
@@ -1525,6 +1674,34 @@ def comparar_orden(ra: dict, rb: dict, ids: list[str]) -> Optional[dict]:
     return out
 
 
+def comparar_multifuente(ra: dict, rb: dict, ids: list[str]) -> Optional[dict]:
+    """Pares multifuente: por pregunta (McNemar) y por concepto según la fuente esperada (McNemar descriptivo;
+    los conceptos de una pregunta no son independientes). None si no hay ítems multifuente en ambos."""
+    ids_m = [i for i in ids if ra[i].get("multifuente") and rb[i].get("multifuente")]
+    if not ids_m:
+        return None
+
+    def par(xs: list[tuple[str, bool, bool]]) -> dict:
+        b = sum(1 for _, x, y in xs if x and not y)
+        c = sum(1 for _, x, y in xs if not x and y)
+        return {"n_pares": len(xs), "a": sum(1 for _, x, _ in xs if x), "b": sum(1 for _, _, y in xs if y),
+                "empeora": b, "mejora": c, "p_mcnemar_exacto": mcnemar_exacto(b, c),
+                "ids_mejora": sorted({i for i, x, y in xs if not x and y}),
+                "ids_empeora": sorted({i for i, x, y in xs if x and not y})}
+
+    out: dict[str, Any] = {"n": len(ids_m), "ids": ids_m, "por_pregunta": {}, "por_fuente": {}}
+    for k, _ in CLAVES_MULTIFUENTE_ITEM:
+        out["por_pregunta"][k] = par([(i, ra[i]["multifuente"][k], rb[i]["multifuente"][k]) for i in ids_m])
+    for f in vd.FUENTES:
+        filas = [(i, ca, cb) for i in ids_m
+                 for ca, cb in zip(ra[i]["multifuente"]["conceptos"], rb[i]["multifuente"]["conceptos"])
+                 if ca["fuente_esperada"] == f]
+        if filas:
+            out["por_fuente"][f] = {k: par([(i, ca[k], cb[k]) for i, ca, cb in filas]) for k, _ in CLAVES_MULTIFUENTE}
+    out["nota"] = "Descriptivo (p sin ajustar); por fuente, pares de conceptos."
+    return out
+
+
 def markdown_comparacion(data: dict) -> str:
     a, b = data["a"], data["b"]
     g = data["binarias"]["Global"]
@@ -1595,6 +1772,19 @@ def markdown_comparacion(data: dict) -> str:
             out.append(f"| {nombre} | {m['n_pares']} | {m['a']} | {m['b']} | {m['empeora']} | {m['mejora']} | "
                        f"{p(m['p_mcnemar_exacto'])} | {', '.join(m['ids_mejora']) or '—'} / "
                        f"{', '.join(m['ids_empeora']) or '—'} |")
+    sm = data.get("subgrupo_multifuente")
+    if sm:
+        out += ["", f"## Multifuente ({sm['n']} pares)", "", sm["nota"], "",
+                "| Métrica | n pares | A | B | A✔ B✘ | A✘ B✔ | p McNemar |", "|---|---|---|---|---|---|---|"]
+        for k, nombre in CLAVES_MULTIFUENTE_ITEM:
+            m = sm["por_pregunta"][k]
+            out.append(f"| {nombre} | {m['n_pares']} | {m['a']} | {m['b']} | {m['empeora']} | {m['mejora']} | "
+                       f"{p(m['p_mcnemar_exacto'])} |")
+        for f, ms in sm["por_fuente"].items():
+            for k, nombre in CLAVES_MULTIFUENTE:
+                m = ms[k]
+                out.append(f"| {f}: {nombre} | {m['n_pares']} | {m['a']} | {m['b']} | {m['empeora']} | {m['mejora']} | "
+                           f"{p(m['p_mcnemar_exacto'])} |")
     return "\n".join(out) + "\n"
 
 
