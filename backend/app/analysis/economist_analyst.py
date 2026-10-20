@@ -1133,7 +1133,8 @@ def sources_note(items: list[dict]) -> str:
         f"Fuentes de las cifras: {detail}. Las cifras de otras instituciones (Banco Mundial, "
         "FMI, MEF) son las que publica cada una; al compararlas, nombra la institución de cada "
         "cifra (p. ej. «según el Banco Mundial»). Si hay valores de años futuros del FMI, son "
-        "proyecciones: dilo."
+        "proyecciones: dilo. En las series anuales la fecha «AAAA-01» es el año completo "
+        "(no el mes de enero): escribe solo el año."
     )
 
 

@@ -198,7 +198,8 @@ def build_selection_messages(frame: QueryFrame, concepts: list[ConceptCandidates
         blocks += (
             "\n\nNota: hay candidatas de otras fuentes (Banco Mundial, FMI, MEF); la columna "
             "grupo indica la fuente y geo el país. En una comparación entre países elige UN "
-            "indicador: se graficará para cada país pedido."
+            "indicador: se graficará para cada país pedido; evita unidades en moneda nacional "
+            "(UMN), que no son comparables entre países."
         )
     user = (
         f"{context}"

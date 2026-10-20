@@ -228,6 +228,15 @@ def _prepare_concepts(concepts: list, frame, intent: SourceIntent, pref: str) ->
         out.append(cc)
     if pending and out:
         out[0].countries_hint = list(dict.fromkeys(pending + out[0].countries_hint))
+    # Países de la pregunta que ningún concepto nombra («PBI per cápita de Perú, Chile y
+    # Colombia» con UN concepto cuya mención solo dice «Perú», p. ej. tras quitar conceptos
+    # repetidos): se suman a los conceptos que sí nombran un país.
+    claimed = {c for cc in out for c in cc.countries_hint}
+    unclaimed = [c for c in query_countries if c not in claimed]
+    if unclaimed:
+        for cc in out:
+            if cc.countries_hint:
+                cc.countries_hint = list(dict.fromkeys(cc.countries_hint + unclaimed))
     return out or concepts
 
 
@@ -313,6 +322,10 @@ async def route_concepts(frame, concepts: list) -> tuple[list, dict]:
                 hits, projection = [], False
         if not hits:
             hits = _hits_for(texts, providers, countries, dense_keys)
+        if hits and len(countries) > 1:
+            # Entre países, una unidad en moneda nacional (UMN) no es comparable: primero los
+            # indicadores en US$, PPA, % o índices.
+            hits.sort(key=lambda h: 1 if _local_currency(cat.indicators[h.key]) else 0)
         if hits and _wants_variation(c, frame):
             # «¿cuánto creció…?»: el indicador que ya es una tasa de crecimiento (las cifras
             # de la fuente), no el nivel con una variación calculada aquí.
@@ -383,6 +396,13 @@ async def route_concepts(frame, concepts: list) -> tuple[list, dict]:
     trace["externos"] = routed
     trace["sin_datos_extranjeros"] = bool(intent.foreign) and routed == 0
     return concepts, trace
+
+
+_LCU_RE = re.compile(r"\bumn\b|moneda (local|nacional)|national currency")
+
+
+def _local_currency(ind) -> bool:
+    return bool(_LCU_RE.search(norm(f"{ind.unit} {ind.name}")))
 
 
 def _wants_variation(c, frame) -> bool:

@@ -150,7 +150,9 @@ def clamp_date_range_with_note(
             f"Desde {today[:4]} los valores son proyecciones o estimaciones de la fuente "
             f"(hasta {eff_to[:7]})."
         )
-    elif eff_to >= today:
+    elif eff_to >= today and not any(":" in (c or "") for c in codes):
+        # (Series de otras fuentes: anuales o con rezago; su último dato ya se ve en el
+        # gráfico y «llegan hasta el mes actual» sería engañoso.)
         notes.append(
             f"Los datos más recientes publicados por {_publisher(codes)} llegan hasta {eff_to[:7]}."
         )
