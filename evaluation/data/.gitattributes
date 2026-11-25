@@ -14,3 +14,5 @@ porque_v1.manifest.json text eol=lf
 multifuente_v1.jsonl text eol=lf
 multifuente_v1.manifest.json text eol=lf
 multifuente_v1_indicadores.json text eol=lf
+golden_set_v3.jsonl text eol=lf
+golden_set_v3.manifest.json text eol=lf
