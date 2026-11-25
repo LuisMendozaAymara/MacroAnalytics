@@ -1,0 +1,617 @@
+{
+  "procedencia": {
+    "fecha_utc": "2026-11-25T02:03:37+00:00",
+    "git": {
+      "commit": "be1f1b2192ef4f4ddc9aa15cc55fefb0ea95510d",
+      "commit_corto": "be1f1b2",
+      "rama": "mejora-rag",
+      "codigo_produccion_modificado": false
+    },
+    "modelos": {
+      "generador": "gpt-4o-mini",
+      "juez": "gpt-4o",
+      "embeddings": "text-embedding-3-small",
+      "dimension_embeddings": 1024
+    },
+    "corpus": {
+      "fuente": "bd:rag_documents",
+      "n_documentos": 18198,
+      "por_tipo": {
+        "series": 16922,
+        "series_ext": 1247,
+        "glossary": 22,
+        "methodology": 7
+      },
+      "hash": "74090b7cf81d37575af8e02a05ddd829359f28a6ae23e9d10bcebaafcc15766b"
+    },
+    "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+    "config_sha256": "7cdbb2cbde5bf6cd6ebc94ea8a0ac28459668825e13a6f54c11c855f32385756",
+    "golden_set_sha256": "f880e1e0dd406665ab95563376659d23bb6a4687ffee2209d7dc8e1203ffcb4f",
+    "semilla": 42,
+    "python": "3.11.0",
+    "plataforma": "Windows-10-10.0.26300-SP0",
+    "fase": "sistema",
+    "golden_set_ruta": "evaluation/data/golden_set_v2.jsonl",
+    "modo_ejecucion_oe4": [
+      "en proceso: main.nl_query(NLQueryRequest, username='eval_oe4') con WEB_CONTEXT_PROVIDER=ddg en el entorno del proceso (backend/.env intacto)"
+    ],
+    "proveedor_web_oe4": [
+      "ddg"
+    ],
+    "libro_gasto": "gasto_oe4_v2test_actual.json"
+  },
+  "resultados": {
+    "sin_clave": {
+      "escenario": "sin_clave",
+      "consultas_ids": [
+        "t2_can_21",
+        "t2_reg_04",
+        "t2_cmp_01",
+        "t2_amb_11",
+        "t2_typ_04",
+        "t2_fdd_08"
+      ],
+      "proveedor_web": "openai (por defecto del backend)",
+      "is_openai_available": false,
+      "is_rag_available": false,
+      "bd": true,
+      "consultas": [
+        {
+          "id": "t2_can_21",
+          "tipo": "canonica",
+          "texto": "Deuda pública como porcentaje del PBI desde 2015",
+          "perfil": "ciudadano",
+          "estado": 200,
+          "kind": "result",
+          "n_graficos": 4,
+          "tipos_grafico": [
+            "kpi",
+            "line",
+            "bar_signed",
+            "area"
+          ],
+          "analysis_type": "evolution",
+          "series": [
+            "PN03432FQ"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.85,
+          "planner_explanation": "Serie(s) del catálogo BCRP que mejor responden a tu consulta: «Deuda Pública» (PN03432FQ).",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "Entre 2015-01 y 2026-11, «producto bruto (PBI)» subió: pasó de unos 19.6 a unos 28.1 —. Es como revisar el precio de algo que compras seguido: lo importante es hacia dónde va y qué tan rápido cambia. Mira los gráficos para ver el recorrido completo.",
+          "latencia_s": 14.812
+        },
+        {
+          "id": "t2_reg_04",
+          "tipo": "regional",
+          "texto": "¿Cómo varió mes a mes el cobre producido en el Cusco en 2025?",
+          "perfil": "estudiante",
+          "estado": 200,
+          "kind": "result",
+          "n_graficos": 5,
+          "tipos_grafico": [
+            "kpi",
+            "line",
+            "bar_signed",
+            "area",
+            "bar_level"
+          ],
+          "analysis_type": "evolution",
+          "series": [
+            "RD12957DM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.85,
+          "planner_explanation": "Indicador departamental del BCRP.",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "Entre 2025-01 y 2025-12, «Cobre en Cusco (producción minera)», del grupo Producción, pasó de 14398.60 a 25743.86 tm.f, una variación de +11345.25 tm.f (+78.8 %). Su promedio en el período fue 18424.37 tm.f, un valor de referencia útil para juzgar si el dato actual es alto o bajo. Analizar una serie de tiempo consiste en distinguir la tendencia (la dirección de fondo) de las fluctuaciones de corto ",
+          "latencia_s": 3.907
+        },
+        {
+          "id": "t2_cmp_01",
+          "tipo": "comparacion",
+          "texto": "Cotización del cobre frente a la del oro, 2020-2025",
+          "perfil": "profesional",
+          "estado": 200,
+          "kind": "result",
+          "n_graficos": 6,
+          "tipos_grafico": [
+            "kpi",
+            "scatter_regression",
+            "lag_correlation",
+            "index100",
+            "rolling_correlation",
+            "bar_signed"
+          ],
+          "analysis_type": "comparison",
+          "series": [
+            "PN01652XM",
+            "PN01654XM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.85,
+          "planner_explanation": "Cotización internacional del cobre (BCRP). Cotización internacional del oro (BCRP).",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "cotización del cobre (LME) (¢US$ por libras), 2020-01–2025-12.\nÚltimo: 537.18 ¢US$ por libras (2025-12).\nObservaciones: 72.\nVariación en el período: +263.38 ¢US$ por libras (+96.2 %).\nFrente al dato previo (2025-11): +47.27 ¢US$ por libras (+9.65 %).\nInteranual (vs 2024-12): +132.88 ¢US$ por libras (+32.87 %).\nMedia del período: 392.11 ¢US$ por libras.\nMínimo: 229.16 ¢US$ por libras (2020-04); máx",
+          "latencia_s": 5.0
+        },
+        {
+          "id": "t2_amb_11",
+          "tipo": "ambigua",
+          "texto": "minería",
+          "perfil": "profesional",
+          "estado": 200,
+          "kind": "result",
+          "n_graficos": 6,
+          "tipos_grafico": [
+            "kpi",
+            "line",
+            "bar_signed",
+            "waterfall",
+            "bar_level",
+            "area"
+          ],
+          "analysis_type": "evolution",
+          "series": [
+            "PN38781BM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.85,
+          "planner_explanation": "Serie(s) del catálogo BCRP que mejor responden a tu consulta: «Mineros» (PN38781BM).",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "Mineros (millones US$), 2021-11–2026-11.\nÚltimo: 7159.49 millones US$ (2026-09).\nObservaciones: 59.\nVariación en el período: +3228.59 millones US$ (+82.1 %).\nFrente al dato previo (2026-08): -601.96 millones US$ (-7.76 %).\nInteranual (vs 2025-09): +922.41 millones US$ (+14.79 %).\nMedia del período: 4470.91 millones US$.\nMínimo: 2629.44 millones US$ (2023-01); máximo: 7761.45 millones US$ (2026-08)",
+          "latencia_s": 3.515
+        },
+        {
+          "id": "t2_typ_04",
+          "tipo": "typo",
+          "texto": "cuanto cobre se esporto en dolares el 2025",
+          "perfil": "profesional",
+          "estado": 200,
+          "kind": "result",
+          "n_graficos": 6,
+          "tipos_grafico": [
+            "kpi",
+            "line",
+            "bar_signed",
+            "area",
+            "histogram",
+            "waterfall"
+          ],
+          "analysis_type": "evolution",
+          "series": [
+            "PN01652XM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.85,
+          "planner_explanation": "Cotización internacional del cobre (BCRP).",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "cotización del cobre (LME) (¢US$ por libras), 2025-01–2025-12.\nÚltimo: 537.18 ¢US$ por libras (2025-12).\nObservaciones: 12.\nVariación en el período: +130.50 ¢US$ por libras (+32.1 %).\nFrente al dato previo (2025-11): +47.27 ¢US$ por libras (+9.65 %).\nMedia del período: 450.89 ¢US$ por libras.\nMínimo: 406.68 ¢US$ por libras (2025-01); máximo: 537.18 ¢US$ por libras (2025-12).\nPercentil del último d",
+          "latencia_s": 4.828
+        },
+        {
+          "id": "t2_fdd_08",
+          "tipo": "fuera_de_dominio",
+          "texto": "Muéstrame la evolución del precio de Dogecoin",
+          "perfil": "estudiante",
+          "estado": 200,
+          "kind": "out_of_domain",
+          "n_graficos": 0,
+          "tipos_grafico": [],
+          "analysis_type": null,
+          "series": null,
+          "orchestrator_used_llm": null,
+          "economist_used_llm": null,
+          "confianza": null,
+          "planner_explanation": null,
+          "web_context_used": null,
+          "web_fuentes": 0,
+          "openai_usage": null,
+          "fuente": null,
+          "informe_inicio": "",
+          "latencia_s": 0.016
+        }
+      ],
+      "asistente": {
+        "estado": "ok",
+        "used_llm": false,
+        "rag_used": null,
+        "claves": [
+          "answer",
+          "rag_available",
+          "sources",
+          "used_llm"
+        ],
+        "respuesta_inicio": "El asistente no está disponible en este momento. Inténtalo de nuevo más tarde.",
+        "latencia_s": 0.0
+      },
+      "codigo_salida": 0,
+      "duracion_s": 47.2,
+      "avisos_backend": [
+        "[RAG] Índice BM25 de series: 16922 documentos en 2968 ms"
+      ]
+    },
+    "proveedor_caido": {
+      "escenario": "proveedor_caido",
+      "consultas_ids": [
+        "t2_can_21",
+        "t2_reg_04",
+        "t2_cmp_01",
+        "t2_amb_11",
+        "t2_typ_04",
+        "t2_fdd_08"
+      ],
+      "proveedor_web": "openai (por defecto del backend)",
+      "is_openai_available": true,
+      "is_rag_available": true,
+      "bd": true,
+      "consultas": [
+        {
+          "id": "t2_can_21",
+          "tipo": "canonica",
+          "texto": "Deuda pública como porcentaje del PBI desde 2015",
+          "perfil": "ciudadano",
+          "estado": 200,
+          "kind": "result",
+          "n_graficos": 4,
+          "tipos_grafico": [
+            "kpi",
+            "line",
+            "bar_signed",
+            "area"
+          ],
+          "analysis_type": "evolution",
+          "series": [
+            "PN03432FQ"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.85,
+          "planner_explanation": "Serie(s) del catálogo BCRP que mejor responden a tu consulta: «Deuda Pública» (PN03432FQ).",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "Entre 2015-01 y 2026-11, «producto bruto (PBI)» subió: pasó de unos 19.6 a unos 28.1 —. Es como revisar el precio de algo que compras seguido: lo importante es hacia dónde va y qué tan rápido cambia. Mira los gráficos para ver el recorrido completo.",
+          "latencia_s": 16.407
+        },
+        {
+          "id": "t2_reg_04",
+          "tipo": "regional",
+          "texto": "¿Cómo varió mes a mes el cobre producido en el Cusco en 2025?",
+          "perfil": "estudiante",
+          "estado": 200,
+          "kind": "result",
+          "n_graficos": 5,
+          "tipos_grafico": [
+            "kpi",
+            "line",
+            "bar_signed",
+            "area",
+            "bar_level"
+          ],
+          "analysis_type": "evolution",
+          "series": [
+            "RD12957DM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.85,
+          "planner_explanation": "Indicador departamental del BCRP.",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "Entre 2025-01 y 2025-12, «Cobre en Cusco (producción minera)», del grupo Producción, pasó de 14398.60 a 25743.86 tm.f, una variación de +11345.25 tm.f (+78.8 %). Su promedio en el período fue 18424.37 tm.f, un valor de referencia útil para juzgar si el dato actual es alto o bajo. Analizar una serie de tiempo consiste en distinguir la tendencia (la dirección de fondo) de las fluctuaciones de corto ",
+          "latencia_s": 6.875
+        },
+        {
+          "id": "t2_cmp_01",
+          "tipo": "comparacion",
+          "texto": "Cotización del cobre frente a la del oro, 2020-2025",
+          "perfil": "profesional",
+          "estado": 200,
+          "kind": "result",
+          "n_graficos": 6,
+          "tipos_grafico": [
+            "kpi",
+            "scatter_regression",
+            "lag_correlation",
+            "index100",
+            "rolling_correlation",
+            "bar_signed"
+          ],
+          "analysis_type": "comparison",
+          "series": [
+            "PN01652XM",
+            "PN01654XM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.85,
+          "planner_explanation": "Cotización internacional del cobre (BCRP). Cotización internacional del oro (BCRP).",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "cotización del cobre (LME) (¢US$ por libras), 2020-01–2025-12.\nÚltimo: 537.18 ¢US$ por libras (2025-12).\nObservaciones: 72.\nVariación en el período: +263.38 ¢US$ por libras (+96.2 %).\nFrente al dato previo (2025-11): +47.27 ¢US$ por libras (+9.65 %).\nInteranual (vs 2024-12): +132.88 ¢US$ por libras (+32.87 %).\nMedia del período: 392.11 ¢US$ por libras.\nMínimo: 229.16 ¢US$ por libras (2020-04); máx",
+          "latencia_s": 11.843
+        },
+        {
+          "id": "t2_amb_11",
+          "tipo": "ambigua",
+          "texto": "minería",
+          "perfil": "profesional",
+          "estado": 200,
+          "kind": "result",
+          "n_graficos": 6,
+          "tipos_grafico": [
+            "kpi",
+            "line",
+            "bar_signed",
+            "waterfall",
+            "bar_level",
+            "area"
+          ],
+          "analysis_type": "evolution",
+          "series": [
+            "PN38781BM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.85,
+          "planner_explanation": "Serie(s) del catálogo BCRP que mejor responden a tu consulta: «Mineros» (PN38781BM).",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "Mineros (millones US$), 2021-11–2026-11.\nÚltimo: 7159.49 millones US$ (2026-09).\nObservaciones: 59.\nVariación en el período: +3228.59 millones US$ (+82.1 %).\nFrente al dato previo (2026-08): -601.96 millones US$ (-7.76 %).\nInteranual (vs 2025-09): +922.41 millones US$ (+14.79 %).\nMedia del período: 4470.91 millones US$.\nMínimo: 2629.44 millones US$ (2023-01); máximo: 7761.45 millones US$ (2026-08)",
+          "latencia_s": 2.454
+        },
+        {
+          "id": "t2_typ_04",
+          "tipo": "typo",
+          "texto": "cuanto cobre se esporto en dolares el 2025",
+          "perfil": "profesional",
+          "estado": 200,
+          "kind": "result",
+          "n_graficos": 6,
+          "tipos_grafico": [
+            "kpi",
+            "line",
+            "bar_signed",
+            "area",
+            "histogram",
+            "waterfall"
+          ],
+          "analysis_type": "evolution",
+          "series": [
+            "PN01652XM"
+          ],
+          "orchestrator_used_llm": false,
+          "economist_used_llm": false,
+          "confianza": 0.85,
+          "planner_explanation": "Cotización internacional del cobre (BCRP).",
+          "web_context_used": true,
+          "web_fuentes": 3,
+          "openai_usage": {
+            "orchestrator": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "economist": {
+              "prompt_tokens": 0,
+              "completion_tokens": 0,
+              "total_tokens": 0,
+              "calls": 0
+            },
+            "total_tokens": 0,
+            "total_calls": 0
+          },
+          "fuente": "Banco Central de Reserva del Perú",
+          "informe_inicio": "cotización del cobre (LME) (¢US$ por libras), 2025-01–2025-12.\nÚltimo: 537.18 ¢US$ por libras (2025-12).\nObservaciones: 12.\nVariación en el período: +130.50 ¢US$ por libras (+32.1 %).\nFrente al dato previo (2025-11): +47.27 ¢US$ por libras (+9.65 %).\nMedia del período: 450.89 ¢US$ por libras.\nMínimo: 406.68 ¢US$ por libras (2025-01); máximo: 537.18 ¢US$ por libras (2025-12).\nPercentil del último d",
+          "latencia_s": 4.015
+        },
+        {
+          "id": "t2_fdd_08",
+          "tipo": "fuera_de_dominio",
+          "texto": "Muéstrame la evolución del precio de Dogecoin",
+          "perfil": "estudiante",
+          "estado": 200,
+          "kind": "out_of_domain",
+          "n_graficos": 0,
+          "tipos_grafico": [],
+          "analysis_type": null,
+          "series": null,
+          "orchestrator_used_llm": null,
+          "economist_used_llm": null,
+          "confianza": null,
+          "planner_explanation": null,
+          "web_context_used": null,
+          "web_fuentes": 0,
+          "openai_usage": null,
+          "fuente": null,
+          "informe_inicio": "",
+          "latencia_s": 0.016
+        }
+      ],
+      "asistente": {
+        "estado": "ok",
+        "used_llm": false,
+        "rag_used": null,
+        "claves": [
+          "answer",
+          "rag_available",
+          "sources",
+          "used_llm"
+        ],
+        "respuesta_inicio": "El asistente no está disponible en este momento. Inténtalo de nuevo más tarde.",
+        "latencia_s": 0.0
+      },
+      "codigo_salida": 0,
+      "duracion_s": 55.7,
+      "avisos_backend": [
+        "[RAG] Índice BM25 de series: 16922 documentos en 2968 ms",
+        "WARNING bcrp_viz: OpenAI no responde (ConnectError). Modo local durante 60 s.",
+        "WARNING bcrp_viz: Sin conexión con la API de OpenAI. Usando respuesta local."
+      ]
+    }
+  }
+}

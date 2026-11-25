@@ -1,0 +1,772 @@
+{
+  "procedencia": {
+    "fecha_utc": "2026-11-25T02:03:37+00:00",
+    "git": {
+      "commit": "be1f1b2192ef4f4ddc9aa15cc55fefb0ea95510d",
+      "commit_corto": "be1f1b2",
+      "rama": "mejora-rag",
+      "codigo_produccion_modificado": false
+    },
+    "modelos": {
+      "generador": "gpt-4o-mini",
+      "juez": "gpt-4o",
+      "embeddings": "text-embedding-3-small",
+      "dimension_embeddings": 1024
+    },
+    "corpus": {
+      "fuente": "bd:rag_documents",
+      "n_documentos": 18198,
+      "por_tipo": {
+        "series": 16922,
+        "series_ext": 1247,
+        "glossary": 22,
+        "methodology": 7
+      },
+      "hash": "74090b7cf81d37575af8e02a05ddd829359f28a6ae23e9d10bcebaafcc15766b"
+    },
+    "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+    "config_sha256": "7cdbb2cbde5bf6cd6ebc94ea8a0ac28459668825e13a6f54c11c855f32385756",
+    "golden_set_sha256": "f880e1e0dd406665ab95563376659d23bb6a4687ffee2209d7dc8e1203ffcb4f",
+    "semilla": 42,
+    "python": "3.11.0",
+    "plataforma": "Windows-10-10.0.26300-SP0",
+    "fase": "sistema",
+    "golden_set_ruta": "evaluation/data/golden_set_v2.jsonl",
+    "modo_ejecucion_oe4": [
+      "en proceso: main.nl_query(NLQueryRequest, username='eval_oe4') con WEB_CONTEXT_PROVIDER=ddg en el entorno del proceso (backend/.env intacto)"
+    ],
+    "proveedor_web_oe4": [
+      "ddg"
+    ],
+    "libro_gasto": "gasto_oe4_v2test_actual.json"
+  },
+  "resultados": {
+    "latencia": {
+      "cliente_todas_s": {
+        "ambigua": {
+          "n": 15,
+          "media": 11.3468,
+          "p50": 11.578,
+          "p95": 16.2689,
+          "min": 2.844,
+          "max": 17.188
+        },
+        "canonica": {
+          "n": 25,
+          "media": 13.8026,
+          "p50": 12.688,
+          "p95": 22.2876,
+          "min": 0.547,
+          "max": 66.469
+        },
+        "comparacion": {
+          "n": 20,
+          "media": 15.9461,
+          "p50": 15.453,
+          "p95": 20.6449,
+          "min": 10.766,
+          "max": 20.719
+        },
+        "fuera_de_dominio": {
+          "n": 20,
+          "media": 4.6546,
+          "p50": 2.7185,
+          "p95": 16.5954,
+          "min": 0.0,
+          "max": 17.515
+        },
+        "regional": {
+          "n": 25,
+          "media": 13.31936,
+          "p50": 13.671,
+          "p95": 17.0594,
+          "min": 3.203,
+          "max": 20.109
+        },
+        "typo": {
+          "n": 15,
+          "media": 11.708467,
+          "p50": 11.297,
+          "p95": 14.6376,
+          "min": 7.828,
+          "max": 15.36
+        }
+      },
+      "cliente_exitosas_s": {
+        "ambigua": {
+          "n": 15,
+          "media": 11.3468,
+          "p50": 11.578,
+          "p95": 16.2689,
+          "min": 2.844,
+          "max": 17.188
+        },
+        "canonica": {
+          "n": 25,
+          "media": 13.8026,
+          "p50": 12.688,
+          "p95": 22.2876,
+          "min": 0.547,
+          "max": 66.469
+        },
+        "comparacion": {
+          "n": 20,
+          "media": 15.9461,
+          "p50": 15.453,
+          "p95": 20.6449,
+          "min": 10.766,
+          "max": 20.719
+        },
+        "fuera_de_dominio": {
+          "n": 20,
+          "media": 4.6546,
+          "p50": 2.7185,
+          "p95": 16.5954,
+          "min": 0.0,
+          "max": 17.515
+        },
+        "regional": {
+          "n": 25,
+          "media": 13.31936,
+          "p50": 13.671,
+          "p95": 17.0594,
+          "min": 3.203,
+          "max": 20.109
+        },
+        "typo": {
+          "n": 15,
+          "media": 11.708467,
+          "p50": 11.297,
+          "p95": 14.6376,
+          "min": 7.828,
+          "max": 15.36
+        }
+      },
+      "cliente_global_exitosas_s": {
+        "n": 120,
+        "media": 11.965767,
+        "p50": 12.742,
+        "p95": 20.06435,
+        "min": 0.0,
+        "max": 66.469
+      },
+      "cliente_global_todas_s": {
+        "n": 120,
+        "media": 11.965767,
+        "p50": 12.742,
+        "p95": 20.06435,
+        "min": 0.0,
+        "max": 66.469
+      },
+      "cliente_con_resultado_por_tipo_s": {
+        "ambigua": {
+          "n": 13,
+          "media": 12.642923,
+          "p50": 12.328,
+          "p95": 16.4002,
+          "min": 8.562,
+          "max": 17.188
+        },
+        "canonica": {
+          "n": 23,
+          "media": 14.917913,
+          "p50": 12.843,
+          "p95": 22.5658,
+          "min": 4.329,
+          "max": 66.469
+        },
+        "comparacion": {
+          "n": 20,
+          "media": 15.9461,
+          "p50": 15.453,
+          "p95": 20.6449,
+          "min": 10.766,
+          "max": 20.719
+        },
+        "fuera_de_dominio": {
+          "n": 5,
+          "media": 15.0028,
+          "p50": 16.265,
+          "p95": 17.3214,
+          "min": 11.953,
+          "max": 17.515
+        },
+        "regional": {
+          "n": 23,
+          "media": 14.108,
+          "p50": 13.735,
+          "p95": 17.1312,
+          "min": 11.235,
+          "max": 20.109
+        },
+        "typo": {
+          "n": 15,
+          "media": 11.708467,
+          "p50": 11.297,
+          "p95": 14.6376,
+          "min": 7.828,
+          "max": 15.36
+        }
+      },
+      "cliente_por_kind_s": {
+        "clarification": {
+          "n": 5,
+          "media": 2.6594,
+          "p50": 2.844,
+          "p95": 4.8782,
+          "min": 0.547,
+          "max": 5.297
+        },
+        "out_of_domain": {
+          "n": 16,
+          "media": 1.317375,
+          "p50": 0.0155,
+          "p95": 3.25375,
+          "min": 0.0,
+          "max": 4.015
+        },
+        "result": {
+          "n": 99,
+          "media": 14.156737,
+          "p50": 13.671,
+          "p95": 20.1606,
+          "min": 4.329,
+          "max": 66.469
+        }
+      },
+      "servidor_execution_ms": {
+        "ambigua": {
+          "n": 15,
+          "media": 11345.133333,
+          "p50": 11577.0,
+          "p95": 16256.7,
+          "min": 2843.0,
+          "max": 17187.0
+        },
+        "canonica": {
+          "n": 25,
+          "media": 13799.56,
+          "p50": 12688.0,
+          "p95": 22287.6,
+          "min": 547.0,
+          "max": 66468.0
+        },
+        "comparacion": {
+          "n": 20,
+          "media": 15942.5,
+          "p50": 15452.5,
+          "p95": 20629.65,
+          "min": 10766.0,
+          "max": 20718.0
+        },
+        "fuera_de_dominio": {
+          "n": 17,
+          "media": 2722.0,
+          "p50": 16.0,
+          "p95": 12814.4,
+          "min": 0.0,
+          "max": 16264.0
+        },
+        "regional": {
+          "n": 25,
+          "media": 13316.68,
+          "p50": 13671.0,
+          "p95": 17059.4,
+          "min": 3203.0,
+          "max": 20109.0
+        },
+        "typo": {
+          "n": 15,
+          "media": 11704.0,
+          "p50": 11296.0,
+          "p95": 14626.4,
+          "min": 7827.0,
+          "max": 15360.0
+        }
+      },
+      "servidor_global_execution_ms": {
+        "n": 117,
+        "media": 11869.803419,
+        "p50": 12688.0,
+        "p95": 20071.4,
+        "min": 0.0,
+        "max": 66468.0
+      },
+      "rag_embed_ms_estas_consultas": {
+        "n": 92,
+        "media": 74.695652,
+        "p50": 0.0,
+        "p95": 516.0,
+        "min": 0.0,
+        "max": 687.0
+      },
+      "rag_search_ms_estas_consultas": {
+        "n": 92,
+        "media": 187.891304,
+        "p50": 0.0,
+        "p95": 1256.3,
+        "min": 0.0,
+        "max": 1563.0
+      },
+      "rag_embed_ms_estas_consultas_sin_ceros": {
+        "n": 13,
+        "media": 528.615385,
+        "p50": 500.0,
+        "p95": 639.6,
+        "min": 468.0,
+        "max": 687.0
+      },
+      "rag_historial_por_fuente": {
+        "assistant": {
+          "n": 14,
+          "embed_ms": {
+            "n": 14,
+            "media": 804.857143,
+            "p50": 690.0,
+            "p95": 1371.8,
+            "min": 312.0,
+            "max": 1455.0
+          },
+          "search_ms": {
+            "n": 14,
+            "media": 2760.571429,
+            "p50": 2757.5,
+            "p95": 5012.2,
+            "min": 1375.0,
+            "max": 6255.0
+          },
+          "llm_ms": {
+            "n": 14,
+            "media": 2059.5,
+            "p50": 1985.0,
+            "p95": 3199.4,
+            "min": 1156.0,
+            "max": 3891.0
+          },
+          "registros_con_embed_ms_0": 0
+        },
+        "economist_report": {
+          "n": 189,
+          "embed_ms": {
+            "n": 0,
+            "media": null,
+            "p50": null,
+            "p95": null
+          },
+          "search_ms": {
+            "n": 0,
+            "media": null,
+            "p50": null,
+            "p95": null
+          },
+          "llm_ms": {
+            "n": 0,
+            "media": null,
+            "p50": null,
+            "p95": null
+          },
+          "registros_con_embed_ms_0": 189
+        },
+        "nlq_planner": {
+          "n": 256,
+          "embed_ms": {
+            "n": 46,
+            "media": 553.630435,
+            "p50": 500.0,
+            "p95": 826.75,
+            "min": 280.0,
+            "max": 1312.0
+          },
+          "search_ms": {
+            "n": 96,
+            "media": 2358.614583,
+            "p50": 2664.0,
+            "p95": 3628.75,
+            "min": 969.0,
+            "max": 6297.0
+          },
+          "llm_ms": {
+            "n": 0,
+            "media": null,
+            "p50": null,
+            "p95": null
+          },
+          "registros_con_embed_ms_0": 210
+        },
+        "query_clarification": {
+          "n": 22,
+          "embed_ms": {
+            "n": 0,
+            "media": null,
+            "p50": null,
+            "p95": null
+          },
+          "search_ms": {
+            "n": 0,
+            "media": null,
+            "p50": null,
+            "p95": null
+          },
+          "llm_ms": {
+            "n": 0,
+            "media": null,
+            "p50": null,
+            "p95": null
+          },
+          "registros_con_embed_ms_0": 22
+        },
+        "query_out_of_domain": {
+          "n": 30,
+          "embed_ms": {
+            "n": 0,
+            "media": null,
+            "p50": null,
+            "p95": null
+          },
+          "search_ms": {
+            "n": 0,
+            "media": null,
+            "p50": null,
+            "p95": null
+          },
+          "llm_ms": {
+            "n": 0,
+            "media": null,
+            "p50": null,
+            "p95": null
+          },
+          "registros_con_embed_ms_0": 30
+        },
+        "query_pipeline": {
+          "n": 644,
+          "embed_ms": {
+            "n": 246,
+            "media": 552.296748,
+            "p50": 375.0,
+            "p95": 1288.5,
+            "min": 250.0,
+            "max": 9484.0
+          },
+          "search_ms": {
+            "n": 408,
+            "media": 3815.811275,
+            "p50": 3640.5,
+            "p95": 6210.4,
+            "min": 969.0,
+            "max": 36217.0
+          },
+          "llm_ms": {
+            "n": 0,
+            "media": null,
+            "p50": null,
+            "p95": null
+          },
+          "registros_con_embed_ms_0": 398
+        },
+        "structured_query": {
+          "n": 21,
+          "embed_ms": {
+            "n": 12,
+            "media": 3062.25,
+            "p50": 2961.0,
+            "p95": 6633.8,
+            "min": 297.0,
+            "max": 8000.0
+          },
+          "search_ms": {
+            "n": 21,
+            "media": 5174.380952,
+            "p50": 4515.0,
+            "p95": 8469.0,
+            "min": 3344.0,
+            "max": 12000.0
+          },
+          "llm_ms": {
+            "n": 0,
+            "media": null,
+            "p50": null,
+            "p95": null
+          },
+          "registros_con_embed_ms_0": 9
+        }
+      },
+      "nota": "Latencia de cliente = tiempo de pared de cada consulta según el modo de ejecución (en proceso: main.nl_query(NLQueryRequest, username='eval_oe4') con WEB_CONTEXT_PROVIDER=ddg en el entorno del proceso (backend/.env intacto)); proveedor web: ddg. Con DuckDuckGo la latencia NO incluye la herramienta web_search de OpenAI del despliegue por defecto. embed_ms=0 en query_pipeline cuando reutiliza los documentos del planificador (rag_enrichment no vuelve a medir)."
+    },
+    "tokens_y_costo": {
+      "tokens_por_consulta": {
+        "ambigua": {
+          "n": 13,
+          "media": 5217.461538,
+          "p50": 5420.0,
+          "p95": 6708.8,
+          "min": 1152.0,
+          "max": 6815.0
+        },
+        "canonica": {
+          "n": 23,
+          "media": 3641.826087,
+          "p50": 4827.0,
+          "p95": 6609.8,
+          "min": 0.0,
+          "max": 6775.0
+        },
+        "comparacion": {
+          "n": 20,
+          "media": 6512.55,
+          "p50": 6644.5,
+          "p95": 7973.55,
+          "min": 4892.0,
+          "max": 7984.0
+        },
+        "fuera_de_dominio": {
+          "n": 5,
+          "media": 5305.2,
+          "p50": 4964.0,
+          "p95": 6615.8,
+          "min": 4404.0,
+          "max": 6958.0
+        },
+        "regional": {
+          "n": 23,
+          "media": 5690.173913,
+          "p50": 5919.0,
+          "p95": 6369.0,
+          "min": 1326.0,
+          "max": 6449.0
+        },
+        "typo": {
+          "n": 15,
+          "media": 5045.533333,
+          "p50": 5035.0,
+          "p95": 6760.4,
+          "min": 3084.0,
+          "max": 6857.0
+        }
+      },
+      "tokens_por_consulta_global": {
+        "n": 99,
+        "media": 5201.242424,
+        "p50": 5753.0,
+        "p95": 6987.4,
+        "min": 0.0,
+        "max": 7984.0
+      },
+      "tokens_user_queries_por_kind": {
+        "clarification": {
+          "n": 5,
+          "media": 938.2,
+          "p50": 1490.0,
+          "p95": 1606.8,
+          "min": 0.0,
+          "max": 1611.0
+        },
+        "out_of_domain": {
+          "n": 16,
+          "media": 653.25,
+          "p50": 0.0,
+          "p95": 1496.0,
+          "min": 0.0,
+          "max": 1499.0
+        },
+        "result": {
+          "n": 96,
+          "media": 5185.052083,
+          "p50": 5775.0,
+          "p95": 7009.0,
+          "min": 0.0,
+          "max": 7984.0
+        }
+      },
+      "tokens_user_queries_global": {
+        "n": 117,
+        "media": 4383.82906,
+        "p50": 5325.0,
+        "p95": 6880.2,
+        "min": 0.0,
+        "max": 7984.0
+      },
+      "costo_registrado_plataforma_por_kind_usd": {
+        "clarification": {
+          "n": 5,
+          "media": 0.000175,
+          "p50": 0.000253,
+          "p95": 0.000315,
+          "min": 0.0,
+          "max": 0.000318
+        },
+        "out_of_domain": {
+          "n": 16,
+          "media": 0.00011,
+          "p50": 0.0,
+          "p95": 0.000251,
+          "min": 0.0,
+          "max": 0.000253
+        },
+        "result": {
+          "n": 96,
+          "media": 0.000973,
+          "p50": 0.00105,
+          "p95": 0.001336,
+          "min": 0.0,
+          "max": 0.001529
+        }
+      },
+      "costo_proyectado_con_web_search_openai_usd": {
+        "n": 120,
+        "media": 0.017888,
+        "p50": 0.025917,
+        "p95": 0.026335,
+        "min": 0.0,
+        "max": 0.026529
+      },
+      "consultas_enriquecidas_con_web": 82,
+      "costo_registrado_plataforma_usd": {
+        "n": 117,
+        "media": 0.000821,
+        "p50": 0.000999,
+        "p95": 0.001335,
+        "min": 0.0,
+        "max": 0.001529
+      },
+      "costo_llm_recalculado_usd": {
+        "n": 120,
+        "media": 0.000805,
+        "p50": 0.000999,
+        "p95": 0.001335,
+        "min": 0.0,
+        "max": 0.001529
+      },
+      "costo_estimado_con_busqueda_web_usd": {
+        "n": 120,
+        "media": 0.000805,
+        "p50": 0.000999,
+        "p95": 0.001335,
+        "min": 0.0,
+        "max": 0.001529
+      },
+      "consultas_con_busqueda_web_estimada": 0,
+      "consultas_panorama_sin_tokens_de_planificador": [
+        "t2_can_09",
+        "t2_can_16",
+        "t2_amb_07",
+        "t2_reg_14"
+      ],
+      "precios": "gpt-4o-mini 0,15/0,60 USD por 1M tokens (config.yaml); web_search ≈ 0.025 USD por consulta enriquecida (estimación del arnés).",
+      "proveedor_web_en_la_corrida": [
+        "ddg"
+      ],
+      "web_search_openai_pagado_en_la_corrida": false,
+      "nota": "La plataforma registra en user_queries solo tokens de chat (planificador + economista); no incluye embeddings ni la herramienta web_search de OpenAI. En panoramas (overview) el planificador no reporta tokens."
+    },
+    "caida_proveedor_ia": {
+      "sin_clave": {
+        "is_openai_available": false,
+        "is_rag_available": false,
+        "consultas_en_dominio": 5,
+        "con_resultado": 5,
+        "con_3_a_6_graficos": 5,
+        "planificador_por_reglas": 5,
+        "informe_local_sin_llm": 5,
+        "web_con_respaldo_ddg": 5,
+        "tokens_openai_reportados": 0,
+        "misma_serie_principal_que_con_ia": 3,
+        "comparables_con_ia": 5,
+        "latencia": {
+          "n": 5,
+          "media": 6.4124,
+          "p50": 4.828,
+          "p95": 12.8496,
+          "min": 3.515,
+          "max": 14.812
+        },
+        "fuera_de_dominio": [
+          {
+            "id": "t2_fdd_08",
+            "estado": 200,
+            "kind": "out_of_domain",
+            "n_graficos": 0,
+            "series": null,
+            "detalle": null
+          }
+        ],
+        "asistente": {
+          "estado": "ok",
+          "used_llm": false,
+          "rag_used": null,
+          "claves": [
+            "answer",
+            "rag_available",
+            "sources",
+            "used_llm"
+          ],
+          "respuesta_inicio": "El asistente no está disponible en este momento. Inténtalo de nuevo más tarde.",
+          "latencia_s": 0.0
+        },
+        "codigo_salida_subproceso": 0
+      },
+      "proveedor_caido": {
+        "is_openai_available": true,
+        "is_rag_available": true,
+        "consultas_en_dominio": 5,
+        "con_resultado": 5,
+        "con_3_a_6_graficos": 5,
+        "planificador_por_reglas": 5,
+        "informe_local_sin_llm": 5,
+        "web_con_respaldo_ddg": 5,
+        "tokens_openai_reportados": 0,
+        "misma_serie_principal_que_con_ia": 3,
+        "comparables_con_ia": 5,
+        "latencia": {
+          "n": 5,
+          "media": 8.3188,
+          "p50": 6.875,
+          "p95": 15.4942,
+          "min": 2.454,
+          "max": 16.407
+        },
+        "fuera_de_dominio": [
+          {
+            "id": "t2_fdd_08",
+            "estado": 200,
+            "kind": "out_of_domain",
+            "n_graficos": 0,
+            "series": null,
+            "detalle": null
+          }
+        ],
+        "asistente": {
+          "estado": "ok",
+          "used_llm": false,
+          "rag_used": null,
+          "claves": [
+            "answer",
+            "rag_available",
+            "sources",
+            "used_llm"
+          ],
+          "respuesta_inicio": "El asistente no está disponible en este momento. Inténtalo de nuevo más tarde.",
+          "latencia_s": 0.0
+        },
+        "codigo_salida_subproceso": 0
+      }
+    },
+    "consultas_caida_ids": [
+      "t2_can_21",
+      "t2_reg_04",
+      "t2_cmp_01",
+      "t2_amb_11",
+      "t2_typ_04",
+      "t2_fdd_08"
+    ],
+    "respuestas_crudas_oe4": [
+      "oe4_respuestas_crudas_20261014-075652_59afd5f.json",
+      "oe4_respuestas_crudas_20261125-015834_be1f1b2.json"
+    ],
+    "modo_ejecucion_oe4": [
+      "en proceso: main.nl_query(NLQueryRequest, username='eval_oe4') con WEB_CONTEXT_PROVIDER=ddg en el entorno del proceso (backend/.env intacto)"
+    ],
+    "golden_set_ruta": "evaluation/data/golden_set_v2.jsonl",
+    "golden_set_sha256": "f880e1e0dd406665ab95563376659d23bb6a4687ffee2209d7dc8e1203ffcb4f",
+    "gasto_libro_total_usd": 0.126754
+  }
+}

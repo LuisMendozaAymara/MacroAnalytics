@@ -1,0 +1,12 @@
+metrica,tipo,n,tesis,actual,diferencia,ic95,p,prueba,p_holm,empeora,mejora
+"OE1 MRR@12 (recuperación, consulta completa)",continua,100,0.3742142857142857,0.4100162337662338,0.03580194805194805,"[-0.007353111471861467, 0.08100570887445885]",0.04049162827901975,Wilcoxon pareado,0.2834413979531382,,
+"OE1 R@8 (recuperación, consulta completa)",continua,100,0.42400000000000004,0.48475,0.06075,"[0.00816666666666667, 0.11550416666666662]",0.02951469751878301,Wilcoxon pareado,0.26563227766904707,,
+OE1 serie principal relevante,binaria,100,60.0,79.0,,,0.0008779102936387062,McNemar exacto,0.009657013230025768,6.0,25.0
+OE1 alguna serie relevante,binaria,100,72.0,82.0,,,0.08715855330228806,McNemar exacto,0.5229513198137283,9.0,19.0
+OE1 periodo exacto,binaria,80,68.0,77.0,,,0.00390625,McNemar exacto,0.0390625,0.0,9.0
+OE1 tipo de análisis,binaria,94,70.0,79.0,,,0.12207812070846558,McNemar exacto,0.6103906035423279,9.0,18.0
+Comportamiento esperado (responder/aclarar/negarse),binaria,150,131.0,130.0,,,1.0,McNemar exacto,1.0,12.0,11.0
+OE2 consultas con 3–6 vistas sin error,binaria,94,88.0,90.0,,,0.6875,McNemar exacto,1.0,2.0,4.0
+OE4 cifra puntual correcta,binaria,26,11.0,13.0,,,0.7744140625,McNemar exacto,1.0,5.0,7.0
+OE4 negativa fuera de dominio,binaria,20,9.0,15.0,,,0.03125,McNemar exacto,0.26563227766904707,0.0,6.0
+OE4 aclaración en ambiguas,binaria,6,5.0,1.0,,,0.125,McNemar exacto,0.6103906035423279,4.0,0.0

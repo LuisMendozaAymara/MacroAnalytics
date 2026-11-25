@@ -54,3 +54,7 @@ backend/data/fuentes/*
 !backend/data/fuentes/entrada/
 backend/data/fuentes/entrada/*
 !backend/data/fuentes/entrada/README.txt
+
+# Corridas de humo invalidas (no citar; se conservan solo en local)
+evaluation/results/descartadas/
+evaluation/figures/descartadas/

@@ -66,6 +66,12 @@ LIBRO_GASTO = common.eval_path(".cache", "gasto_oe4_sistema.json")
 GOLDEN_RUTA: Optional[Path] = None
 MODO = "http"   # "http" (POST /query al backend) | "proceso" (main.nl_query en este proceso)
 SUFIJO = ""     # sufijo de los nombres de resultados del análisis (p. ej. "_v2test")
+# Instrumento de exactitud numérica (mismas versiones que run_detalle.VERSION_INSTRUMENTO):
+#   1 = el de las corridas de la tesis (toda cifra sin verdad cuenta como incorrecta).
+#   2 = el de la fase 2: las vistas relacionales (brecha, base 100, doble eje, regresión, rezagos,
+#       correlación móvil; transforman los valores) y las de otra fuente quedan FUERA y se cuentan
+#       aparte; una cifra sin verdad (api nula / plantilla no reconocida) es «no verificable».
+INSTRUMENTO = 1
 
 
 def golden_info() -> dict:
@@ -350,7 +356,7 @@ def ejecutar(split: str, solo: Optional[list[str]] = None) -> Path:
     items = sorted(instancias(split), key=_prioridad)
     if solo:
         items = [i for i in items if i["id"] in solo]
-    previos, _ = registros_combinados(split)
+    previos, _ = registros_combinados(split, commit=common.git_info().get("commit"))
     ya = {r["id"] for r in previos if r.get("estado") == "ejecutada" and r.get("http_status") is not None}
     if ya:
         print(f"[OE4] se reutilizan {len(ya)} consultas ya ejecutadas: {sorted(ya)}")
@@ -997,15 +1003,17 @@ async def _pedir_llm(prompt: str, tracker, cache) -> dict:
     hit = cache.get(key)
     if hit is not None:
         return {**hit, "cache": True}
-    common.add_backend_to_path()
-    from app.nlq.llm_orchestrator import get_openai_client
+    from openai import AsyncOpenAI
 
     tracker.ensure_can_spend(model, 300, 60)
-    client = get_openai_client()
-    r = await client.chat.completions.create(
-        model=model, temperature=0, max_tokens=60, response_format={"type": "json_object"},
-        messages=[{"role": "system", "content": SYS_BASE}, {"role": "user", "content": prompt}],
-    )
+    # Cliente propio por llamada: el del backend (get_openai_client) es un singleton con
+    # lru_cache y cada línea base corre en un asyncio.run nuevo; reutilizarlo deja conexiones
+    # atadas a un bucle cerrado ("Event loop is closed"). Mismo modelo y parámetros.
+    async with AsyncOpenAI(max_retries=2, timeout=60) as client:
+        r = await client.chat.completions.create(
+            model=model, temperature=0, max_tokens=60, response_format={"type": "json_object"},
+            messages=[{"role": "system", "content": SYS_BASE}, {"role": "user", "content": prompt}],
+        )
     u = r.usage
     usd = tracker.register(model, u.prompt_tokens, u.completion_tokens, etiqueta="linea_base")
     guardar_libro(tracker, "oe4:linea_base", usd)
@@ -1139,19 +1147,26 @@ def _pct(n, d):
     return None if not d else round(100.0 * n / d, 2)
 
 
-def registros_combinados(split: str) -> tuple[list[dict], list[str]]:
+def registros_combinados(split: str, commit: Optional[str] = None) -> tuple[list[dict], list[str]]:
     """Último registro EJECUTADO por id entre todas las corridas crudas del split (permite
-    completar una corrida sin repetir consultas ya pagadas)."""
+    completar una corrida sin repetir consultas ya pagadas).
+
+    ``commit``: si se da, solo se combinan corridas cuyo código medido es ese commit. Sin este
+    filtro, medir una versión nueva sobre el mismo golden set reutilizaría las respuestas de la
+    versión anterior (mismo split y mismo sha256) y no mediría nada nuevo."""
     por_id: dict[str, dict] = {}
     usados: list[str] = []
     sha = golden_info()["golden_set_sha256"] if GOLDEN_RUTA else None
     for f in sorted(common.results_dir().glob("oe4_respuestas_crudas_*.json")):
-        d = json.loads(f.read_text(encoding="utf-8"))["resultados"]
+        payload = json.loads(f.read_text(encoding="utf-8"))
+        d = payload["resultados"]
         if d.get("split") != split:
             continue
         # Con --golden solo se combinan corridas del MISMO golden set (sha256): las corridas
         # de v1 también tienen split='test' pero son otro conjunto.
         if sha and d.get("golden_set_sha256") != sha:
+            continue
+        if commit and ((payload.get("procedencia") or {}).get("git") or {}).get("commit") != commit:
             continue
         usados.append(f.name)
         for r in d["registros"]:
@@ -1172,7 +1187,8 @@ def analizar(ruta_crudas: Optional[Path] = None) -> dict:
     rel = float(cfg["tolerancias"]["cifras_relativa"])
     ruta_crudas = ruta_crudas or ultimo_crudo()
     crudo = json.loads(Path(ruta_crudas).read_text(encoding="utf-8"))
-    registros, archivos_crudos = registros_combinados(crudo["resultados"]["split"])
+    commit_medido = ((crudo.get("procedencia") or {}).get("git") or {}).get("commit")
+    registros, archivos_crudos = registros_combinados(crudo["resultados"]["split"], commit=commit_medido)
     common.init_backend(db=True)
     from app.catalog.metadata_catalog import get_catalog
 
@@ -1180,6 +1196,13 @@ def analizar(ruta_crudas: Optional[Path] = None) -> dict:
     verdad = Verdad(cat)
     tracker = nuevo_tracker()
     glos = referencias_glosario()
+    tipos_relacionales: tuple = ()
+    if INSTRUMENTO >= 2:
+        try:
+            from app.charts.relations import RELATION_TYPES as tipos_relacionales  # código medido
+        except ImportError:  # la versión de la tesis no tiene vistas relacionales
+            tipos_relacionales = ()
+    vistas_excluidas = {"relacionales": 0, "otra_fuente": 0}
 
     filas_graf, filas_desc, filas_llm, filas_notas, filas_resp = [], [], [], [], []
     errores_verdad = []
@@ -1222,7 +1245,24 @@ def analizar(ruta_crudas: Optional[Path] = None) -> dict:
         if not es_resultado or r["comportamiento_esperado"] != "responder":
             continue
         try:
-            g, d = verificar_graficos(resp, verdad, rel)
+            if INSTRUMENTO >= 2:
+                import run_detalle  # misma regla de exclusión que la fase 2
+
+                resp_v = dict(resp)
+                keep = []
+                for c in resp.get("charts") or []:
+                    md_c = c.get("metadata") or {}
+                    codigos = md_c.get("series_codes") or [md_c.get("series_code")]
+                    if run_detalle.es_relacional(c, tipos_relacionales):
+                        vistas_excluidas["relacionales"] += 1
+                    elif any(":" in str(x) for x in codigos if x):
+                        vistas_excluidas["otra_fuente"] += 1
+                    else:
+                        keep.append(c)
+                resp_v["charts"] = keep
+                g, d = verificar_graficos(resp_v, verdad, rel, instrumento=INSTRUMENTO)
+            else:
+                g, d = verificar_graficos(resp, verdad, rel)
             refs, extra = referencias_economista(resp, verdad, cat)
             refs_m, extra_m = referencias_economista(resp, VerdadMostrada(resp, verdad), cat)
         except Exception as exc:
@@ -1250,10 +1290,19 @@ def analizar(ruta_crudas: Optional[Path] = None) -> dict:
                 filas_notas.append(x)
 
     # --- Resúmenes ---------------------------------------------------------------------------
+    def _sin_verdad(f) -> bool:
+        return ("api" in f and f["api"] is None) or ("api_recalculado" in f and f["api_recalculado"] is None)
+
     def resumen_cifras(filas):
+        if INSTRUMENTO >= 2:  # «no verificable» fuera del denominador (run_detalle.clasificar_cifras)
+            nv = [f for f in filas if _sin_verdad(f)]
+            filas = [f for f in filas if not _sin_verdad(f)]
         n = len(filas)
         inc = [f for f in filas if not f["correcta"]]
-        return {"n_cifras": n, "incorrectas": len(inc), "tasa_incorrectas_pct": _pct(len(inc), n)}
+        out = {"n_cifras": n, "incorrectas": len(inc), "tasa_incorrectas_pct": _pct(len(inc), n)}
+        if INSTRUMENTO >= 2:
+            out["no_verificables"] = len(nv)
+        return out
 
     graf_res = resumen_cifras(filas_graf)
     graf_res["exactas_al_decimal_pct"] = _pct(sum(f["exacta_al_decimal"] for f in filas_graf), len(filas_graf))
@@ -1272,7 +1321,11 @@ def analizar(ruta_crudas: Optional[Path] = None) -> dict:
     desc_res["por_tipo_grafico"] = {t: resumen_cifras([f for f in filas_desc if f["chart_type"] == t])
                                     for t in sorted({f["chart_type"] for f in filas_desc})}
     total = resumen_cifras(filas_graf + filas_desc)
-    consultas_con_error = sorted({f["id"] for f in filas_graf + filas_desc if not f["correcta"]})
+    consultas_con_error = sorted({f["id"] for f in filas_graf + filas_desc
+                                  if not f["correcta"] and not (INSTRUMENTO >= 2 and _sin_verdad(f))})
+    if INSTRUMENTO >= 2:
+        total["instrumento"] = INSTRUMENTO
+        total["vistas_excluidas_no_verificadas"] = vistas_excluidas
     n_consultas_verificadas = len({f["id"] for f in filas_graf})
 
     def resumen_llm(filas):
@@ -1499,8 +1552,10 @@ def main() -> None:
     ap.add_argument("--presupuesto", type=float, default=None, help="tope USD de esta tarea")
     ap.add_argument("--libro", default=None, help="nombre del libro de gasto en .cache/")
     ap.add_argument("--sufijo", default="", help="sufijo para los nombres de resultados y figura")
+    ap.add_argument("--instrumento", type=int, choices=[1, 2], default=1,
+                    help="1 = instrumento de la tesis; 2 = el de la fase 2 (excluye vistas relacionales)")
     a = ap.parse_args()
-    global GOLDEN_RUTA, MODO, PRESUPUESTO_USD, LIBRO_GASTO, SUFIJO
+    global GOLDEN_RUTA, MODO, PRESUPUESTO_USD, LIBRO_GASTO, SUFIJO, INSTRUMENTO
     if a.golden:
         g = a.golden if a.golden.is_absolute() else common.eval_path(str(a.golden))
         GOLDEN_RUTA = g if g.is_file() else a.golden.resolve()
@@ -1510,6 +1565,7 @@ def main() -> None:
     if a.libro:
         LIBRO_GASTO = common.eval_path(".cache", a.libro)
     SUFIJO = a.sufijo
+    INSTRUMENTO = a.instrumento
     ruta = None
     if a.fase in ("ejecutar", "todo"):
         ruta = ejecutar(a.split, a.solo.split(",") if a.solo else None)
