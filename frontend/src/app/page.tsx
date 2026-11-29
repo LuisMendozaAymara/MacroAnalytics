@@ -428,7 +428,19 @@ export default function Home() {
                 </div>
               )}
 
-              {!loading && result && <MultiResultPanel key={levelInfo.id} response={result} />}
+              {!loading && result && <MultiResultPanel
+                  key={levelInfo.id}
+                  response={result}
+                  onChooseAlternative={(alt, dateFrom, dateTo) => {
+                    const range = lastYearsRange(5)
+                    executeStructured({
+                      series_code: alt.series[0],
+                      date_from: dateFrom ?? range.date_from,
+                      date_to: dateTo ?? range.date_to,
+                      analysis_type: alt.analysis_type,
+                    })
+                  }}
+                />}
 
               {!loading && !result && notice && !error && (
                 <QueryNotice

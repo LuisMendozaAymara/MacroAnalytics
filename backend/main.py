@@ -985,16 +985,22 @@ async def _build_query_response(
 
     # Series de fuentes y frecuencias distintas (BCRP mensual frente a Banco Mundial anual):
     # la de mayor frecuencia se agrega a la común más baja (promedio de periodos completos).
+    # Se guarda el estado previo: si la comparación se descarta después (p. ej. la serie
+    # anual tiene un solo dato en el periodo), la principal vuelve a su frecuencia original
+    # en lugar de quedarse como un promedio anual sin nada con qué compararlo.
+    before_align = (raw_by_code, serie_meta, result.date_from, period_note)
+    aligned = False
     if compare_meta and compare_meta.frequency != serie_meta.frequency and (
         data_sources.is_external(main_code) or data_sources.is_external(compare_code)
     ):
         from app.sources.align import align_frequencies
 
-        aligned, metas, align_note = align_frequencies(
+        aligned_raw, metas, align_note = align_frequencies(
             raw_by_code, {main_code: serie_meta, compare_code: compare_meta}
         )
         if align_note:
-            raw_by_code = aligned
+            raw_by_code = aligned_raw
+            aligned = True
             serie_meta, compare_meta = metas[main_code], metas[compare_code]
             if serie_meta.frequency == "anual":
                 result.date_from = f"{result.date_from[:4]}-01"
@@ -1059,6 +1065,18 @@ async def _build_query_response(
         result.series = [main_code]
         compare_code = compare_meta = None
         compare_data = None
+    if aligned and not has_comparison:
+        result.series = [main_code]
+        compare_code = compare_meta = None
+        compare_data = None
+        raw_by_code, serie_meta, result.date_from, period_note = before_align
+        main_data = process_series(
+            observations=raw_by_code[main_code],
+            date_from=result.date_from,
+            date_to=result.date_to,
+            analysis_type=result.analysis_type,
+            value_kind=serie_meta.value_kind,
+        ) or main_data
     n_points = len([p for p in main_data if p["value"] is not None]) or len(main_data)
 
     # Datos para los gráficos: en consultas puntuales el resultado es un solo
@@ -1342,6 +1360,10 @@ async def _build_query_response(
         "planner_explanation": result.explanation,
         # Traza del planificador por etapas (marco, latencias, periodo resuelto).
         "planner": result.trace or {},
+        # Otras lecturas del término (se responde con la principal y se ofrecen estas).
+        "alternativas": [
+            o for o in (result.reading_alternatives or []) if o["series"][0] not in result.series
+        ] or None,
     }
     if deferred:
         shared_metadata["report"] = _deferred_report_info(job)

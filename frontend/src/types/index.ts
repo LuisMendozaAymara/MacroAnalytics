@@ -145,6 +145,8 @@ export interface QueryResponse {
     date_from?: string
     date_to?: string
     planner_explanation?: string
+    /** Otras lecturas de un término suelto («crédito», «liquidez»): se respondió con la principal. */
+    alternativas?: ReadingAlternative[] | null
     /** Informe diferido (report_mode="deferred"): se recoge con GET /query/{query_id}/report. */
     report?: DeferredReportInfo
   }
@@ -294,6 +296,13 @@ export function isQueryNotice(
 ): outcome is OutOfDomainNotice | ClarificationPrompt {
   const kind = (outcome as { kind?: string }).kind
   return kind === 'out_of_domain' || kind === 'clarification'
+}
+
+export interface ReadingAlternative {
+  label: string
+  description: string
+  series: string[]
+  analysis_type: AnalysisType
 }
 
 export interface QueryRequest {

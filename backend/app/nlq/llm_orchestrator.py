@@ -75,6 +75,9 @@ class OrchestrationResult:
     period_note: str | None = None
     # Traza del planificador: marco, latencia por etapa y resolución del periodo.
     trace: dict | None = None
+    # Otras lecturas de un término suelto con varias acepciones («crédito», «liquidez»):
+    # se responde con la principal y se ofrecen estas para cambiar con un clic.
+    reading_alternatives: list[dict] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -598,6 +601,57 @@ def _period_clarification(frame, outcome: OrchestrationResult) -> ClarificationN
     return clar
 
 
+MAX_READING_ALTERNATIVES = 4
+
+
+def reading_alternatives(query_text: str, cc, chosen: list[str]) -> list[dict] | None:
+    """Lecturas alternativas de un término suelto, o ``None`` si la lectura es única.
+
+    Solo para consultas breves sin año, periodo, comparación ni departamento
+    (``is_short_unqualified_query``). Se toma una serie por grupo del catálogo entre las
+    que cubren el término con confianza y lo nombran; se excluyen las del mismo grupo que
+    la serie elegida (variantes de la misma lectura). Hacen falta al menos dos lecturas
+    distintas. No cambia la serie respondida: solo ofrece otras al usuario.
+    """
+    from app.catalog import series_ranker as sr
+    from app.catalog.metadata_catalog import get_catalog
+    from app.nlq.clarification_policy import is_short_unqualified_query
+    from app.nlq.query_planner import is_overview_query
+
+    if not chosen or not is_short_unqualified_query(query_text) or is_overview_query(query_text):
+        return None
+    from app.nlq.clarification_policy import content_words
+
+    stems = {w[:5] for w in content_words(query_text) if len(w) >= 4}
+    if not stems:
+        return None
+    cat = get_catalog()
+    main = cat.get(chosen[0])
+    if main is None:
+        return None
+    seen_groups = {sr.norm(main.group)}
+    ranked = sr.rank(cc.concept.search_text(), limit=60)
+    options: list[dict] = []
+    for r in sr.diversified(ranked, limit=MAX_READING_ALTERNATIVES + 2, min_coverage=sr.CONFIDENT_COVERAGE):
+        meta = cat.get(r.code)
+        if meta is None or r.code in chosen or sr.norm(meta.group) in seen_groups:
+            continue
+        # La lectura debe nombrar el término (descarta coincidencias solo por la categoría).
+        words = set(sr.norm(f"{meta.name_short} {meta.group}").split())
+        if not any(w[:5] in stems for w in words if len(w) >= 4):
+            continue
+        seen_groups.add(sr.norm(meta.group))
+        options.append({
+            "label": meta.name_short[:100],
+            "description": f"{meta.group} · {meta.frequency}"[:280],
+            "series": [r.code],
+            "analysis_type": "evolution",
+        })
+        if len(options) >= MAX_READING_ALTERNATIVES:
+            break
+    return options if len(options) >= 2 else None
+
+
 async def plan_query(
     query_text: str,
     clarification_answer: Optional[str] = None,
@@ -742,6 +796,11 @@ async def plan_query(
         if r.sources:
             note += " (fuentes: " + ", ".join(s.get("url", "") for s in r.sources[:2]) + ")"
         outcome.period_note = f"{note}." + (f" {outcome.period_note}" if outcome.period_note else "")
+
+    if len(concepts) == 1 and outcome.analysis_type != "overview":
+        outcome.reading_alternatives = reading_alternatives(frame.query, concepts[0], outcome.series)
+        if outcome.reading_alternatives:
+            trace["lecturas_alternativas"] = [o["series"][0] for o in outcome.reading_alternatives]
 
     trace.update(outcome.trace or {})
     if "seleccion_decisiva" in trace and selection.used_llm:

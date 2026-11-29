@@ -262,9 +262,17 @@ _STRONG_STEMS: tuple[str, ...] = (
     "finanz", "laboral", "productiv", "divisa", "inmobiliari", "bursatil",
     # Metodología estadística de las series del BCRP (con_05 se rechazaba).
     "desestacional",
+    # Costo de vida dicho coloquialmente («¿todo está más caro?») — t2_amb_10 (dev).
+    "encarec", "abarat",
+    # Crédito dicho como préstamos o colocaciones — t2_reg_14 (dev) se rechazaba.
+    "prestamo", "colocac",
 )
-_STRONG_WORDS: frozenset[str] = frozenset({"oro", "gas", "pbi", "ipc", "tc", "rin"})
+# «euro» (tipo de cambio euro/sol) y «bvl» — t2_amb_09 y t2_amb_08 (dev) se rechazaban.
+_STRONG_WORDS: frozenset[str] = frozenset({"oro", "gas", "pbi", "ipc", "tc", "rin", "euro",
+                                           "euros", "bvl"})
 _STRONG_PHRASES: tuple[str, ...] = (
+    "la bolsa", "bolsa de valores", "bolsa de lima", "moneda nacional", "moneda extranjera",
+    "mas caro", "mas cara", "mas caros", "mas caras",
     "tipo de cambio", "banco central", "producto bruto", "costo de vida",
     "canasta basica", "terminos de intercambio", "riesgo pais", "cuenta corriente",
     "balanza de pagos", "politica monetaria", "sistema financiero", "materias primas",
@@ -572,6 +580,21 @@ def external_names_query(query: str) -> bool:
         return False
 
 
+def _only_departments(query: str) -> bool:
+    """La consulta solo nombra departamentos del Perú («Piura», «Cusco y Puno»): el BCRP
+    publica indicadores departamentales, así que se responde o se pregunta cuál, no se
+    rechaza. Con cualquier otra palabra («¿lloverá en Cusco?») decide el resto de señales."""
+    from app.nlq.clarification_policy import content_words
+    from app.nlq.geography import detect_departments
+
+    depts = detect_departments(query)
+    if not depts:
+        return False
+    rest = [w for w in content_words(query) if w not in {"y", "e"}]
+    dept_tokens = {t for d in depts for t in normalize_text(d).split()}
+    return bool(rest) and all(w in dept_tokens or w in {"region", "departamento"} for w in rest)
+
+
 def assess_domain(query: str) -> DomainAssessment:
     q = normalize_text(query or "")
     topic = _first_match(q, _OUT_OF_SCOPE_PATTERNS)
@@ -588,7 +611,7 @@ def assess_domain(query: str) -> DomainAssessment:
     )
     if not strong and not topic:
         strong = (catalog_names_query(query or "") or _names_catalog_label_pair(query or "")
-                  or external_names_query(query or ""))
+                  or external_names_query(query or "") or _only_departments(query or ""))
     weak = any(_token_matches(t, _WEAK_STEMS) for t in tokens if len(t) >= 4)
     return DomainAssessment(
         out_of_scope_topic=topic,

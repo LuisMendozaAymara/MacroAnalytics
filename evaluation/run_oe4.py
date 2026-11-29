@@ -72,6 +72,12 @@ SUFIJO = ""     # sufijo de los nombres de resultados del análisis (p. ej. "_v2
 #       correlación móvil; transforman los valores) y las de otra fuente quedan FUERA y se cuentan
 #       aparte; una cifra sin verdad (api nula / plantilla no reconocida) es «no verificable».
 INSTRUMENTO = 1
+# Variante declarada (2026-11-25, calibrada con split=dev; se aplica igual a la línea base y a
+# la versión mejorada): la cifra puntual de una serie que YA es una tasa (value_kind *_pct) se
+# acepta también desde vistas de variación, porque el backend no transforma esas series
+# (``process_series`` las devuelve tal cual). Sin la opción, el instrumento queda como estaba.
+PUNTUAL_TASAS = False
+_TASAS = ("monthly_pct", "annual_pct", "cumulative_pct")
 
 
 def golden_info() -> dict:
@@ -1040,6 +1046,11 @@ def _valor_llm(crudo: str) -> tuple[Optional[float], int]:
 
 def linea_base(objetivos, verdad: Verdad, registros_por_id: dict, tracker, rel) -> list[dict]:
     cache = common._cache("oe4_linea_base")  # noqa: SLF001
+    cat = verdad.cat if hasattr(verdad, "cat") else None
+    if cat is None:
+        from app.catalog.metadata_catalog import get_catalog
+
+        cat = get_catalog()
     filas = []
     for o in objetivos:
         api = verdad.niveles(o["codigo"], _mover_mes(o["periodo"], -24), o["periodo"]).get(o["periodo"])
@@ -1072,11 +1083,13 @@ def linea_base(objetivos, verdad: Verdad, registros_por_id: dict, tracker, rel) 
             charts = rec["respuesta"].get("charts") or []
             orden = ([c for c in charts if c.get("chart_type") == "kpi"]
                      + [c for c in charts if c.get("chart_type") not in ("kpi", "waterfall", "histogram", "heatmap")])
+            meta_obj = cat.get(o["codigo"])
+            es_tasa = PUNTUAL_TASAS and meta_obj is not None and meta_obj.value_kind in _TASAS
             for ch in orden:
                 codes = (ch.get("metadata") or {}).get("series_codes") or []
                 vista = (ch.get("metadata") or {}).get("view_analysis")
                 for si, s in enumerate(ch.get("series") or []):
-                    if mostrado is None and si < len(codes) and codes[si] == o["codigo"] and (si > 0 or vista != "variation"):
+                    if mostrado is None and si < len(codes) and codes[si] == o["codigo"] and (si > 0 or vista != "variation" or es_tasa):
                         for f, v in zip(s.get("dates") or [], s.get("values") or []):
                             if f == o["periodo"] and v is not None:
                                 mostrado, vista_fuente = v, ch.get("chart_type")
@@ -1239,6 +1252,10 @@ def analizar(ruta_crudas: Optional[Path] = None) -> dict:
             and 400 <= int(r["http_status"]) < 500 and bool(resp.get("detail")))
         fila["negativa_textual"] = bool(RE_NEGATIVA.search(textos))
         fila["aclaracion_estructural"] = resp.get("kind") == "clarification"
+        # Regla preregistrada del golden set v3 (manifiesto): «aclarar» también es correcto si
+        # se responde y se ofrecen >= 2 lecturas alternativas en metadata.alternativas.
+        fila["alternativas_ofrecidas"] = len(meta.get("alternativas") or []) if es_resultado else 0
+        fila["aclaracion_preregistrada"] = fila["aclaracion_estructural"] or fila["alternativas_ofrecidas"] >= 2
         fila["aclaracion_textual_planificador"] = bool(RE_ACLARACION.search(meta.get("planner_explanation") or ""))
         filas_resp.append(fila)
 
@@ -1403,8 +1420,12 @@ def analizar(ruta_crudas: Optional[Path] = None) -> dict:
         "n": len(acl),
         "aclaracion_estructural_pct": _pct(sum(f["aclaracion_estructural"] for f in acl), len(acl)),
         "aclaracion_textual_planificador_pct": _pct(sum(f["aclaracion_textual_planificador"] for f in acl), len(acl)),
+        # Pregunta al usuario O respuesta con >= 2 alternativas (regla del manifiesto v3).
+        "aclaracion_preregistrada_pct": _pct(sum(f["aclaracion_preregistrada"] for f in acl), len(acl)),
+        "aclaracion_preregistrada_n": sum(f["aclaracion_preregistrada"] for f in acl),
         "detalle": [{k: f[k] for k in ("id", "http_status", "kind", "n_graficos", "series", "confianza",
-                                         "planner_explanation")} for f in acl],
+                                         "planner_explanation", "alternativas_ofrecidas",
+                                         "aclaracion_preregistrada")} for f in acl],
     }
 
     # Trazas
@@ -1480,6 +1501,7 @@ def analizar(ruta_crudas: Optional[Path] = None) -> dict:
         "gasto": tracker.summary(),
         "gasto_libro_total_usd": leer_libro().get("total_usd"),
         "correccion_instrumento": CORRECCION_INSTRUMENTO,
+        "puntual_tasas_desde_vistas_de_variacion": PUNTUAL_TASAS,
     }
     modos = sorted({json.loads((common.results_dir() / a).read_text(encoding="utf-8"))["resultados"].get(
         "modo_ejecucion") or f"POST {PLATAFORMA_URL}/query" for a in archivos_crudos})
@@ -1554,8 +1576,10 @@ def main() -> None:
     ap.add_argument("--sufijo", default="", help="sufijo para los nombres de resultados y figura")
     ap.add_argument("--instrumento", type=int, choices=[1, 2], default=1,
                     help="1 = instrumento de la tesis; 2 = el de la fase 2 (excluye vistas relacionales)")
+    ap.add_argument("--puntual-tasas", action="store_true",
+                    help="cifra puntual de series que ya son tasas también desde vistas de variación")
     a = ap.parse_args()
-    global GOLDEN_RUTA, MODO, PRESUPUESTO_USD, LIBRO_GASTO, SUFIJO, INSTRUMENTO
+    global GOLDEN_RUTA, MODO, PRESUPUESTO_USD, LIBRO_GASTO, SUFIJO, INSTRUMENTO, PUNTUAL_TASAS
     if a.golden:
         g = a.golden if a.golden.is_absolute() else common.eval_path(str(a.golden))
         GOLDEN_RUTA = g if g.is_file() else a.golden.resolve()
@@ -1566,6 +1590,7 @@ def main() -> None:
         LIBRO_GASTO = common.eval_path(".cache", a.libro)
     SUFIJO = a.sufijo
     INSTRUMENTO = a.instrumento
+    PUNTUAL_TASAS = a.puntual_tasas
     ruta = None
     if a.fase in ("ejecutar", "todo"):
         ruta = ejecutar(a.split, a.solo.split(",") if a.solo else None)

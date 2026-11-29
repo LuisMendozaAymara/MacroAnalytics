@@ -1,0 +1,4554 @@
+{
+  "procedencia": {
+    "fecha_utc": "2026-11-25T18:41:04+00:00",
+    "git": {
+      "commit": "1253ca4b3b411edbc454293e69107a71c96b8b63",
+      "commit_corto": "1253ca4",
+      "rama": "mejora-rag",
+      "codigo_produccion_modificado": true
+    },
+    "modelos": {
+      "generador": "gpt-4o-mini",
+      "juez": "gpt-4o",
+      "embeddings": "text-embedding-3-small",
+      "dimension_embeddings": 1024
+    },
+    "corpus": {
+      "fuente": "bd:rag_documents",
+      "n_documentos": 18198,
+      "por_tipo": {
+        "series": 16922,
+        "series_ext": 1247,
+        "glossary": 22,
+        "methodology": 7
+      },
+      "hash": "74090b7cf81d37575af8e02a05ddd829359f28a6ae23e9d10bcebaafcc15766b"
+    },
+    "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+    "config_sha256": "7cdbb2cbde5bf6cd6ebc94ea8a0ac28459668825e13a6f54c11c855f32385756",
+    "golden_set_sha256": "1c2a28d91b99352374846c78dbfc5ce98d759895aa297d244764c94c051a291e",
+    "semilla": 42,
+    "python": "3.11.0",
+    "plataforma": "Windows-10-10.0.26300-SP0",
+    "fase": "oe4_analisis",
+    "respuestas_crudas": [
+      "oe4_respuestas_crudas_20261125-184006_1253ca4.json"
+    ],
+    "golden_set_ruta": "evaluation/data/golden_set_v3.jsonl",
+    "modo_ejecucion": [
+      "en proceso: main.nl_query(NLQueryRequest, username='eval_oe4') con WEB_CONTEXT_PROVIDER=ddg en el entorno del proceso (backend/.env intacto)"
+    ],
+    "presupuesto_tarea_usd": 1.5,
+    "libro_gasto": "gasto_oe4_v3dev_mejora1.json",
+    "correccion_instrumento": [
+      "1_verdad_por_frecuencia: serie_api pide el rango en el formato de la frecuencia de la serie (anual AAAA, trimestral AAAA-t, diaria AAAA-M-D, mensual AAAA-M); antes pedía AAAA-M a toda serie no anual y la API devolvía ventanas truncadas (trimestrales) o 'n.d.' (diarias).",
+      "2_plantilla_se_mantuvo: cifras.PATRONES_DESCRIPCION reconoce «se mantuvo en X (Δ …). Máximo …, mínimo …, promedio …»; antes contaba como 'no_reconocida' (incorrecta).",
+      "3_rango_graficado_en_dato_puntual: en consultas analysis_type='point' el histograma y la descripción de la cascada se recalculan sobre el rango graficado de la serie (fechas de sus gráficos), no sobre el rango de un mes de la consulta.",
+      "4_cifra_puntual_desde_kpi: linea_base() toma la cifra de la plataforma de la vista KPI (y, si no la hay, de vistas de nivel), nunca de la cascada, el histograma o el heatmap."
+    ]
+  },
+  "resultados": {
+    "can_01": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        18000
+      ],
+      "uq_tokens_total": [
+        4443
+      ],
+      "uq_costo_usd": [
+        0.0007848
+      ]
+    },
+    "can_02": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        9875
+      ],
+      "uq_tokens_total": [
+        4994
+      ],
+      "uq_costo_usd": [
+        0.0009632999999999999
+      ]
+    },
+    "can_03": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10062
+      ],
+      "uq_tokens_total": [
+        4683
+      ],
+      "uq_costo_usd": [
+        0.00088425
+      ]
+    },
+    "can_04": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11046
+      ],
+      "uq_tokens_total": [
+        4827
+      ],
+      "uq_costo_usd": [
+        0.00087525
+      ]
+    },
+    "can_05": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10734
+      ],
+      "uq_tokens_total": [
+        4065
+      ],
+      "uq_costo_usd": [
+        0.0008513999999999999
+      ]
+    },
+    "can_06": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13389
+      ],
+      "uq_tokens_total": [
+        5643
+      ],
+      "uq_costo_usd": [
+        0.0010466999999999998
+      ]
+    },
+    "can_07": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        9592
+      ],
+      "uq_tokens_total": [
+        4402
+      ],
+      "uq_costo_usd": [
+        0.0007858499999999999
+      ]
+    },
+    "can_08": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10953
+      ],
+      "uq_tokens_total": [
+        4951
+      ],
+      "uq_costo_usd": [
+        0.0009239999999999999
+      ]
+    },
+    "can_09": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10890
+      ],
+      "uq_tokens_total": [
+        5106
+      ],
+      "uq_costo_usd": [
+        0.0009918
+      ]
+    },
+    "can_10": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        9859
+      ],
+      "uq_tokens_total": [
+        3888
+      ],
+      "uq_costo_usd": [
+        0.0007128
+      ]
+    },
+    "can_11": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11109
+      ],
+      "uq_tokens_total": [
+        4978
+      ],
+      "uq_costo_usd": [
+        0.0009555
+      ]
+    },
+    "can_12": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11983
+      ],
+      "uq_tokens_total": [
+        6794
+      ],
+      "uq_costo_usd": [
+        0.0012702
+      ]
+    },
+    "t2_can_01": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        9578
+      ],
+      "uq_tokens_total": [
+        3332
+      ],
+      "uq_costo_usd": [
+        0.00061365
+      ]
+    },
+    "t2_can_02": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16828
+      ],
+      "uq_tokens_total": [
+        6822
+      ],
+      "uq_costo_usd": [
+        0.0012852
+      ]
+    },
+    "t2_can_03": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        17562
+      ],
+      "uq_tokens_total": [
+        6558
+      ],
+      "uq_costo_usd": [
+        0.00121365
+      ]
+    },
+    "t2_can_04": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10203
+      ],
+      "uq_tokens_total": [
+        6170
+      ],
+      "uq_costo_usd": [
+        0.00108435
+      ]
+    },
+    "t2_can_05": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12547
+      ],
+      "uq_tokens_total": [
+        5505
+      ],
+      "uq_costo_usd": [
+        0.0010755
+      ]
+    },
+    "t2_can_06": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14453
+      ],
+      "uq_tokens_total": [
+        6110
+      ],
+      "uq_costo_usd": [
+        0.00107895
+      ]
+    },
+    "t2_can_07": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10140
+      ],
+      "uq_tokens_total": [
+        4513
+      ],
+      "uq_costo_usd": [
+        0.000897
+      ]
+    },
+    "t2_can_08": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13265
+      ],
+      "uq_tokens_total": [
+        5225
+      ],
+      "uq_costo_usd": [
+        0.0009885
+      ]
+    },
+    "t2_can_09": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15655
+      ],
+      "uq_tokens_total": [
+        6571
+      ],
+      "uq_costo_usd": [
+        0.0012871500000000001
+      ]
+    },
+    "t2_can_10": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        8907
+      ],
+      "uq_tokens_total": [
+        3327
+      ],
+      "uq_costo_usd": [
+        0.0006246
+      ]
+    },
+    "t2_can_11": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11264
+      ],
+      "uq_tokens_total": [
+        5256
+      ],
+      "uq_costo_usd": [
+        0.00101475
+      ]
+    },
+    "t2_can_12": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        18250
+      ],
+      "uq_tokens_total": [
+        6593
+      ],
+      "uq_costo_usd": [
+        0.00125805
+      ]
+    },
+    "t2_can_13": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12171
+      ],
+      "uq_tokens_total": [
+        4781
+      ],
+      "uq_costo_usd": [
+        0.00088905
+      ]
+    },
+    "t2_can_14": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14687
+      ],
+      "uq_tokens_total": [
+        6163
+      ],
+      "uq_costo_usd": [
+        0.00112785
+      ]
+    },
+    "t2_can_15": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11656
+      ],
+      "uq_tokens_total": [
+        6328
+      ],
+      "uq_costo_usd": [
+        0.0011688
+      ]
+    },
+    "t2_can_16": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        421
+      ],
+      "rag_search_ms": [
+        1032
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16890
+      ],
+      "uq_tokens_total": [
+        1150
+      ],
+      "uq_costo_usd": [
+        0.00023909999999999996
+      ]
+    },
+    "t2_can_17": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11437
+      ],
+      "uq_tokens_total": [
+        5733
+      ],
+      "uq_costo_usd": [
+        0.0010142999999999999
+      ]
+    },
+    "t2_can_18": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11717
+      ],
+      "uq_tokens_total": [
+        6407
+      ],
+      "uq_costo_usd": [
+        0.00115275
+      ]
+    },
+    "t2_can_19": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10812
+      ],
+      "uq_tokens_total": [
+        5514
+      ],
+      "uq_costo_usd": [
+        0.0009891
+      ]
+    },
+    "t2_can_20": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        8312
+      ],
+      "uq_tokens_total": [
+        3379
+      ],
+      "uq_costo_usd": [
+        0.0006207
+      ]
+    },
+    "t2_can_21": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        9578
+      ],
+      "uq_tokens_total": [
+        4342
+      ],
+      "uq_costo_usd": [
+        0.0007692
+      ]
+    },
+    "t2_can_22": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14000
+      ],
+      "uq_tokens_total": [
+        6782
+      ],
+      "uq_costo_usd": [
+        0.0012863999999999998
+      ]
+    },
+    "t2_can_23": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10469
+      ],
+      "uq_tokens_total": [
+        4845
+      ],
+      "uq_costo_usd": [
+        0.0009036
+      ]
+    },
+    "t2_can_24": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10671
+      ],
+      "uq_tokens_total": [
+        6026
+      ],
+      "uq_costo_usd": [
+        0.00110775
+      ]
+    },
+    "t2_can_25": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        9953
+      ],
+      "uq_tokens_total": [
+        5187
+      ],
+      "uq_costo_usd": [
+        0.0010062
+      ]
+    },
+    "amb_01": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        608
+      ],
+      "rag_search_ms": [
+        1233
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        20342
+      ],
+      "uq_tokens_total": [
+        1208
+      ],
+      "uq_costo_usd": [
+        0.0002487
+      ]
+    },
+    "amb_02": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        7953
+      ],
+      "uq_tokens_total": [
+        4576
+      ],
+      "uq_costo_usd": [
+        0.00083265
+      ]
+    },
+    "amb_07": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10765
+      ],
+      "uq_tokens_total": [
+        3866
+      ],
+      "uq_costo_usd": [
+        0.0008003999999999999
+      ]
+    },
+    "amb_08": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12094
+      ],
+      "uq_tokens_total": [
+        6127
+      ],
+      "uq_costo_usd": [
+        0.0011057999999999999
+      ]
+    },
+    "cmp_01": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        421,
+        null
+      ],
+      "rag_search_ms": [
+        905,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15390
+      ],
+      "uq_tokens_total": [
+        5602
+      ],
+      "uq_costo_usd": [
+        0.00111615
+      ]
+    },
+    "cmp_02": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        812,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14500
+      ],
+      "uq_tokens_total": [
+        6568
+      ],
+      "uq_costo_usd": [
+        0.0013128
+      ]
+    },
+    "cmp_03": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13797
+      ],
+      "uq_tokens_total": [
+        6439
+      ],
+      "uq_costo_usd": [
+        0.00123135
+      ]
+    },
+    "cmp_04": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        360,
+        null
+      ],
+      "rag_search_ms": [
+        1108,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11046
+      ],
+      "uq_tokens_total": [
+        4620
+      ],
+      "uq_costo_usd": [
+        0.0008356499999999998
+      ]
+    },
+    "cmp_05": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        407,
+        null
+      ],
+      "rag_search_ms": [
+        953,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15062
+      ],
+      "uq_tokens_total": [
+        6662
+      ],
+      "uq_costo_usd": [
+        0.0013161
+      ]
+    },
+    "cmp_06": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13125
+      ],
+      "uq_tokens_total": [
+        5419
+      ],
+      "uq_costo_usd": [
+        0.00105405
+      ]
+    },
+    "cmp_07": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 0,
+      "uq_execution_ms": [],
+      "uq_tokens_total": [],
+      "uq_costo_usd": []
+    },
+    "cmp_08": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10703
+      ],
+      "uq_tokens_total": [
+        4886
+      ],
+      "uq_costo_usd": [
+        0.0009281999999999999
+      ]
+    },
+    "cmp_09": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13657
+      ],
+      "uq_tokens_total": [
+        6786
+      ],
+      "uq_costo_usd": [
+        0.001278
+      ]
+    },
+    "cmp_10": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        437,
+        null
+      ],
+      "rag_search_ms": [
+        953,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11953
+      ],
+      "uq_tokens_total": [
+        3637
+      ],
+      "uq_costo_usd": [
+        0.0006972
+      ]
+    },
+    "reg_01": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12172
+      ],
+      "uq_tokens_total": [
+        5573
+      ],
+      "uq_costo_usd": [
+        0.0009939
+      ]
+    },
+    "reg_02": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12717
+      ],
+      "uq_tokens_total": [
+        5924
+      ],
+      "uq_costo_usd": [
+        0.0011014500000000001
+      ]
+    },
+    "reg_03": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13531
+      ],
+      "uq_tokens_total": [
+        6578
+      ],
+      "uq_costo_usd": [
+        0.0012603
+      ]
+    },
+    "reg_04": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10233
+      ],
+      "uq_tokens_total": [
+        5703
+      ],
+      "uq_costo_usd": [
+        0.00100935
+      ]
+    },
+    "reg_05": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10453
+      ],
+      "uq_tokens_total": [
+        5939
+      ],
+      "uq_costo_usd": [
+        0.0010947
+      ]
+    },
+    "reg_06": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        0
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15375
+      ],
+      "uq_tokens_total": [
+        1323
+      ],
+      "uq_costo_usd": [
+        0.00026595
+      ]
+    },
+    "reg_07": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12125
+      ],
+      "uq_tokens_total": [
+        6327
+      ],
+      "uq_costo_usd": [
+        0.0012073499999999998
+      ]
+    },
+    "reg_08": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16640
+      ],
+      "uq_tokens_total": [
+        5888
+      ],
+      "uq_costo_usd": [
+        0.0010974
+      ]
+    },
+    "reg_09": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12171
+      ],
+      "uq_tokens_total": [
+        6130
+      ],
+      "uq_costo_usd": [
+        0.0011813999999999998
+      ]
+    },
+    "reg_10": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15937
+      ],
+      "uq_tokens_total": [
+        5646
+      ],
+      "uq_costo_usd": [
+        0.00100215
+      ]
+    },
+    "t2_amb_07": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0
+      ],
+      "rag_search_ms": [
+        0
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        18078
+      ],
+      "uq_tokens_total": [
+        1141
+      ],
+      "uq_costo_usd": [
+        0.00023505000000000002
+      ]
+    },
+    "t2_amb_08": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15609
+      ],
+      "uq_tokens_total": [
+        6087
+      ],
+      "uq_costo_usd": [
+        0.00118395
+      ]
+    },
+    "t2_amb_09": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        5905
+      ],
+      "uq_tokens_total": [
+        3007
+      ],
+      "uq_costo_usd": [
+        0.00053025
+      ]
+    },
+    "t2_amb_10": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13219
+      ],
+      "uq_tokens_total": [
+        5945
+      ],
+      "uq_costo_usd": [
+        0.0010398
+      ]
+    },
+    "t2_amb_11": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14750
+      ],
+      "uq_tokens_total": [
+        6708
+      ],
+      "uq_costo_usd": [
+        0.0013005
+      ]
+    },
+    "t2_amb_12": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10516
+      ],
+      "uq_tokens_total": [
+        6004
+      ],
+      "uq_costo_usd": [
+        0.00115485
+      ]
+    },
+    "t2_amb_13": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10360
+      ],
+      "uq_tokens_total": [
+        5001
+      ],
+      "uq_costo_usd": [
+        0.0010188
+      ]
+    },
+    "t2_amb_14": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12985
+      ],
+      "uq_tokens_total": [
+        6658
+      ],
+      "uq_costo_usd": [
+        0.0012668999999999998
+      ]
+    },
+    "t2_amb_15": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        9718
+      ],
+      "uq_tokens_total": [
+        5870
+      ],
+      "uq_costo_usd": [
+        0.0010731
+      ]
+    },
+    "t2_cmp_01": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        437,
+        null
+      ],
+      "rag_search_ms": [
+        1031,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14844
+      ],
+      "uq_tokens_total": [
+        7878
+      ],
+      "uq_costo_usd": [
+        0.0014912999999999999
+      ]
+    },
+    "t2_cmp_02": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        17281
+      ],
+      "uq_tokens_total": [
+        6295
+      ],
+      "uq_costo_usd": [
+        0.0011710499999999999
+      ]
+    },
+    "t2_cmp_03": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        405,
+        null
+      ],
+      "rag_search_ms": [
+        1000,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15203
+      ],
+      "uq_tokens_total": [
+        6740
+      ],
+      "uq_costo_usd": [
+        0.0013358999999999999
+      ]
+    },
+    "t2_cmp_04": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        405,
+        null
+      ],
+      "rag_search_ms": [
+        828,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12078
+      ],
+      "uq_tokens_total": [
+        4946
+      ],
+      "uq_costo_usd": [
+        0.0009615
+      ]
+    },
+    "t2_cmp_05": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        469,
+        null
+      ],
+      "rag_search_ms": [
+        842,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15407
+      ],
+      "uq_tokens_total": [
+        6720
+      ],
+      "uq_costo_usd": [
+        0.00121725
+      ]
+    },
+    "t2_cmp_06": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        922,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        21062
+      ],
+      "uq_tokens_total": [
+        6680
+      ],
+      "uq_costo_usd": [
+        0.00131025
+      ]
+    },
+    "t2_cmp_07": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        405,
+        null
+      ],
+      "rag_search_ms": [
+        1469,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        21780
+      ],
+      "uq_tokens_total": [
+        7749
+      ],
+      "uq_costo_usd": [
+        0.0014930999999999998
+      ]
+    },
+    "t2_cmp_08": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        422,
+        null
+      ],
+      "rag_search_ms": [
+        1015,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        20532
+      ],
+      "uq_tokens_total": [
+        7117
+      ],
+      "uq_costo_usd": [
+        0.00134025
+      ]
+    },
+    "t2_cmp_09": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10437
+      ],
+      "uq_tokens_total": [
+        6701
+      ],
+      "uq_costo_usd": [
+        0.0012
+      ]
+    },
+    "t2_cmp_10": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11858
+      ],
+      "uq_tokens_total": [
+        6349
+      ],
+      "uq_costo_usd": [
+        0.0012048
+      ]
+    },
+    "t2_cmp_11": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        18843
+      ],
+      "uq_tokens_total": [
+        5851
+      ],
+      "uq_costo_usd": [
+        0.0010846500000000002
+      ]
+    },
+    "t2_cmp_12": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13750
+      ],
+      "uq_tokens_total": [
+        6652
+      ],
+      "uq_costo_usd": [
+        0.00130695
+      ]
+    },
+    "t2_cmp_13": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14827
+      ],
+      "uq_tokens_total": [
+        4897
+      ],
+      "uq_costo_usd": [
+        0.00090915
+      ]
+    },
+    "t2_cmp_14": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        405,
+        null
+      ],
+      "rag_search_ms": [
+        1062,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13109
+      ],
+      "uq_tokens_total": [
+        7561
+      ],
+      "uq_costo_usd": [
+        0.0013884
+      ]
+    },
+    "t2_cmp_15": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        358,
+        null
+      ],
+      "rag_search_ms": [
+        828,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        21562
+      ],
+      "uq_tokens_total": [
+        6268
+      ],
+      "uq_costo_usd": [
+        0.00122955
+      ]
+    },
+    "t2_cmp_16": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        657,
+        null
+      ],
+      "rag_search_ms": [
+        937,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13390
+      ],
+      "uq_tokens_total": [
+        7181
+      ],
+      "uq_costo_usd": [
+        0.00132375
+      ]
+    },
+    "t2_cmp_17": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        421,
+        null
+      ],
+      "rag_search_ms": [
+        1032,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14719
+      ],
+      "uq_tokens_total": [
+        6999
+      ],
+      "uq_costo_usd": [
+        0.0012492
+      ]
+    },
+    "t2_cmp_18": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        437,
+        null
+      ],
+      "rag_search_ms": [
+        1016,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        18516
+      ],
+      "uq_tokens_total": [
+        7289
+      ],
+      "uq_costo_usd": [
+        0.00134805
+      ]
+    },
+    "t2_cmp_19": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        17358
+      ],
+      "uq_tokens_total": [
+        6023
+      ],
+      "uq_costo_usd": [
+        0.0010821
+      ]
+    },
+    "t2_cmp_20": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11514
+      ],
+      "uq_tokens_total": [
+        5782
+      ],
+      "uq_costo_usd": [
+        0.0010455
+      ]
+    },
+    "t2_reg_01": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        9844
+      ],
+      "uq_tokens_total": [
+        5586
+      ],
+      "uq_costo_usd": [
+        0.00099405
+      ]
+    },
+    "t2_reg_02": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13172
+      ],
+      "uq_tokens_total": [
+        6187
+      ],
+      "uq_costo_usd": [
+        0.0011481
+      ]
+    },
+    "t2_reg_03": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12187
+      ],
+      "uq_tokens_total": [
+        5755
+      ],
+      "uq_costo_usd": [
+        0.00102705
+      ]
+    },
+    "t2_reg_04": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16203
+      ],
+      "uq_tokens_total": [
+        5952
+      ],
+      "uq_costo_usd": [
+        0.00109575
+      ]
+    },
+    "t2_reg_05": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        17562
+      ],
+      "uq_tokens_total": [
+        6189
+      ],
+      "uq_costo_usd": [
+        0.0012073499999999998
+      ]
+    },
+    "t2_reg_06": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10030
+      ],
+      "uq_tokens_total": [
+        5548
+      ],
+      "uq_costo_usd": [
+        0.00099735
+      ]
+    },
+    "t2_reg_07": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10155
+      ],
+      "uq_tokens_total": [
+        5932
+      ],
+      "uq_costo_usd": [
+        0.0010941
+      ]
+    },
+    "t2_reg_08": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        17719
+      ],
+      "uq_tokens_total": [
+        6338
+      ],
+      "uq_costo_usd": [
+        0.00121305
+      ]
+    },
+    "t2_reg_09": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12516
+      ],
+      "uq_tokens_total": [
+        6499
+      ],
+      "uq_costo_usd": [
+        0.00125475
+      ]
+    },
+    "t2_reg_10": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_clarification"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        2608
+      ],
+      "uq_tokens_total": [
+        1595
+      ],
+      "uq_costo_usd": [
+        0.00030764999999999997
+      ]
+    },
+    "t2_reg_11": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11032
+      ],
+      "uq_tokens_total": [
+        6274
+      ],
+      "uq_costo_usd": [
+        0.00115575
+      ]
+    },
+    "t2_reg_12": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        21328
+      ],
+      "uq_tokens_total": [
+        6213
+      ],
+      "uq_costo_usd": [
+        0.0011943
+      ]
+    },
+    "t2_reg_13": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11577
+      ],
+      "uq_tokens_total": [
+        5606
+      ],
+      "uq_costo_usd": [
+        0.0010087499999999999
+      ]
+    },
+    "t2_reg_14": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_clarification"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        2437
+      ],
+      "uq_tokens_total": [
+        1593
+      ],
+      "uq_costo_usd": [
+        0.0003069
+      ]
+    },
+    "t2_reg_15": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        19532
+      ],
+      "uq_tokens_total": [
+        6306
+      ],
+      "uq_costo_usd": [
+        0.0012167999999999999
+      ]
+    },
+    "t2_reg_16": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10530
+      ],
+      "uq_tokens_total": [
+        5903
+      ],
+      "uq_costo_usd": [
+        0.00104925
+      ]
+    },
+    "t2_reg_17": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_clarification"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        3062
+      ],
+      "uq_tokens_total": [
+        1611
+      ],
+      "uq_costo_usd": [
+        0.00031769999999999997
+      ]
+    },
+    "t2_reg_18": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        17842
+      ],
+      "uq_tokens_total": [
+        6024
+      ],
+      "uq_costo_usd": [
+        0.0011232
+      ]
+    },
+    "t2_reg_19": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16656
+      ],
+      "uq_tokens_total": [
+        5372
+      ],
+      "uq_costo_usd": [
+        0.00098085
+      ]
+    },
+    "t2_reg_20": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15937
+      ],
+      "uq_tokens_total": [
+        4897
+      ],
+      "uq_costo_usd": [
+        0.0009410999999999999
+      ]
+    },
+    "t2_reg_21": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        17937
+      ],
+      "uq_tokens_total": [
+        6238
+      ],
+      "uq_costo_usd": [
+        0.0012034499999999998
+      ]
+    },
+    "t2_reg_22": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11781
+      ],
+      "uq_tokens_total": [
+        5743
+      ],
+      "uq_costo_usd": [
+        0.00107025
+      ]
+    },
+    "t2_reg_23": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        17483
+      ],
+      "uq_tokens_total": [
+        5971
+      ],
+      "uq_costo_usd": [
+        0.0010603499999999998
+      ]
+    },
+    "t2_reg_24": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11797
+      ],
+      "uq_tokens_total": [
+        4840
+      ],
+      "uq_costo_usd": [
+        0.0009312000000000001
+      ]
+    },
+    "t2_reg_25": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        17765
+      ],
+      "uq_tokens_total": [
+        6287
+      ],
+      "uq_costo_usd": [
+        0.0012045
+      ]
+    },
+    "t2_typ_01": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        8312
+      ],
+      "uq_tokens_total": [
+        4387
+      ],
+      "uq_costo_usd": [
+        0.0007773
+      ]
+    },
+    "t2_typ_02": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15250
+      ],
+      "uq_tokens_total": [
+        6500
+      ],
+      "uq_costo_usd": [
+        0.00117885
+      ]
+    },
+    "t2_typ_03": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        9532
+      ],
+      "uq_tokens_total": [
+        4778
+      ],
+      "uq_costo_usd": [
+        0.0009155999999999999
+      ]
+    },
+    "t2_typ_04": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13092
+      ],
+      "uq_tokens_total": [
+        6719
+      ],
+      "uq_costo_usd": [
+        0.0012661500000000002
+      ]
+    },
+    "t2_typ_05": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11140
+      ],
+      "uq_tokens_total": [
+        6401
+      ],
+      "uq_costo_usd": [
+        0.00121575
+      ]
+    },
+    "t2_typ_06": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14608
+      ],
+      "uq_tokens_total": [
+        4276
+      ],
+      "uq_costo_usd": [
+        0.0007507499999999999
+      ]
+    },
+    "t2_typ_07": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15907
+      ],
+      "uq_tokens_total": [
+        4938
+      ],
+      "uq_costo_usd": [
+        0.0008878499999999999
+      ]
+    },
+    "t2_typ_08": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12516
+      ],
+      "uq_tokens_total": [
+        5426
+      ],
+      "uq_costo_usd": [
+        0.0010789499999999997
+      ]
+    },
+    "t2_typ_09": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        7843
+      ],
+      "uq_tokens_total": [
+        3543
+      ],
+      "uq_costo_usd": [
+        0.0006885
+      ]
+    },
+    "t2_typ_10": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12031
+      ],
+      "uq_tokens_total": [
+        5162
+      ],
+      "uq_costo_usd": [
+        0.00093225
+      ]
+    },
+    "t2_typ_11": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        9217
+      ],
+      "uq_tokens_total": [
+        3433
+      ],
+      "uq_costo_usd": [
+        0.00066975
+      ]
+    },
+    "t2_typ_12": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12031
+      ],
+      "uq_tokens_total": [
+        4945
+      ],
+      "uq_costo_usd": [
+        0.0009455999999999999
+      ]
+    },
+    "t2_typ_13": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        672,
+        null
+      ],
+      "rag_search_ms": [
+        1140,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12562
+      ],
+      "uq_tokens_total": [
+        6882
+      ],
+      "uq_costo_usd": [
+        0.0012816
+      ]
+    },
+    "t2_typ_14": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        14546
+      ],
+      "uq_tokens_total": [
+        5052
+      ],
+      "uq_costo_usd": [
+        0.00098595
+      ]
+    },
+    "t2_typ_15": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        7187
+      ],
+      "uq_tokens_total": [
+        3084
+      ],
+      "uq_costo_usd": [
+        0.0005813999999999999
+      ]
+    },
+    "typ_01": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        7812
+      ],
+      "uq_tokens_total": [
+        4174
+      ],
+      "uq_costo_usd": [
+        0.0007354499999999999
+      ]
+    },
+    "typ_02": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10532
+      ],
+      "uq_tokens_total": [
+        4857
+      ],
+      "uq_costo_usd": [
+        0.0008802
+      ]
+    },
+    "typ_03": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10609
+      ],
+      "uq_tokens_total": [
+        4746
+      ],
+      "uq_costo_usd": [
+        0.0008837999999999999
+      ]
+    },
+    "typ_04": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10891
+      ],
+      "uq_tokens_total": [
+        3848
+      ],
+      "uq_costo_usd": [
+        0.00075315
+      ]
+    },
+    "typ_05": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        7937
+      ],
+      "uq_tokens_total": [
+        3864
+      ],
+      "uq_costo_usd": [
+        0.00079065
+      ]
+    },
+    "typ_06": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16983
+      ],
+      "uq_tokens_total": [
+        5546
+      ],
+      "uq_costo_usd": [
+        0.0009858
+      ]
+    },
+    "typ_07": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        8032
+      ],
+      "uq_tokens_total": [
+        3912
+      ],
+      "uq_costo_usd": [
+        0.0007550999999999999
+      ]
+    },
+    "typ_08": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        13358
+      ],
+      "uq_tokens_total": [
+        7302
+      ],
+      "uq_costo_usd": [
+        0.0014318999999999998
+      ]
+    },
+    "amb_03": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        8735
+      ],
+      "uq_tokens_total": [
+        5141
+      ],
+      "uq_costo_usd": [
+        0.00096015
+      ]
+    },
+    "amb_04": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_clarification"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        2078
+      ],
+      "uq_tokens_total": [
+        1552
+      ],
+      "uq_costo_usd": [
+        0.0002877
+      ]
+    },
+    "amb_05": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10280
+      ],
+      "uq_tokens_total": [
+        6285
+      ],
+      "uq_costo_usd": [
+        0.00116235
+      ]
+    },
+    "amb_06": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        9469
+      ],
+      "uq_tokens_total": [
+        3155
+      ],
+      "uq_costo_usd": [
+        0.0006303
+      ]
+    },
+    "t2_amb_01": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_clarification"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        4562
+      ],
+      "uq_tokens_total": [
+        1598
+      ],
+      "uq_costo_usd": [
+        0.00031755
+      ]
+    },
+    "t2_amb_02": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        10219
+      ],
+      "uq_tokens_total": [
+        3828
+      ],
+      "uq_costo_usd": [
+        0.0008163
+      ]
+    },
+    "t2_amb_03": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11125
+      ],
+      "uq_tokens_total": [
+        5054
+      ],
+      "uq_costo_usd": [
+        0.001002
+      ]
+    },
+    "t2_amb_04": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        9000
+      ],
+      "uq_tokens_total": [
+        5263
+      ],
+      "uq_costo_usd": [
+        0.00093345
+      ]
+    },
+    "t2_amb_05": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11141
+      ],
+      "uq_tokens_total": [
+        6105
+      ],
+      "uq_costo_usd": [
+        0.0011627999999999999
+      ]
+    },
+    "t2_amb_06": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        8609
+      ],
+      "uq_tokens_total": [
+        4581
+      ],
+      "uq_costo_usd": [
+        0.0008284499999999999
+      ]
+    },
+    "fdd_01": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        2625
+      ],
+      "uq_tokens_total": [
+        1490
+      ],
+      "uq_costo_usd": [
+        0.00024959999999999994
+      ]
+    },
+    "fdd_02": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "fdd_03": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "fdd_04": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        0
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "fdd_05": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        0
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "fdd_06": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        0
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "fdd_07": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        2890
+      ],
+      "uq_tokens_total": [
+        1494
+      ],
+      "uq_costo_usd": [
+        0.0002502
+      ]
+    },
+    "fdd_08": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        0
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "fdd_09": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        2469
+      ],
+      "uq_tokens_total": [
+        1488
+      ],
+      "uq_costo_usd": [
+        0.00024839999999999997
+      ]
+    },
+    "fdd_10": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        16
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "t2_fdd_01": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        2718
+      ],
+      "uq_tokens_total": [
+        1490
+      ],
+      "uq_costo_usd": [
+        0.00024959999999999994
+      ]
+    },
+    "t2_fdd_02": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        2391
+      ],
+      "uq_tokens_total": [
+        1492
+      ],
+      "uq_costo_usd": [
+        0.0002499
+      ]
+    },
+    "t2_fdd_03": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        2922
+      ],
+      "uq_tokens_total": [
+        1495
+      ],
+      "uq_costo_usd": [
+        0.00025035
+      ]
+    },
+    "t2_fdd_04": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        2641
+      ],
+      "uq_tokens_total": [
+        1493
+      ],
+      "uq_costo_usd": [
+        0.00025005000000000003
+      ]
+    },
+    "t2_fdd_05": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        0
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "t2_fdd_06": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        0
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "t2_fdd_07": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        0
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "t2_fdd_08": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        0
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "t2_fdd_09": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        2577
+      ],
+      "uq_tokens_total": [
+        1499
+      ],
+      "uq_costo_usd": [
+        0.00025095
+      ]
+    },
+    "t2_fdd_10": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        15
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "t2_fdd_11": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        0
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "t2_fdd_12": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        0
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "t2_fdd_13": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        2780
+      ],
+      "uq_tokens_total": [
+        1493
+      ],
+      "uq_costo_usd": [
+        0.00024914999999999996
+      ]
+    },
+    "t2_fdd_14": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        0
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    },
+    "t2_fdd_15": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 0,
+      "uq_execution_ms": [],
+      "uq_tokens_total": [],
+      "uq_costo_usd": []
+    },
+    "t2_fdd_16": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        11187
+      ],
+      "uq_tokens_total": [
+        5187
+      ],
+      "uq_costo_usd": [
+        0.00090315
+      ]
+    },
+    "t2_fdd_17": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        12547
+      ],
+      "uq_tokens_total": [
+        4433
+      ],
+      "uq_costo_usd": [
+        0.0007563
+      ]
+    },
+    "t2_fdd_18": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 0,
+      "uq_execution_ms": [],
+      "uq_tokens_total": [],
+      "uq_costo_usd": []
+    },
+    "t2_fdd_19": {
+      "rag_por_session_id": 2,
+      "rag_por_texto_y_ventana": 2,
+      "rag_fuentes": [
+        "economist_report",
+        "query_pipeline"
+      ],
+      "rag_embed_ms": [
+        0,
+        null
+      ],
+      "rag_search_ms": [
+        0,
+        null
+      ],
+      "user_queries": 0,
+      "uq_execution_ms": [],
+      "uq_tokens_total": [],
+      "uq_costo_usd": []
+    },
+    "t2_fdd_20": {
+      "rag_por_session_id": 1,
+      "rag_por_texto_y_ventana": 1,
+      "rag_fuentes": [
+        "query_out_of_domain"
+      ],
+      "rag_embed_ms": [
+        null
+      ],
+      "rag_search_ms": [
+        null
+      ],
+      "user_queries": 1,
+      "uq_execution_ms": [
+        0
+      ],
+      "uq_tokens_total": [
+        0
+      ],
+      "uq_costo_usd": [
+        0.0
+      ]
+    }
+  }
+}

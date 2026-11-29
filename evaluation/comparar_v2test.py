@@ -91,7 +91,10 @@ def cargar(commit: str, prefijo_oe2: str, sufijo_oe4: str, commit_oe4: Optional[
     d["negativas"] = {x["id"]: (x.get("kind") == "out_of_domain"
                                 or (x.get("http_status") is not None and 400 <= int(x["http_status"]) < 500))
                       for x in oe4["6_negativas_fuera_de_dominio"]["detalle"]}
-    d["aclaraciones"] = {x["id"]: x.get("kind") == "clarification" for x in oe4["6_aclaraciones_ambiguas"]["detalle"]}
+    # Regla preregistrada (v3): pregunta al usuario o >= 2 alternativas; los resúmenes
+    # anteriores a la regla no traen el campo y equivalen a kind == "clarification".
+    d["aclaraciones"] = {x["id"]: x.get("aclaracion_preregistrada", x.get("kind") == "clarification")
+                         for x in oe4["6_aclaraciones_ambiguas"]["detalle"]}
     d["cifras"] = oe4["1_cifras_graficos_y_descripciones"]["total"]
     d["oe4_publicado"] = {"negativa_estructural_pct": oe4["6_negativas_fuera_de_dominio"].get("negativa_estructural_pct"),
                           "aclaracion_estructural_pct": oe4["6_aclaraciones_ambiguas"].get("aclaracion_estructural_pct"),

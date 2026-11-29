@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
-import type { ChartConfig, QueryResponse } from '@/types'
+import type { ChartConfig, QueryResponse, ReadingAlternative } from '@/types'
 import { sanitizeUserText } from '@/lib/userText'
 import DashboardHeader from './DashboardHeader'
 import HeroChart from './HeroChart'
@@ -28,9 +28,11 @@ import TimelineBrush from './charts/TimelineBrush'
 
 interface Props {
   response: QueryResponse
+  /** Abre otra lectura del término (consulta estructurada sobre esa serie). */
+  onChooseAlternative?: (alt: ReadingAlternative, dateFrom?: string, dateTo?: string) => void
 }
 
-export default function MultiResultPanel({ response }: Props) {
+export default function MultiResultPanel({ response, onChooseAlternative }: Props) {
   const { charts, metadata } = response
   // Informe diferido: los gráficos se pintan ya y el informe se incorpora al llegar. Solo el
   // panel del informe usa la respuesta enriquecida (el resto conserva su identidad y no se
@@ -107,6 +109,27 @@ export default function MultiResultPanel({ response }: Props) {
         {metadata.period_note && (
           <div className="rounded-card border border-amber-500/30 bg-amber-500/10 px-4 py-3">
             <p className="text-xs text-amber-100/90 leading-relaxed">{metadata.period_note}</p>
+          </div>
+        )}
+
+        {onChooseAlternative && metadata.alternativas && metadata.alternativas.length > 0 && (
+          <div className="rounded-card border border-bcrp-blue/30 bg-bcrp-blue/5 px-4 py-3">
+            <p className="text-xs text-bcrp-dark-text/80 leading-relaxed">
+              Tu consulta admite varias lecturas. Mostramos la principal; también puedes ver:
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {metadata.alternativas.map(alt => (
+                <button
+                  key={alt.series[0]}
+                  type="button"
+                  title={alt.description}
+                  onClick={() => onChooseAlternative(alt, metadata.date_from, metadata.date_to)}
+                  className="rounded-full border border-bcrp-blue/40 px-3 py-1 text-xs text-bcrp-dark-text hover:bg-bcrp-blue/20 transition-colors"
+                >
+                  {alt.label}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
