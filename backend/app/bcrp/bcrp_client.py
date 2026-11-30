@@ -217,6 +217,14 @@ def _http_error(exc: Exception) -> BcrpApiError:
             "Tiempo de espera agotado al consultar los datos. Intente un rango más corto."
         )
     if isinstance(exc, httpx.HTTPStatusError):
+        # Diagnóstico de bloqueos (p. ej. el WAF delante de BCRPData): estado, cabeceras
+        # de la CDN y el inicio del cuerpo, sin datos del usuario.
+        from app.core.runtime_log import warn
+
+        resp = exc.response
+        cdn = {k: resp.headers.get(k) for k in ("x-cdn", "x-iinfo", "server") if resp.headers.get(k)}
+        body = " ".join((resp.text or "")[:400].split())
+        warn(f"[BCRP] HTTP {resp.status_code} en {resp.request.url.path} · {cdn} · {body}")
         return BcrpApiError(
             f"Error al consultar los datos (HTTP {exc.response.status_code})."
         )
