@@ -66,6 +66,8 @@ Los secretos se leen de `backend/.env` (ignorado por git): `OPENAI_API_KEY`,
 | `RATE_LIMIT_IP_HEADER` | `cf-connecting-ip` | IP real del visitante que pasa Cloudflare (sin ella todo el tráfico parecería venir de 127.0.0.1). |
 | `RATE_LIMIT_QUERY_PER_MIN` / `_PER_DAY` | `6` / `60` | Consultas costosas por IP (`/query`, `/ask`, `/report`, `/visualize`). |
 | `RATE_LIMIT_GLOBAL_PER_DAY` | `600` | Tope diario entre todas las IP: acota el gasto de OpenAI. |
+| `SOURCES_CATALOG_INTERVAL_HOURS`, `DOC_INGEST_INTERVAL_HOURS` | `0` | Sin tareas programadas: la actualización de catálogos externos arranca ~2 min después de iniciar la API y la deja sin responder mientras corre (el login se queda en «Procesando…»). |
+| `INEI_MICRODATOS` | `0` | Igual que lo anterior. |
 
 Otros límites opcionales: `RATE_LIMIT_SUGGEST_PER_MIN` (40), `RATE_LIMIT_SUGGEST_PER_DAY`
 (1500), `RATE_LIMIT_REGISTER_PER_DAY` (5), `CORS_ORIGIN_REGEX` (vistas previas de Vercel).
@@ -105,10 +107,14 @@ volver a desplegar el frontend.
    `MacroAnalytics` (Vercel puede pedir un código de verificación por correo).
 2. Vercel detecta backend y frontend: elige **Root Directory** `frontend` (preset Next.js).
 3. **Environment Variables**: `NEXT_PUBLIC_API_URL = https://<algo>.trycloudflare.com`.
-4. **Deploy**. La importación usa la rama por defecto (`main`); después, en
+4. **Build Command** (Settings → Build and Deployment → Override): `next build --webpack`.
+   Con Turbopack (el compilador por defecto de Next 16) el build en Vercel falla de forma
+   intermitente al resolver `next/font/google` («next/font/google queries have exactly one
+   entry»); en local compila bien. Con webpack el build es estable.
+5. **Deploy**. La importación usa la rama por defecto (`main`); después, en
    **Settings → Environments → Production → Branch Tracking**, cambia la rama a
    `despliegue` y vuelve a desplegar desde ella.
-5. Anota la URL de producción (`https://<proyecto>.vercel.app`).
+6. Anota la URL de producción (en uso: `https://macro-analytics-bay.vercel.app`).
 
 ### 3. Cerrar el CORS
 

@@ -40,6 +40,11 @@ $envBlock = @"
 `$env:RATE_LIMIT_QUERY_PER_MIN='6'
 `$env:RATE_LIMIT_QUERY_PER_DAY='60'
 `$env:RATE_LIMIT_GLOBAL_PER_DAY='600'
+# Sin tareas programadas en el servicio publico: la actualizacion de catalogos externos y
+# la ingesta de documentos bloquean la API mientras corren. Se lanzan a mano cuando haga falta.
+`$env:SOURCES_CATALOG_INTERVAL_HOURS='0'
+`$env:DOC_INGEST_INTERVAL_HOURS='0'
+`$env:INEI_MICRODATOS='0'
 "@
 
 $apiCmd = "$envBlock`nSet-Location '$BackendDir'`n& '$Python' -m uvicorn main:app --host 127.0.0.1 --port $Port"
