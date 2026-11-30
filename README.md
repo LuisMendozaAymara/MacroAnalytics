@@ -108,6 +108,11 @@ Pasos previos en GitHub:
 
 Si GitHub pide autenticación, usa un Personal Access Token como contraseña o GitHub CLI (`gh auth login`).
 
+## Despliegue público
+
+Frontend en Vercel y backend en Render (planes gratuitos), con la misma base de Supabase:
+ver [docs/despliegue.md](docs/despliegue.md) y el blueprint [render.yaml](render.yaml).
+
 ## Seguridad
 
 No subas secretos ni el CSV de metadatos. Cambia `ADMIN_PASSWORD` y `AUTH_SECRET` antes de desplegar.

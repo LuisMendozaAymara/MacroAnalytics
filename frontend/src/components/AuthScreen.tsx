@@ -47,13 +47,16 @@ export default function AuthScreen() {
       <div className="relative z-10 w-full max-w-md px-6 pointer-events-auto">
         <div className="text-center mb-8">
           <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-bcrp-dark-muted">
-            Banco Central de Reserva del Perú
+            Proyecto académico · no oficial
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-semibold text-bcrp-blue mt-4 leading-tight tracking-tight">
             MacroAnalytics
           </h1>
           <p className="text-sm text-bcrp-dark-muted mt-3 leading-relaxed">
             Consulta, visualiza e interpreta datos oficiales del BCRP
+          </p>
+          <p className="text-[11px] text-bcrp-dark-subtle mt-2 leading-relaxed">
+            Tesis de Ingeniería de Sistemas (UNMSM). No es un producto del Banco Central de Reserva del Perú.
           </p>
         </div>
 

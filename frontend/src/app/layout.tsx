@@ -28,6 +28,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <AuthProvider>
           <LearningProfileProvider>{children}</LearningProfileProvider>
         </AuthProvider>
+        <footer className="relative z-10 border-t border-bcrp-dark-border bg-bcrp-dark-bg px-4 py-3 text-center text-[11px] leading-relaxed text-bcrp-dark-subtle">
+          Proyecto académico (tesis, UNMSM). No es un producto oficial del Banco Central de Reserva del Perú;
+          los datos provienen de la API pública BCRPData y pueden diferir de las publicaciones oficiales.
+        </footer>
       </body>
     </html>
   )

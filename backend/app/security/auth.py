@@ -31,6 +31,30 @@ _COMMON_PASSWORDS = frozenset({
 })
 
 
+_PLACEHOLDER_ADMIN_PASSWORDS = frozenset({"admin123", "cambiar-en-produccion"})
+
+
+def _is_production() -> bool:
+    return os.getenv("APP_ENV", "").strip().lower() in ("production", "produccion", "producción", "prod")
+
+
+def _check_production_settings() -> None:
+    """En producción (APP_ENV=production) la API no arranca con secretos débiles o por defecto."""
+    if not _is_production():
+        return
+    problems = []
+    secret = os.getenv("AUTH_SECRET", "").strip()
+    if secret in _WEAK_SECRETS or len(secret) < 32:
+        problems.append("AUTH_SECRET debe tener al menos 32 caracteres aleatorios")
+    if _DEFAULT_ADMIN_PASSWORD in _PLACEHOLDER_ADMIN_PASSWORDS or len(_DEFAULT_ADMIN_PASSWORD) < 12:
+        problems.append("ADMIN_PASSWORD debe ser propia y tener al menos 12 caracteres")
+    if problems:
+        raise RuntimeError("Configuración insegura para producción: " + "; ".join(problems) + ".")
+
+
+_check_production_settings()
+
+
 def _load_secret() -> str:
     s = os.getenv("AUTH_SECRET", "").strip()
     if s in _WEAK_SECRETS:

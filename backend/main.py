@@ -374,9 +374,18 @@ _cors_origins = (
     else ["*"]
 )
 
+# Despliegue: CORS_ORIGIN_REGEX admite además los dominios de vista previa (p. ej. Vercel).
+_cors_origin_regex = os.getenv("CORS_ORIGIN_REGEX", "").strip() or None
+
+from app.security.rate_limit import RateLimitMiddleware  # noqa: E402
+
+# Antes que CORS: así la respuesta 429 también lleva las cabeceras CORS.
+app.add_middleware(RateLimitMiddleware)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
+    allow_origin_regex=_cors_origin_regex,
     allow_credentials=_cors_origins != ["*"],
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
@@ -570,6 +579,14 @@ async def health():
         "multi_chart": True,
         "economist_analysis": True,
     }
+
+
+@app.get("/health")
+async def health_check():
+    """Comprobación ligera para la plataforma de despliegue (no consulta servicios externos)."""
+    from app.core.db import is_db_available
+
+    return {"status": "ok", "db_available": is_db_available()}
 
 
 @app.get("/glossary")

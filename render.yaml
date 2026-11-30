@@ -1,0 +1,64 @@
+# Blueprint de Render para el backend de MacroAnalytics (plan gratuito).
+# Guía completa: docs/despliegue.md. El frontend va en Vercel (carpeta frontend/).
+# Los valores con `sync: false` se escriben a mano en el panel de Render: nunca aquí.
+services:
+  - type: web
+    name: macroanalytics-api
+    runtime: docker
+    plan: free
+    # Elige la región más cercana a tu proyecto de Supabase (oregon, ohio, virginia,
+    # frankfurt, singapore). Solo se puede fijar al crear el servicio.
+    # Supabase del proyecto: us-west-2 (Oregón) → oregon.
+    region: oregon
+    branch: despliegue
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      # --- Secretos (se rellenan en el panel) ---
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: DATABASE_URL # Supabase, pooler en puerto 6543 (transaction mode)
+        sync: false
+      - key: ADMIN_PASSWORD # propia, 12+ caracteres
+        sync: false
+      - key: AUTH_SECRET # Render genera un valor aleatorio de 256 bits
+        generateValue: true
+      # --- Dominio del frontend (Vercel) ---
+      - key: CORS_ORIGINS # p. ej. https://macroanalytics.vercel.app
+        sync: false
+      - key: CORS_ORIGIN_REGEX # opcional: vistas previas de Vercel
+        sync: false
+      # --- Configuración no secreta ---
+      - key: APP_ENV
+        value: production
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: OPENAI_MODEL
+        value: gpt-4o-mini
+      - key: EMBED_MODEL
+        value: text-embedding-3-small
+      - key: DB_SSL
+        value: require
+      # Límites de uso por IP y tope diario global (acotan el gasto de OpenAI).
+      - key: RATE_LIMIT_ENABLED
+        value: "1"
+      - key: RATE_LIMIT_QUERY_PER_MIN
+        value: "6"
+      - key: RATE_LIMIT_QUERY_PER_DAY
+        value: "60"
+      - key: RATE_LIMIT_GLOBAL_PER_DAY
+        value: "600"
+      # El disco del plan gratuito se borra en cada reinicio: las tareas programadas
+      # (catálogos externos, ingesta de documentos, microdatos INEI) volverían a correr
+      # y a gastar embeddings en cada arranque. Se ejecutan a mano desde local.
+      - key: SOURCES_CATALOG_INTERVAL_HOURS
+        value: "0"
+      - key: DOC_INGEST_INTERVAL_HOURS
+        value: "0"
+      - key: INEI_MICRODATOS
+        value: "0"
+      # Sin CSV en la imagen: el catálogo se lee de Supabase (series_metadata).
+      - key: BCRP_METADATA_AUTO_IMPORT
+        value: "0"
