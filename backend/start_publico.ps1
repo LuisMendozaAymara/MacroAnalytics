@@ -7,11 +7,15 @@
 #   .\backend\start_publico.ps1 -FrontendOrigin https://macroanalytics.vercel.app
 #
 # Abre dos ventanas: la API (modo produccion, limites de uso activos) y el tunel. La URL
-# publica https://<algo>.trycloudflare.com aparece en la ventana del tunel; cambia en cada
-# arranque, asi que hay que copiarla en NEXT_PUBLIC_API_URL de Vercel y redesplegar.
+# publica https://<algo>.trycloudflare.com cambia en cada arranque; el script la escribe en el
+# gist cuyo id se indica con -Gist, la variable MACROANALYTICS_GIST o el archivo
+# backend\.tunel_gist (ignorado por git). El frontend la lee de ahi (BACKEND_URL_GIST en Vercel),
+# asi que no hace falta redesplegar. Requiere gh con sesion iniciada.
 param(
     [string]$FrontendOrigin = "http://localhost:3000",
-    [int]$Port = 8000
+    [int]$Port = 8000,
+    [string]$Gist = $env:MACROANALYTICS_GIST,
+    [int]$MetricsPort = 20241
 )
 
 $BackendDir = $PSScriptRoot
@@ -51,5 +55,43 @@ $apiCmd = "$envBlock`nSet-Location '$BackendDir'`n& '$Python' -m uvicorn main:ap
 Start-Process powershell -ArgumentList "-NoExit", "-Command", $apiCmd -WindowStyle Normal
 Write-Host "API arrancando en http://127.0.0.1:$Port (CORS: $FrontendOrigin)" -ForegroundColor Cyan
 
-Start-Process powershell -ArgumentList "-NoExit", "-Command", "& '$cloudflared' tunnel --no-autoupdate --url http://127.0.0.1:$Port" -WindowStyle Normal
-Write-Host "Tunel arrancando: busca la URL https://...trycloudflare.com en su ventana." -ForegroundColor Cyan
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "& '$cloudflared' tunnel --no-autoupdate --metrics 127.0.0.1:$MetricsPort --url http://127.0.0.1:$Port" -WindowStyle Normal
+Write-Host "Tunel arrancando..." -ForegroundColor Cyan
+
+$url = $null
+for ($i = 0; $i -lt 60 -and -not $url; $i++) {
+    Start-Sleep -Seconds 2
+    try {
+        $info = Invoke-RestMethod "http://127.0.0.1:$MetricsPort/quicktunnel" -TimeoutSec 3
+        if ($info.hostname) { $url = "https://$($info.hostname)" }
+    } catch { }
+}
+if (-not $url) {
+    Write-Host "No se obtuvo la URL del tunel; revisala en su ventana." -ForegroundColor Red
+    exit 1
+}
+Write-Host "URL publica: $url" -ForegroundColor Green
+
+if (-not $Gist) {
+    $archivoGist = Join-Path $BackendDir ".tunel_gist"
+    if (Test-Path $archivoGist) { $Gist = (Get-Content $archivoGist -Raw).Trim() }
+}
+if (-not $Gist) {
+    Write-Host "Sin gist configurado: copia la URL en NEXT_PUBLIC_API_URL de Vercel y redespliega." -ForegroundColor Yellow
+    exit 0
+}
+
+$tmp = Join-Path ([IO.Path]::GetTempPath()) "macroanalytics_tunel"
+New-Item -ItemType Directory -Force $tmp | Out-Null
+Set-Content -Path (Join-Path $tmp "backend.json") -Value "{`"url`": `"$url`"}" -Encoding ascii
+Push-Location $tmp
+try {
+    gh gist edit $Gist backend.json
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "Gist actualizado: la web usara la nueva URL en un par de minutos." -ForegroundColor Green
+    } else {
+        Write-Host "No se pudo actualizar el gist (revisa gh auth status)." -ForegroundColor Red
+    }
+} finally {
+    Pop-Location
+}

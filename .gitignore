@@ -15,6 +15,7 @@ __pycache__/
 !.env.example
 backend/.env
 backend/.env.*
+backend/.tunel_gist
 !backend/.env.example
 frontend/.env.local
 frontend/.env.*

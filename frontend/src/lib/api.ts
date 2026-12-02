@@ -2,8 +2,8 @@ import { AssistantAnswer, ChartConfig, DeferredReport, NLQueryOutcome, NLQueryRe
 import { getAuthHeaders, notifyAuthExpired, type AuthUser } from '@/lib/auth'
 import { getStoredLevel, type LearningLevel } from '@/lib/learningProfile'
 import { friendlyApiError, SERVICE_UNAVAILABLE } from '@/lib/userText'
+import { apiFetch } from '@/lib/apiBase'
 
-const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
 /** Perfil de aprendizaje para nombres legibles en el backend. */
 export function getAudienceLevel(): LearningLevel {
@@ -21,7 +21,7 @@ export interface BackendHealth {
 /** Verifica backend v2 y POST /query. */
 export async function checkBackendHealth(): Promise<BackendHealth> {
   try {
-    const res = await fetch(`${BASE}/`, { cache: 'no-store' })
+    const res = await apiFetch(`/`, { cache: 'no-store' })
     if (!res.ok) {
       return { ok: false, message: SERVICE_UNAVAILABLE }
     }
@@ -41,7 +41,7 @@ export async function checkBackendHealth(): Promise<BackendHealth> {
       }
     }
 
-    const openapiRes = await fetch(`${BASE}/openapi.json`, { cache: 'no-store' })
+    const openapiRes = await apiFetch(`/openapi.json`, { cache: 'no-store' })
     const openapi = openapiRes.ok ? await openapiRes.json() : { paths: {} }
     if (!openapi.paths?.['/query']) {
       return { ok: false, message: SERVICE_UNAVAILABLE }
@@ -71,7 +71,7 @@ export async function fetchSeries(params: CatalogSearchParams = {}): Promise<Ser
   if (params.frequency) search.set('frequency', params.frequency)
   if (params.limit) search.set('limit', String(params.limit))
   const qs = search.toString()
-  const res = await fetch(`${BASE}/series${qs ? `?${qs}` : ''}`)
+  const res = await apiFetch(`/series${qs ? `?${qs}` : ''}`)
   if (!res.ok) throw new Error('Error al cargar el catálogo de series')
   return res.json()
 }
@@ -79,7 +79,7 @@ export async function fetchSeries(params: CatalogSearchParams = {}): Promise<Ser
 /** v2 — búsqueda en /catalog/search */
 export async function searchCatalog(q: string, limit = 20): Promise<SeriesMeta[]> {
   const params = new URLSearchParams({ q, limit: String(limit) })
-  const res = await fetch(`${BASE}/catalog/search?${params}`)
+  const res = await apiFetch(`/catalog/search?${params}`)
   if (!res.ok) throw new Error('Error al buscar indicadores')
   return res.json()
 }
@@ -87,7 +87,7 @@ export async function searchCatalog(q: string, limit = 20): Promise<SeriesMeta[]
 /** v2 — sugerencias semánticas RAG (fallback textual) para autocompletado NL */
 export async function suggestSeries(q: string, limit = 6): Promise<SeriesSuggestResponse> {
   const params = new URLSearchParams({ q, limit: String(limit) })
-  const res = await fetch(`${BASE}/catalog/suggest?${params}`)
+  const res = await apiFetch(`/catalog/suggest?${params}`)
   if (!res.ok) throw new Error('Error al obtener sugerencias')
   return res.json()
 }
@@ -109,7 +109,7 @@ function toAuthUser(data: {
 }
 
 export async function loginUser(username: string, password: string): Promise<AuthUser> {
-  const res = await fetch(`${BASE}/auth/login`, {
+  const res = await apiFetch(`/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password }),
@@ -122,7 +122,7 @@ export async function loginUser(username: string, password: string): Promise<Aut
 }
 
 export async function registerUser(username: string, password: string): Promise<AuthUser> {
-  const res = await fetch(`${BASE}/auth/register`, {
+  const res = await apiFetch(`/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password }),
@@ -137,7 +137,7 @@ export async function registerUser(username: string, password: string): Promise<
 /** Cierra sesión en el servidor (revoca el token). Best-effort. */
 export async function logoutServer(): Promise<void> {
   try {
-    await fetch(`${BASE}/auth/logout`, {
+    await apiFetch(`/auth/logout`, {
       method: 'POST',
       headers: { ...getAuthHeaders() },
     })
@@ -159,7 +159,7 @@ export class AuthVerificationError extends Error {
 
 /** Valida el token almacenado contra el backend. */
 export async function fetchAuthMe(): Promise<{ username: string; isAdmin: boolean }> {
-  const res = await fetch(`${BASE}/auth/me`, {
+  const res = await apiFetch(`/auth/me`, {
     headers: { ...getAuthHeaders() },
     cache: 'no-store',
   })
@@ -181,7 +181,7 @@ export async function submitNLQuery(req: NLQueryRequest): Promise<NLQueryOutcome
     // Gráficos al instante; el informe del analista llega después (fetchDeferredReport).
     report_mode: req.report_mode ?? 'deferred',
   }
-  const res = await fetch(`${BASE}/query`, {
+  const res = await apiFetch(`/query`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
     body: JSON.stringify(payload),
@@ -259,8 +259,7 @@ export async function fetchDeferredReport(queryId: string, signal?: AbortSignal)
   while (Date.now() < deadline) {
     let res: Response
     try {
-      res = await fetch(
-        `${BASE}/query/${encodeURIComponent(queryId)}/report?wait=${REPORT_WAIT_S}`,
+      res = await apiFetch(`/query/${encodeURIComponent(queryId)}/report?wait=${REPORT_WAIT_S}`,
         { headers: { ...getAuthHeaders() }, cache: 'no-store', signal },
       )
     } catch (e) {
@@ -338,7 +337,7 @@ function normalizeQueryResponse(data: unknown, queryText: string): QueryResponse
 }
 
 export async function fetchVisualization(req: QueryRequest): Promise<ChartConfig> {
-  const res = await fetch(`${BASE}/visualize`, {
+  const res = await apiFetch(`/visualize`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(req),
@@ -384,7 +383,7 @@ export async function submitStructuredQuery(req: QueryRequest): Promise<QueryRes
     ...req,
     audience_level: req.audience_level ?? getAudienceLevel(),
   }
-  const res = await fetch(`${BASE}/report`, {
+  const res = await apiFetch(`/report`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -408,7 +407,7 @@ export async function submitStructuredQuery(req: QueryRequest): Promise<QueryRes
 
 
 export async function fetchPopular(limit = 8): Promise<PopularSeries[]> {
-  const res = await fetch(`${BASE}/popular?limit=${limit}`)
+  const res = await apiFetch(`/popular?limit=${limit}`)
   if (!res.ok) throw new Error('Error al cargar series populares')
   return res.json()
 }
@@ -417,7 +416,7 @@ export async function fetchPreview(
   code: string,
   months = 12,
 ): Promise<{ series_code: string; data: { date: string; value: number | null }[] }> {
-  const res = await fetch(`${BASE}/series/${code}/preview?months=${months}`)
+  const res = await apiFetch(`/series/${code}/preview?months=${months}`)
   if (!res.ok) throw new Error('No pudimos cargar la vista previa del indicador.')
   return res.json()
 }
@@ -428,7 +427,7 @@ export async function askAssistant(
   level: string,
   sessionId: string,
 ): Promise<AssistantAnswer> {
-  const res = await fetch(`${BASE}/ask`, {
+  const res = await apiFetch(`/ask`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ question, level, session_id: sessionId }),
@@ -465,7 +464,7 @@ export function getVoterId(): string {
 
 export async function fetchRatings(seriesCode: string, voterId: string): Promise<RatingSummary> {
   const params = new URLSearchParams({ voter_id: voterId })
-  const res = await fetch(`${BASE}/ratings/${encodeURIComponent(seriesCode)}?${params}`, {
+  const res = await apiFetch(`/ratings/${encodeURIComponent(seriesCode)}?${params}`, {
     cache: 'no-store',
   })
   if (!res.ok) throw new Error('Error al cargar las valoraciones')
@@ -478,7 +477,7 @@ export async function fetchRatingsBatch(
 ): Promise<Record<string, RatingSummary>> {
   if (codes.length === 0) return {}
   const params = new URLSearchParams({ codes: codes.join(','), voter_id: voterId })
-  const res = await fetch(`${BASE}/ratings?${params}`, { cache: 'no-store' })
+  const res = await apiFetch(`/ratings?${params}`, { cache: 'no-store' })
   if (!res.ok) throw new Error('Error al cargar las valoraciones')
   return res.json()
 }
@@ -489,7 +488,7 @@ export async function submitRating(input: {
   stars: number
   comment?: string
 }): Promise<RatingSummary> {
-  const res = await fetch(`${BASE}/ratings`, {
+  const res = await apiFetch(`/ratings`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

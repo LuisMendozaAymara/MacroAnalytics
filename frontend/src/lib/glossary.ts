@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { apiFetch } from '@/lib/apiBase'
 
 /*
  * Glosario de términos económicos. La fuente es el backend (GET /glossary, misma base
@@ -15,7 +16,6 @@ export interface GlossaryTerm {
   category?: string | null
 }
 
-const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
 
 const NORMALIZE = (s: string) =>
   s
@@ -48,7 +48,7 @@ let pending: Promise<GlossaryIndex> | null = null
 export function loadGlossary(): Promise<GlossaryIndex> {
   if (cached) return Promise.resolve(cached)
   if (!pending) {
-    pending = fetch(`${BASE}/glossary`)
+    pending = apiFetch(`/glossary`)
       .then(res => (res.ok ? res.json() : []))
       .then((terms: GlossaryTerm[]) => {
         cached = buildIndex(Array.isArray(terms) ? terms : [])

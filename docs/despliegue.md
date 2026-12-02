@@ -4,7 +4,7 @@ Arquitectura en uso (nov. 2026):
 
 ```
 Navegador ──► Vercel (frontend Next.js, carpeta frontend/, plan Hobby)
-                 │  NEXT_PUBLIC_API_URL = https://<algo>.trycloudflare.com
+                 │  URL vigente del backend leída de un gist (BACKEND_URL_GIST)
                  ▼
              Túnel rápido de Cloudflare (cloudflared, sin cuenta)
                  ▼
@@ -76,10 +76,13 @@ Otros límites opcionales: `RATE_LIMIT_SUGGEST_PER_MIN` (40), `RATE_LIMIT_SUGGES
 
 | Variable | Valor |
 |---|---|
-| `NEXT_PUBLIC_API_URL` | URL pública del túnel, p. ej. `https://<algo>.trycloudflare.com` (sin `/` final). |
+| `BACKEND_URL_GIST` | `usuario/id` de un gist secreto con un archivo `backend.json` (`{"url": "https://…"}`). |
+| `NEXT_PUBLIC_API_URL` | Dirección de respaldo si el gist no responde (sin `/` final). |
 
-Es una variable de **compilación**: si cambia (cada vez que se reinicia el túnel), hay que
-volver a desplegar el frontend.
+La URL del túnel rápido cambia en cada arranque. Para no redesplegar cada vez, el frontend la
+consulta en tiempo de ejecución en `/api/backend-url` (`frontend/src/app/api/backend-url/route.ts`),
+que lee el gist; `start_publico.ps1` escribe la URL nueva en el gist al abrir el túnel.
+`NEXT_PUBLIC_API_URL`, en cambio, se fija al compilar: solo se usa si no hay gist.
 
 ## Pasos
 
@@ -91,22 +94,26 @@ volver a desplegar el frontend.
    `cd backend` y `python -m scripts.set_admin_password`.
 3. Confirma que el catálogo está en Supabase: con la API en local,
    `GET http://127.0.0.1:8000/` debe mostrar `"catalog_source": "Supabase · series_metadata"`.
-4. Sube la rama `despliegue` a GitHub (el repositorio puede seguir siendo privado).
+4. Sube la rama `despliegue` a GitHub.
+5. Crea un gist secreto con un archivo `backend.json` (`gh gist create backend.json`) y guarda
+   su id en `backend/.tunel_gist` (ignorado por git). `gh` debe tener sesión iniciada.
 
 ### 1. Backend en el PC + túnel
 
 1. En PowerShell, desde la raíz del repositorio:
    `.\backend\start_publico.ps1 -FrontendOrigin https://<proyecto>.vercel.app`
    (la primera vez, antes de tener la URL de Vercel, se puede omitir el parámetro).
-2. En la ventana del túnel aparece `https://<algo>.trycloudflare.com`. Comprueba
-   `https://<algo>.trycloudflare.com/health` → `{"status":"ok","db_available":true}`.
+2. El script espera al túnel, muestra `https://<algo>.trycloudflare.com` y lo escribe en el
+   gist. Comprueba `https://<algo>.trycloudflare.com/health` →
+   `{"status":"ok","db_available":true}`.
 
 ### 2. Frontend en Vercel
 
 1. Crea una cuenta en <https://vercel.com> (con GitHub), **Add New → Project** e importa
    `MacroAnalytics` (Vercel puede pedir un código de verificación por correo).
 2. Vercel detecta backend y frontend: elige **Root Directory** `frontend` (preset Next.js).
-3. **Environment Variables**: `NEXT_PUBLIC_API_URL = https://<algo>.trycloudflare.com`.
+3. **Environment Variables**: `BACKEND_URL_GIST = <usuario>/<id del gist>` y, como respaldo,
+   `NEXT_PUBLIC_API_URL = https://<algo>.trycloudflare.com`.
 4. **Build Command** (Settings → Build and Deployment → Override): `next build --webpack`.
    Con Turbopack (el compilador por defecto de Next 16) el build en Vercel falla de forma
    intermitente al resolver `next/font/google` («next/font/google queries have exactly one
@@ -119,8 +126,8 @@ volver a desplegar el frontend.
 ### 3. Cerrar el CORS
 
 Cierra la ventana de la API y vuelve a lanzar `start_publico.ps1` con
-`-FrontendOrigin https://<proyecto>.vercel.app`. Ojo: eso reinicia también el túnel y cambia
-su URL; si no quieres redesplegar Vercel, reinicia solo la API con las mismas variables.
+`-FrontendOrigin https://<proyecto>.vercel.app`. El túnel cambia de URL, pero el script la
+publica en el gist y la web la toma sola en un par de minutos.
 
 ### 4. Comprobación final
 
@@ -133,9 +140,9 @@ su URL; si no quieres redesplegar Vercel, reinicia solo la API con las mismas va
 
 - **Disponibilidad**: la app pública solo responde mientras el PC está encendido y las dos
   ventanas abiertas. Si el PC se suspende, el frontend muestra errores de red.
-- **URL cambiante**: cada arranque del túnel rápido da una URL nueva → actualiza
-  `NEXT_PUBLIC_API_URL` en Vercel (Settings → Environment Variables) y redepliega. Una URL
-  fija requiere un túnel con nombre (cuenta gratuita de Cloudflare y un dominio propio).
+- **URL cambiante**: cada arranque del túnel rápido da una URL nueva; `start_publico.ps1` la
+  escribe en el gist y la web la toma sin redesplegar (puede tardar hasta dos minutos). Una URL
+  realmente fija requiere un túnel con nombre (cuenta de Cloudflare y un dominio propio).
 - **Actualizar el frontend**: `git push` a `despliegue` redepliega Vercel solo.
 - **Actualizar el backend**: `git pull` en el PC y reinicia la ventana de la API.
 - **Logs**: la ventana de la API; Vercel → proyecto → Deployments → Logs.
