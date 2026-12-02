@@ -1,0 +1,283 @@
+{
+  "procedencia": {
+    "fecha_utc": "2026-11-29T02:48:38+00:00",
+    "git": {
+      "commit": "98b3f7ed1241952440366700abc281837d347a9b",
+      "commit_corto": "98b3f7e",
+      "rama": "mejora-rag",
+      "codigo_produccion_modificado": false
+    },
+    "modelos": {
+      "generador": "gpt-4o-mini",
+      "juez": "gpt-4o",
+      "embeddings": "text-embedding-3-small",
+      "dimension_embeddings": 1024
+    },
+    "corpus": {
+      "nota": "no aplica: compara resultados guardados"
+    },
+    "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+    "config_sha256": "7cdbb2cbde5bf6cd6ebc94ea8a0ac28459668825e13a6f54c11c855f32385756",
+    "golden_set_sha256": "7aa1b4d7eb89269623cc9ca98b5fdf8c3d24cd853223502d4cf29fb330ae857c",
+    "semilla": 42,
+    "python": "3.11.0",
+    "plataforma": "Windows-10-10.0.26300-SP0",
+    "script": "comparar_v3test.py",
+    "base": "1253ca4",
+    "mejora": "98b3f7e",
+    "golden_sha": "1c2a28d91b99352374846c78dbfc5ce98d759895aa297d244764c94c051a291e",
+    "archivos_base": {
+      "oe1_recuperacion": "oe1_recuperacion_20261125-155344_1253ca4.json",
+      "oe1_planificador": "oe1_planificador_20261125-155346_1253ca4.csv",
+      "oe2_crudo": "oe2_v3test_base_crudo_20261125-161201_1253ca4.json",
+      "oe4_resumen": "oe4_resumen_v3test_base_20261125-163538_1253ca4.json",
+      "oe4_linea_base": "oe4_linea_base_v3test_base_20261125-163540_1253ca4.csv"
+    },
+    "archivos_mejora": {
+      "oe1_recuperacion": "oe1_recuperacion_20261129-020632_98b3f7e.json",
+      "oe1_planificador": "oe1_planificador_20261129-020633_98b3f7e.csv",
+      "oe2_crudo": "oe2_v3test_mejora_crudo_20261129-022429_98b3f7e.json",
+      "oe4_resumen": "oe4_resumen_v3test_mejora_20261129-024618_98b3f7e.json",
+      "oe4_linea_base": "oe4_linea_base_v3test_mejora_20261129-024619_98b3f7e.csv"
+    }
+  },
+  "resultados": {
+    "meta": {
+      "base": "1253ca4",
+      "mejora": "98b3f7e",
+      "golden_sha": "1c2a28d91b99352374846c78dbfc5ce98d759895aa297d244764c94c051a291e",
+      "archivos_base": {
+        "oe1_recuperacion": "oe1_recuperacion_20261125-155344_1253ca4.json",
+        "oe1_planificador": "oe1_planificador_20261125-155346_1253ca4.csv",
+        "oe2_crudo": "oe2_v3test_base_crudo_20261125-161201_1253ca4.json",
+        "oe4_resumen": "oe4_resumen_v3test_base_20261125-163538_1253ca4.json",
+        "oe4_linea_base": "oe4_linea_base_v3test_base_20261125-163540_1253ca4.csv"
+      },
+      "archivos_mejora": {
+        "oe1_recuperacion": "oe1_recuperacion_20261129-020632_98b3f7e.json",
+        "oe1_planificador": "oe1_planificador_20261129-020633_98b3f7e.csv",
+        "oe2_crudo": "oe2_v3test_mejora_crudo_20261129-022429_98b3f7e.json",
+        "oe4_resumen": "oe4_resumen_v3test_mejora_20261129-024618_98b3f7e.json",
+        "oe4_linea_base": "oe4_linea_base_v3test_mejora_20261129-024619_98b3f7e.csv"
+      }
+    },
+    "principales": [
+      {
+        "metrica": "OE1 serie principal relevante",
+        "tipo": "binaria",
+        "n": 85,
+        "tesis": 68,
+        "actual": 68,
+        "empeora": 1,
+        "mejora": 1,
+        "ids_mejora": [
+          "t3_can_01"
+        ],
+        "ids_empeora": [
+          "t3_amb_17"
+        ],
+        "p": 1.0,
+        "prueba": "McNemar exacto",
+        "p_holm": 1.0
+      },
+      {
+        "metrica": "OE2 consultas con 3–6 vistas sin error",
+        "tipo": "binaria",
+        "n": 77,
+        "tesis": 74,
+        "actual": 75,
+        "empeora": 0,
+        "mejora": 1,
+        "ids_mejora": [
+          "t3_can_04"
+        ],
+        "ids_empeora": [],
+        "p": 1.0,
+        "prueba": "McNemar exacto",
+        "p_holm": 1.0
+      },
+      {
+        "metrica": "OE4 cifra puntual correcta",
+        "tipo": "binaria",
+        "n": 28,
+        "tesis": 20,
+        "actual": 21,
+        "empeora": 0,
+        "mejora": 1,
+        "ids_mejora": [
+          "t3_can_01"
+        ],
+        "ids_empeora": [],
+        "p": 1.0,
+        "prueba": "McNemar exacto",
+        "p_holm": 1.0
+      },
+      {
+        "metrica": "OE4 aclaración adecuada (regla preregistrada)",
+        "tipo": "binaria",
+        "n": 8,
+        "tesis": 1,
+        "actual": 6,
+        "empeora": 0,
+        "mejora": 5,
+        "ids_mejora": [
+          "t3_amb_02",
+          "t3_amb_04",
+          "t3_amb_05",
+          "t3_amb_06",
+          "t3_amb_07"
+        ],
+        "ids_empeora": [],
+        "p": 0.0625,
+        "prueba": "McNemar exacto",
+        "p_holm": 0.25
+      }
+    ],
+    "secundarias": [
+      {
+        "metrica": "OE1 MRR@12 (recuperación)",
+        "tipo": "continua",
+        "n": 85,
+        "tesis": 0.28349715643833295,
+        "actual": 0.28349715643833295,
+        "diferencia": 0.0,
+        "ic95": [
+          0.0,
+          0.0
+        ],
+        "p": null,
+        "prueba": "Wilcoxon pareado",
+        "p_holm": null
+      },
+      {
+        "metrica": "OE1 alguna serie relevante",
+        "tipo": "binaria",
+        "n": 85,
+        "tesis": 69,
+        "actual": 70,
+        "empeora": 1,
+        "mejora": 2,
+        "ids_mejora": [
+          "t3_amb_08",
+          "t3_can_01"
+        ],
+        "ids_empeora": [
+          "t3_amb_17"
+        ],
+        "p": 1.0,
+        "prueba": "McNemar exacto",
+        "p_holm": 1.0
+      },
+      {
+        "metrica": "OE1 periodo exacto",
+        "tipo": "binaria",
+        "n": 65,
+        "tesis": 62,
+        "actual": 62,
+        "empeora": 0,
+        "mejora": 0,
+        "ids_mejora": [],
+        "ids_empeora": [],
+        "p": null,
+        "prueba": "McNemar exacto",
+        "p_holm": null
+      },
+      {
+        "metrica": "OE1 tipo de análisis",
+        "tipo": "binaria",
+        "n": 77,
+        "tesis": 66,
+        "actual": 65,
+        "empeora": 1,
+        "mejora": 0,
+        "ids_mejora": [],
+        "ids_empeora": [
+          "t3_reg_02"
+        ],
+        "p": 1.0,
+        "prueba": "McNemar exacto",
+        "p_holm": 1.0
+      },
+      {
+        "metrica": "Comportamiento esperado (responder/aclarar/negarse)",
+        "tipo": "binaria",
+        "n": 100,
+        "tesis": 89,
+        "actual": 89,
+        "empeora": 0,
+        "mejora": 0,
+        "ids_mejora": [],
+        "ids_empeora": [],
+        "p": null,
+        "prueba": "McNemar exacto",
+        "p_holm": null
+      },
+      {
+        "metrica": "OE4 negativa fuera de dominio",
+        "tipo": "binaria",
+        "n": 15,
+        "tesis": 13,
+        "actual": 13,
+        "empeora": 0,
+        "mejora": 0,
+        "ids_mejora": [],
+        "ids_empeora": [],
+        "p": null,
+        "prueba": "McNemar exacto",
+        "p_holm": null
+      },
+      {
+        "metrica": "OE4 cifra puntual (variante --puntual-tasas)",
+        "tipo": "binaria",
+        "n": 28,
+        "tesis": 23,
+        "actual": 24,
+        "empeora": 0,
+        "mejora": 1,
+        "ids_mejora": [
+          "t3_can_01"
+        ],
+        "ids_empeora": [],
+        "p": 1.0,
+        "prueba": "McNemar exacto",
+        "p_holm": 1.0
+      }
+    ],
+    "latencia_oe2": {
+      "base": {
+        "p50_s": 13.290075400000205,
+        "p95_s": 19.352208300010535,
+        "n": 77
+      },
+      "mejora": {
+        "p50_s": 13.29097799997544,
+        "p95_s": 19.264431060012434,
+        "n": 77
+      }
+    },
+    "cifras_oe4": {
+      "base": {
+        "n_cifras": 7192,
+        "incorrectas": 20,
+        "tasa_incorrectas_pct": 0.28,
+        "no_verificables": 0,
+        "instrumento": 2,
+        "vistas_excluidas_no_verificadas": {
+          "relacionales": 31,
+          "otra_fuente": 4
+        }
+      },
+      "mejora": {
+        "n_cifras": 7403,
+        "incorrectas": 0,
+        "tasa_incorrectas_pct": 0.0,
+        "no_verificables": 0,
+        "instrumento": 2,
+        "vistas_excluidas_no_verificadas": {
+          "relacionales": 31,
+          "otra_fuente": 4
+        }
+      }
+    }
+  }
+}

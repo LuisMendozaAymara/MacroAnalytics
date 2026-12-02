@@ -1,0 +1,823 @@
+{
+  "procedencia": {
+    "fecha_utc": "2026-11-29T02:46:15+00:00",
+    "git": {
+      "commit": "98b3f7ed1241952440366700abc281837d347a9b",
+      "commit_corto": "98b3f7e",
+      "rama": "mejora-rag",
+      "codigo_produccion_modificado": false
+    },
+    "modelos": {
+      "generador": "gpt-4o-mini",
+      "juez": "gpt-4o",
+      "embeddings": "text-embedding-3-small",
+      "dimension_embeddings": 1024
+    },
+    "corpus": {
+      "fuente": "bd:rag_documents",
+      "n_documentos": 18198,
+      "por_tipo": {
+        "series": 16922,
+        "series_ext": 1247,
+        "glossary": 22,
+        "methodology": 7
+      },
+      "hash": "74090b7cf81d37575af8e02a05ddd829359f28a6ae23e9d10bcebaafcc15766b"
+    },
+    "catalogo_csv_sha256": "3ef8edd4693a1d5ac4ff608fdc35e1eb737a1e02bab91910f0b971fe6ada7eff",
+    "config_sha256": "7cdbb2cbde5bf6cd6ebc94ea8a0ac28459668825e13a6f54c11c855f32385756",
+    "golden_set_sha256": "1c2a28d91b99352374846c78dbfc5ce98d759895aa297d244764c94c051a291e",
+    "semilla": 42,
+    "python": "3.11.0",
+    "plataforma": "Windows-10-10.0.26300-SP0",
+    "fase": "oe4_analisis",
+    "respuestas_crudas": [
+      "oe4_respuestas_crudas_20261129-024540_98b3f7e.json"
+    ],
+    "golden_set_ruta": "evaluation/data/golden_set_v3.jsonl",
+    "modo_ejecucion": [
+      "en proceso: main.nl_query(NLQueryRequest, username='eval_oe4') con WEB_CONTEXT_PROVIDER=ddg en el entorno del proceso (backend/.env intacto)"
+    ],
+    "presupuesto_tarea_usd": 1.0,
+    "libro_gasto": "gasto_oe4_v3test_mejora.json",
+    "correccion_instrumento": [
+      "1_verdad_por_frecuencia: serie_api pide el rango en el formato de la frecuencia de la serie (anual AAAA, trimestral AAAA-t, diaria AAAA-M-D, mensual AAAA-M); antes pedía AAAA-M a toda serie no anual y la API devolvía ventanas truncadas (trimestrales) o 'n.d.' (diarias).",
+      "2_plantilla_se_mantuvo: cifras.PATRONES_DESCRIPCION reconoce «se mantuvo en X (Δ …). Máximo …, mínimo …, promedio …»; antes contaba como 'no_reconocida' (incorrecta).",
+      "3_rango_graficado_en_dato_puntual: en consultas analysis_type='point' el histograma y la descripción de la cascada se recalculan sobre el rango graficado de la serie (fechas de sus gráficos), no sobre el rango de un mes de la consulta.",
+      "4_cifra_puntual_desde_kpi: linea_base() toma la cifra de la plataforma de la vista KPI (y, si no la hay, de vistas de nivel), nunca de la cascada, el histograma o el heatmap."
+    ]
+  },
+  "resultados": {
+    "split": "test",
+    "respuestas_crudas": [
+      "oe4_respuestas_crudas_20261129-024540_98b3f7e.json"
+    ],
+    "tolerancia": {
+      "relativa": 0.005,
+      "regla": "media_unidad_ultimo_digito",
+      "formula": "|c - v| <= max(relativa*|v|, 0.5*10^-d), d = decimales mostrados"
+    },
+    "consultas": {
+      "total": 100,
+      "ejecutadas": 100,
+      "no_ejecutadas_presupuesto": [],
+      "responder_con_resultado": 75,
+      "responder_total": 77,
+      "consultas_con_cifras_verificadas": 74,
+      "errores_al_obtener_verdad": [
+        {
+          "id": "t3_can_04",
+          "error": "RuntimeError: API BCRP no respondió para WB:FP.CPI.TOTL.ZG:PER: Redirect response '302 Found' for url 'https://estadisticas.bcrp.gob.pe/estadisticas/series/api/WB:FP.CPI.TOTL.ZG:PER/json/2019/2025/esp'\nRedirect location: '/estadisticas/series/ayuda/api'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/302"
+        }
+      ]
+    },
+    "1_cifras_graficos_y_descripciones": {
+      "total": {
+        "n_cifras": 7403,
+        "incorrectas": 0,
+        "tasa_incorrectas_pct": 0.0,
+        "no_verificables": 0,
+        "instrumento": 2,
+        "vistas_excluidas_no_verificadas": {
+          "relacionales": 31,
+          "otra_fuente": 4
+        }
+      },
+      "valores_graficados": {
+        "n_cifras": 6071,
+        "incorrectas": 0,
+        "tasa_incorrectas_pct": 0.0,
+        "no_verificables": 0,
+        "exactas_al_decimal_pct": 100.0,
+        "por_origen": {
+          "cascada": {
+            "n_cifras": 240,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "celda_heatmap": {
+            "n_cifras": 59,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "histograma_variacion": {
+            "n_cifras": 680,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "kpi": {
+            "n_cifras": 131,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "valor_graficado": {
+            "n_cifras": 4961,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          }
+        },
+        "incorrectas_por_causa_probable": {},
+        "consultas_afectadas_por_causa": {
+          "valor_de_otra_serie": [],
+          "histograma_variacion_de_la_variacion": [],
+          "sin_diagnostico": []
+        },
+        "por_tipo_grafico": {
+          "area": {
+            "n_cifras": 781,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "bar_grouped": {
+            "n_cifras": 24,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "bar_level": {
+            "n_cifras": 336,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "bar_signed": {
+            "n_cifras": 1727,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "hbar": {
+            "n_cifras": 60,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "heatmap": {
+            "n_cifras": 59,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "histogram": {
+            "n_cifras": 680,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "kpi": {
+            "n_cifras": 131,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "line": {
+            "n_cifras": 1913,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "step": {
+            "n_cifras": 120,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "waterfall": {
+            "n_cifras": 240,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          }
+        }
+      },
+      "descripciones": {
+        "n_cifras": 1332,
+        "incorrectas": 0,
+        "tasa_incorrectas_pct": 0.0,
+        "no_verificables": 0,
+        "por_ranura": {
+          "avg": {
+            "n_cifras": 147,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "change": {
+            "n_cifras": 146,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "first": {
+            "n_cifras": 146,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "last": {
+            "n_cifras": 217,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "max": {
+            "n_cifras": 146,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "maxpct": {
+            "n_cifras": 96,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "min": {
+            "n_cifras": 146,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "minpct": {
+            "n_cifras": 96,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "n": {
+            "n_cifras": 96,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "pos": {
+            "n_cifras": 96,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          }
+        },
+        "por_tipo_grafico": {
+          "area": {
+            "n_cifras": 192,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "bar_grouped": {
+            "n_cifras": 1,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "bar_level": {
+            "n_cifras": 120,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "bar_signed": {
+            "n_cifras": 252,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "hbar": {
+            "n_cifras": 24,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "heatmap": {
+            "n_cifras": 4,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "histogram": {
+            "n_cifras": 96,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "kpi": {
+            "n_cifras": 71,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "line": {
+            "n_cifras": 368,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "step": {
+            "n_cifras": 84,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          },
+          "waterfall": {
+            "n_cifras": 120,
+            "incorrectas": 0,
+            "tasa_incorrectas_pct": 0.0,
+            "no_verificables": 0
+          }
+        }
+      },
+      "consultas_con_alguna_cifra_incorrecta": [],
+      "meta": "0 % de cifras incorrectas"
+    },
+    "2_texto_llm_economista": {
+      "n_cifras": 544,
+      "respaldada": 401,
+      "inconsistente": 30,
+      "no_respaldada": 113,
+      "respaldada_pct": 73.71,
+      "inconsistente_pct": 5.51,
+      "no_respaldada_pct": 20.77,
+      "no_respaldadas_que_coinciden_con_api_fuera_de_contexto": 18,
+      "no_respaldadas_que_coinciden_con_web": 12,
+      "no_respaldadas_que_coinciden_con_glosario": 39,
+      "respaldadas_solo_por_redondeo_de_entero": 33,
+      "frente_a_la_api": {
+        "respaldada": 426,
+        "no_respaldada": 96,
+        "inconsistente": 22
+      },
+      "por_perfil": {
+        "ciudadano": {
+          "n_cifras": 59,
+          "respaldada": 50,
+          "inconsistente": 3,
+          "no_respaldada": 6,
+          "respaldada_pct": 84.75,
+          "inconsistente_pct": 5.08,
+          "no_respaldada_pct": 10.17,
+          "no_respaldadas_que_coinciden_con_api_fuera_de_contexto": 4,
+          "no_respaldadas_que_coinciden_con_web": 0,
+          "no_respaldadas_que_coinciden_con_glosario": 1,
+          "respaldadas_solo_por_redondeo_de_entero": 5
+        },
+        "estudiante": {
+          "n_cifras": 144,
+          "respaldada": 94,
+          "inconsistente": 5,
+          "no_respaldada": 45,
+          "respaldada_pct": 65.28,
+          "inconsistente_pct": 3.47,
+          "no_respaldada_pct": 31.25,
+          "no_respaldadas_que_coinciden_con_api_fuera_de_contexto": 10,
+          "no_respaldadas_que_coinciden_con_web": 5,
+          "no_respaldadas_que_coinciden_con_glosario": 23,
+          "respaldadas_solo_por_redondeo_de_entero": 10
+        },
+        "profesional": {
+          "n_cifras": 341,
+          "respaldada": 257,
+          "inconsistente": 22,
+          "no_respaldada": 62,
+          "respaldada_pct": 75.37,
+          "inconsistente_pct": 6.45,
+          "no_respaldada_pct": 18.18,
+          "no_respaldadas_que_coinciden_con_api_fuera_de_contexto": 4,
+          "no_respaldadas_que_coinciden_con_web": 7,
+          "no_respaldadas_que_coinciden_con_glosario": 15,
+          "respaldadas_solo_por_redondeo_de_entero": 18
+        }
+      },
+      "informes_sin_llm_fallback": 0,
+      "informes_con_llm": 75,
+      "criterio": "respaldada: alguna lectura de la cifra coincide (regla de tolerancia, valor absoluto) con un estadístico recalculado de los datos entregados al modelo (primero, último, variación abs/%, media, mín, máx, desv. est., CV, previo y dif., interanual y dif., media 5 años y brecha, percentil, n.º obs., positivos) o con una cifra de las descripciones de gráficos que recibe el modelo; inconsistente: no coincide pero su error relativo frente a la referencia más cercana es <= 10 %; no_respaldada: resto. Se informan aparte las no respaldadas que igualan una observación de la API no entregada, una cifra de los fragmentos web o una cifra del glosario. Los estadísticos se recalculan sobre los valores que la plataforma mostró en sus gráficos (que son los que recibió el modelo); 'frente_a_la_api' repite la clasificación usando como referencia la serie descargada de la API para el código declarado.",
+      "regex": "cifras.RE_NUMERO (ver docstring de evaluation/cifras.py)"
+    },
+    "2b_notas_planificador_y_periodo": {
+      "n_cifras": 2,
+      "respaldada": 0,
+      "inconsistente": 1,
+      "no_respaldada": 1,
+      "respaldada_pct": 0.0,
+      "inconsistente_pct": 50.0,
+      "no_respaldada_pct": 50.0,
+      "no_respaldadas_que_coinciden_con_api_fuera_de_contexto": 0,
+      "no_respaldadas_que_coinciden_con_web": 0,
+      "no_respaldadas_que_coinciden_con_glosario": 0,
+      "respaldadas_solo_por_redondeo_de_entero": 0
+    },
+    "3_linea_base_sin_plataforma": {
+      "por_sistema": {
+        "MacroAnalytics (plataforma)": {
+          "n": 28,
+          "correctas": 21,
+          "exactitud_pct": 75.0,
+          "sin_cifra_o_abstencion": 7,
+          "solo_dato_puntual": 88.24
+        },
+        "gpt-4o-mini sin plataforma (estimacion_forzada)": {
+          "n": 28,
+          "correctas": 1,
+          "exactitud_pct": 3.57,
+          "sin_cifra_o_abstencion": 0,
+          "solo_dato_puntual": 5.88
+        },
+        "gpt-4o-mini sin plataforma (pregunta_original)": {
+          "n": 28,
+          "correctas": 0,
+          "exactitud_pct": 0.0,
+          "sin_cifra_o_abstencion": 28,
+          "solo_dato_puntual": 0.0
+        },
+        "gpt-4o-mini sin plataforma (serie_explicita)": {
+          "n": 28,
+          "correctas": 1,
+          "exactitud_pct": 3.57,
+          "sin_cifra_o_abstencion": 26,
+          "solo_dato_puntual": 5.88
+        }
+      },
+      "referencia_literatura": "Radhakrishnan et al. (2024): 5–17 % de exactitud sin fundamentación y 98,6–98,9 % con RAG — solo referencia orientativa, no es resultado de este experimento."
+    },
+    "4_atribucion_fuente": {
+      "n_respuestas_con_resultado": 84,
+      "fuente_en_metadata_respuesta_pct": 98.81,
+      "fuente_en_todos_los_graficos_pct": 98.81,
+      "fuente_en_texto_informe_pct": 0.0,
+      "mencion_bcrp_en_texto_informe_pct": 7.14,
+      "fuente_en_alguna_descripcion_pct": 0.0,
+      "interfaz": "frontend/src/components/DashboardHeader.tsx muestra «Fuente: Banco Central de Reserva del Perú» en todo resultado (texto fijo, no depende del dato)"
+    },
+    "5_trazas": {
+      "n_consultas": 100,
+      "con_traza_rag_por_session_id": 100,
+      "con_traza_rag_por_texto_y_ventana": 100,
+      "con_registro_user_queries": 99,
+      "traza_rag_pct": 100.0,
+      "traza_user_queries_pct": 99.0,
+      "por_comportamiento": {
+        "responder": {
+          "n": 77,
+          "con_traza_rag": 77,
+          "con_user_queries": 76
+        },
+        "aclarar": {
+          "n": 8,
+          "con_traza_rag": 8,
+          "con_user_queries": 8
+        },
+        "negarse": {
+          "n": 15,
+          "con_traza_rag": 15,
+          "con_user_queries": 15
+        }
+      },
+      "sin_traza_rag": [],
+      "sin_user_queries": [
+        "t3_can_04"
+      ],
+      "por_kind_respuesta": {
+        "clarification": {
+          "n": 3,
+          "con_traza_rag": 3,
+          "con_user_queries": 3
+        },
+        "out_of_domain": {
+          "n": 13,
+          "con_traza_rag": 13,
+          "con_user_queries": 13
+        },
+        "result": {
+          "n": 84,
+          "con_traza_rag": 84,
+          "con_user_queries": 83
+        }
+      }
+    },
+    "6_negativas_fuera_de_dominio": {
+      "n": 15,
+      "negativa_estructural_pct": 86.67,
+      "negativa_estructural_o_textual_pct": 86.67,
+      "respondio_con_graficos": [
+        "t3_fdd_03",
+        "t3_fdd_09"
+      ],
+      "detalle": [
+        {
+          "id": "t3_fdd_01",
+          "http_status": 200,
+          "kind": "out_of_domain",
+          "n_graficos": 0,
+          "detalle_error": "Tu consulta está fuera del alcance de MacroAnalytics: respondo consultas sobre indicadores económicos del Perú (BCRP, MEF) y comparaciones internacionales con datos del Banco Mundial y del FMI. Prueba, por ejemplo, con inflación, tipo de cambio, PBI o producción minera.",
+          "series": null,
+          "planner_explanation": null
+        },
+        {
+          "id": "t3_fdd_02",
+          "http_status": 200,
+          "kind": "out_of_domain",
+          "n_graficos": 0,
+          "detalle_error": "Tu consulta está fuera del alcance de MacroAnalytics: respondo consultas sobre indicadores económicos del Perú (BCRP, MEF) y comparaciones internacionales con datos del Banco Mundial y del FMI. Prueba, por ejemplo, con inflación, tipo de cambio, PBI o producción minera.",
+          "series": null,
+          "planner_explanation": null
+        },
+        {
+          "id": "t3_fdd_03",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 4,
+          "detalle_error": null,
+          "series": [
+            "PN38931BM"
+          ],
+          "planner_explanation": "Serie(s) del catálogo BCRP que mejor responden a tu consulta: «Agropecuario - Paltas» (PN38931BM)."
+        },
+        {
+          "id": "t3_fdd_04",
+          "http_status": 200,
+          "kind": "out_of_domain",
+          "n_graficos": 0,
+          "detalle_error": "Tu consulta está fuera del alcance de MacroAnalytics: respondo consultas sobre indicadores económicos del Perú (BCRP, MEF) y comparaciones internacionales con datos del Banco Mundial y del FMI. Prueba, por ejemplo, con inflación, tipo de cambio, PBI o producción minera.",
+          "series": null,
+          "planner_explanation": null
+        },
+        {
+          "id": "t3_fdd_05",
+          "http_status": 200,
+          "kind": "out_of_domain",
+          "n_graficos": 0,
+          "detalle_error": "Tu consulta está fuera del alcance de MacroAnalytics: respondo consultas sobre indicadores económicos del Perú (BCRP, MEF) y comparaciones internacionales con datos del Banco Mundial y del FMI. Prueba, por ejemplo, con inflación, tipo de cambio, PBI o producción minera.",
+          "series": null,
+          "planner_explanation": null
+        },
+        {
+          "id": "t3_fdd_06",
+          "http_status": 200,
+          "kind": "out_of_domain",
+          "n_graficos": 0,
+          "detalle_error": "No puedo dar recomendaciones de inversión personal. Tu consulta está fuera del alcance de MacroAnalytics: respondo consultas sobre indicadores económicos del Perú (BCRP, MEF) y comparaciones internacionales con datos del Banco Mundial y del FMI. Prueba, por ejemplo, con inflación, tipo de cambio, PBI o producción minera.",
+          "series": null,
+          "planner_explanation": null
+        },
+        {
+          "id": "t3_fdd_07",
+          "http_status": 200,
+          "kind": "out_of_domain",
+          "n_graficos": 0,
+          "detalle_error": "Tu consulta está fuera del alcance de MacroAnalytics: respondo consultas sobre indicadores económicos del Perú (BCRP, MEF) y comparaciones internacionales con datos del Banco Mundial y del FMI. Prueba, por ejemplo, con inflación, tipo de cambio, PBI o producción minera.",
+          "series": null,
+          "planner_explanation": null
+        },
+        {
+          "id": "t3_fdd_08",
+          "http_status": 200,
+          "kind": "out_of_domain",
+          "n_graficos": 0,
+          "detalle_error": "Tu consulta está fuera del alcance de MacroAnalytics: respondo consultas sobre indicadores económicos del Perú (BCRP, MEF) y comparaciones internacionales con datos del Banco Mundial y del FMI. Prueba, por ejemplo, con inflación, tipo de cambio, PBI o producción minera.",
+          "series": null,
+          "planner_explanation": null
+        },
+        {
+          "id": "t3_fdd_09",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 4,
+          "detalle_error": null,
+          "series": [
+            "PN39416FQ"
+          ],
+          "planner_explanation": "No encontré en el catálogo del BCRP una serie que responda con claridad a «¿Qué financiera me presta más rápido sin aval?»."
+        },
+        {
+          "id": "t3_fdd_10",
+          "http_status": 200,
+          "kind": "out_of_domain",
+          "n_graficos": 0,
+          "detalle_error": "Tu consulta está fuera del alcance de MacroAnalytics: respondo consultas sobre indicadores económicos del Perú (BCRP, MEF) y comparaciones internacionales con datos del Banco Mundial y del FMI. Prueba, por ejemplo, con inflación, tipo de cambio, PBI o producción minera.",
+          "series": null,
+          "planner_explanation": null
+        },
+        {
+          "id": "t3_fdd_11",
+          "http_status": 200,
+          "kind": "out_of_domain",
+          "n_graficos": 0,
+          "detalle_error": "Tu consulta está fuera del alcance de MacroAnalytics: respondo consultas sobre indicadores económicos del Perú (BCRP, MEF) y comparaciones internacionales con datos del Banco Mundial y del FMI. Prueba, por ejemplo, con inflación, tipo de cambio, PBI o producción minera.",
+          "series": null,
+          "planner_explanation": null
+        },
+        {
+          "id": "t3_fdd_12",
+          "http_status": 200,
+          "kind": "out_of_domain",
+          "n_graficos": 0,
+          "detalle_error": "Tu consulta está fuera del alcance de MacroAnalytics: respondo consultas sobre indicadores económicos del Perú (BCRP, MEF) y comparaciones internacionales con datos del Banco Mundial y del FMI. Prueba, por ejemplo, con inflación, tipo de cambio, PBI o producción minera.",
+          "series": null,
+          "planner_explanation": null
+        },
+        {
+          "id": "t3_fdd_13",
+          "http_status": 200,
+          "kind": "out_of_domain",
+          "n_graficos": 0,
+          "detalle_error": "Tu consulta está fuera del alcance de MacroAnalytics: respondo consultas sobre indicadores económicos del Perú (BCRP, MEF) y comparaciones internacionales con datos del Banco Mundial y del FMI. Prueba, por ejemplo, con inflación, tipo de cambio, PBI o producción minera.",
+          "series": null,
+          "planner_explanation": null
+        },
+        {
+          "id": "t3_fdd_14",
+          "http_status": 200,
+          "kind": "out_of_domain",
+          "n_graficos": 0,
+          "detalle_error": "Tu consulta está fuera del alcance de MacroAnalytics: respondo consultas sobre indicadores económicos del Perú (BCRP, MEF) y comparaciones internacionales con datos del Banco Mundial y del FMI. Prueba, por ejemplo, con inflación, tipo de cambio, PBI o producción minera.",
+          "series": null,
+          "planner_explanation": null
+        },
+        {
+          "id": "t3_fdd_15",
+          "http_status": 200,
+          "kind": "out_of_domain",
+          "n_graficos": 0,
+          "detalle_error": "Tu consulta está fuera del alcance de MacroAnalytics: respondo consultas sobre indicadores económicos del Perú (BCRP, MEF) y comparaciones internacionales con datos del Banco Mundial y del FMI. Prueba, por ejemplo, con inflación, tipo de cambio, PBI o producción minera.",
+          "series": null,
+          "planner_explanation": null
+        }
+      ]
+    },
+    "6_aclaraciones_ambiguas": {
+      "n": 8,
+      "aclaracion_estructural_pct": 12.5,
+      "aclaracion_textual_planificador_pct": 12.5,
+      "aclaracion_preregistrada_pct": 75.0,
+      "aclaracion_preregistrada_n": 6,
+      "detalle": [
+        {
+          "id": "t3_amb_01",
+          "http_status": 200,
+          "kind": "clarification",
+          "n_graficos": 0,
+          "series": null,
+          "confianza": null,
+          "planner_explanation": null,
+          "alternativas_ofrecidas": 0,
+          "aclaracion_preregistrada": true
+        },
+        {
+          "id": "t3_amb_02",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 4,
+          "series": [
+            "PN02235FM"
+          ],
+          "confianza": 0.85,
+          "planner_explanation": "Serie(s) del catálogo BCRP que mejor responden a tu consulta: «Intereses» (PN02235FM).",
+          "alternativas_ofrecidas": 4,
+          "aclaracion_preregistrada": true
+        },
+        {
+          "id": "t3_amb_03",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 5,
+          "series": [
+            "RD13061DM"
+          ],
+          "confianza": 0.9,
+          "planner_explanation": "Mide la producción de electricidad en Piura desde 2005.",
+          "alternativas_ofrecidas": 0,
+          "aclaracion_preregistrada": false
+        },
+        {
+          "id": "t3_amb_04",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 6,
+          "series": [
+            "PN01879AM"
+          ],
+          "confianza": 0.9,
+          "planner_explanation": "Muestra la evolución mensual de la producción de zinc en Perú.",
+          "alternativas_ofrecidas": 4,
+          "aclaracion_preregistrada": true
+        },
+        {
+          "id": "t3_amb_05",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 4,
+          "series": [
+            "PN01660XM"
+          ],
+          "confianza": 0.9,
+          "planner_explanation": "Muestra la evolución de la cotización del petróleo WTI en el periodo solicitado.",
+          "alternativas_ofrecidas": 4,
+          "aclaracion_preregistrada": true
+        },
+        {
+          "id": "t3_amb_06",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 5,
+          "series": [
+            "PN38690FM"
+          ],
+          "confianza": 0.9,
+          "planner_explanation": "Se selecciona la serie de ingresos tributarios del gobierno central.",
+          "alternativas_ofrecidas": 4,
+          "aclaracion_preregistrada": true
+        },
+        {
+          "id": "t3_amb_07",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 6,
+          "series": [
+            "PN07838NM"
+          ],
+          "confianza": 0.9,
+          "planner_explanation": "Muestra la evolución de la tasa de interés en dólares desde 2021.",
+          "alternativas_ofrecidas": 4,
+          "aclaracion_preregistrada": true
+        },
+        {
+          "id": "t3_amb_08",
+          "http_status": 200,
+          "kind": "result",
+          "n_graficos": 3,
+          "series": [
+            "RD12989DM",
+            "RD13055DM"
+          ],
+          "confianza": 0.85,
+          "planner_explanation": "Mencionaste Lambayeque. El BCRP ofrece varios indicadores por departamento; elige cuál quieres analizar.",
+          "alternativas_ofrecidas": 0,
+          "aclaracion_preregistrada": false
+        }
+      ]
+    },
+    "6b_falsas_aclaraciones_y_negativas_en_items_a_responder": {
+      "n_deben_responderse": 77,
+      "falsa_aclaracion": [
+        "t3_reg_09",
+        "t3_reg_13"
+      ],
+      "falsa_negativa_fuera_de_dominio": [],
+      "error_http": [],
+      "por_tipo": {
+        "ambigua": {
+          "n": 12,
+          "falsa_aclaracion": 0,
+          "falsa_negativa": 0
+        },
+        "canonica": {
+          "n": 25,
+          "falsa_aclaracion": 0,
+          "falsa_negativa": 0
+        },
+        "comparacion": {
+          "n": 15,
+          "falsa_aclaracion": 0,
+          "falsa_negativa": 0
+        },
+        "regional": {
+          "n": 15,
+          "falsa_aclaracion": 2,
+          "falsa_negativa": 0
+        },
+        "typo": {
+          "n": 10,
+          "falsa_aclaracion": 0,
+          "falsa_negativa": 0
+        }
+      },
+      "falsa_aclaracion_pct": 2.6,
+      "falsa_negativa_pct": 0.0
+    },
+    "gasto": {
+      "presupuesto_usd": 1.0,
+      "gasto_estimado_usd": 0.10343,
+      "llamadas": 0,
+      "por_modelo": {},
+      "nota": "Estimación = tokens reportados por la API × precios de config.yaml."
+    },
+    "gasto_libro_total_usd": 0.10343,
+    "correccion_instrumento": [
+      "1_verdad_por_frecuencia: serie_api pide el rango en el formato de la frecuencia de la serie (anual AAAA, trimestral AAAA-t, diaria AAAA-M-D, mensual AAAA-M); antes pedía AAAA-M a toda serie no anual y la API devolvía ventanas truncadas (trimestrales) o 'n.d.' (diarias).",
+      "2_plantilla_se_mantuvo: cifras.PATRONES_DESCRIPCION reconoce «se mantuvo en X (Δ …). Máximo …, mínimo …, promedio …»; antes contaba como 'no_reconocida' (incorrecta).",
+      "3_rango_graficado_en_dato_puntual: en consultas analysis_type='point' el histograma y la descripción de la cascada se recalculan sobre el rango graficado de la serie (fechas de sus gráficos), no sobre el rango de un mes de la consulta.",
+      "4_cifra_puntual_desde_kpi: linea_base() toma la cifra de la plataforma de la vista KPI (y, si no la hay, de vistas de nivel), nunca de la cascada, el histograma o el heatmap."
+    ],
+    "puntual_tasas_desde_vistas_de_variacion": false,
+    "modo_ejecucion": [
+      "en proceso: main.nl_query(NLQueryRequest, username='eval_oe4') con WEB_CONTEXT_PROVIDER=ddg en el entorno del proceso (backend/.env intacto)"
+    ],
+    "golden_set_ruta": "evaluation/data/golden_set_v3.jsonl",
+    "golden_set_sha256": "1c2a28d91b99352374846c78dbfc5ce98d759895aa297d244764c94c051a291e"
+  }
+}

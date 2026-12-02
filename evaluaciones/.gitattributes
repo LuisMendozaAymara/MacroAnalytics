@@ -1,0 +1,4 @@
+# Los resultados se guardan byte a byte: la huella SHA-256 del golden set debe coincidir en cualquier sistema.
+*.jsonl -text
+*.json -text
+*.csv -text

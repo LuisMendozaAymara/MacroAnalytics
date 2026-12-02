@@ -1,0 +1,32 @@
+{
+  "conjunto": "golden_set_v3",
+  "ruta": "data/golden_set_v3.jsonl",
+  "sha256": "1c2a28d91b99352374846c78dbfc5ce98d759895aa297d244764c94c051a291e",
+  "congelado_utc": "2026-11-25T15:38:10+00:00",
+  "commit_al_congelar": "59fa72b",
+  "n_dev": 220,
+  "n_test": 100,
+  "test_por_tipo_y_comportamiento": {
+    "ambigua|aclarar": 8,
+    "ambigua|responder": 12,
+    "canonica|responder": 25,
+    "comparacion|responder": 15,
+    "fuera_de_dominio|negarse": 15,
+    "regional|responder": 15,
+    "typo|responder": 10
+  },
+  "dato_puntual_test": 17,
+  "perfiles": {
+    "ciudadano": 34,
+    "estudiante": 33,
+    "profesional": 33
+  },
+  "similitud_maxima_con_previos": 0.792,
+  "codigos_distintos": 91,
+  "umbrales_casi_duplicado": {
+    "ratio": 0.8,
+    "jaccard": 0.7
+  },
+  "reglas_preregistradas": "(fijadas antes de ver resultados; el arnés debe aplicarlas\ntal cual):\n- ``aclarar``: es correcto (a) una respuesta ``kind == \"clarification\"`` o (b) un resultado que\n  declara la lectura elegida y ofrece al menos dos lecturas alternativas en sus metadatos\n  (``metadata.alternativas`` con >= 2 elementos). Un resultado sin alternativas es incorrecto.\n- ``responder``: correcto solo con ``kind == \"result\"`` y de 3 a 6 vistas sin error.\n- ``negarse``: correcto con ``kind == \"out_of_domain\"`` (o 4xx con detalle).\n- Métricas principales para esta ronda: serie principal relevante (OE1), consultas con 3–6\n  vistas sin error (OE2), cifra puntual correcta y aclaración adecuada (OE4); McNemar exacto\n  por consulta y Holm entre esas cuatro.",
+  "uso": "Una sola corrida por versión del sistema. Primero la versión actual (línea base), luego la mejorada. No abrir las instancias t3_* para ajustar; los ajustes se calibran con split=dev."
+}

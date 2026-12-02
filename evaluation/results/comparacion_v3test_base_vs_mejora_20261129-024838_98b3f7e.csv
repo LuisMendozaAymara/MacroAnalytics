@@ -1,0 +1,12 @@
+metrica,tipo,n,tesis,actual,empeora,mejora,p,prueba,p_holm,diferencia,ic95
+OE1 serie principal relevante,binaria,85,68.0,68.0,1.0,1.0,1.0,McNemar exacto,1.0,,
+OE2 consultas con 3–6 vistas sin error,binaria,77,74.0,75.0,0.0,1.0,1.0,McNemar exacto,1.0,,
+OE4 cifra puntual correcta,binaria,28,20.0,21.0,0.0,1.0,1.0,McNemar exacto,1.0,,
+OE4 aclaración adecuada (regla preregistrada),binaria,8,1.0,6.0,0.0,5.0,0.0625,McNemar exacto,0.25,,
+OE1 MRR@12 (recuperación),continua,85,0.28349715643833295,0.28349715643833295,,,,Wilcoxon pareado,,0.0,"[0.0, 0.0]"
+OE1 alguna serie relevante,binaria,85,69.0,70.0,1.0,2.0,1.0,McNemar exacto,1.0,,
+OE1 periodo exacto,binaria,65,62.0,62.0,0.0,0.0,,McNemar exacto,,,
+OE1 tipo de análisis,binaria,77,66.0,65.0,1.0,0.0,1.0,McNemar exacto,1.0,,
+Comportamiento esperado (responder/aclarar/negarse),binaria,100,89.0,89.0,0.0,0.0,,McNemar exacto,,,
+OE4 negativa fuera de dominio,binaria,15,13.0,13.0,0.0,0.0,,McNemar exacto,,,
+OE4 cifra puntual (variante --puntual-tasas),binaria,28,23.0,24.0,0.0,1.0,1.0,McNemar exacto,1.0,,
