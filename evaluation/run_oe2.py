@@ -105,9 +105,7 @@ REGLAS = {
 }
 
 
-# ---------------------------------------------------------------------------
 # Utilidades
-# ---------------------------------------------------------------------------
 
 def _isnum(v) -> bool:
     return v is not None and isinstance(v, (int, float)) and math.isfinite(float(v))
@@ -126,9 +124,7 @@ def pct_change_pandas(dates: list[str], values: list) -> dict[str, float | None]
     return {d: (None if pd.isna(v) else float(v)) for d, v in out.items()}
 
 
-# ---------------------------------------------------------------------------
 # 0) Conteo de gasto a nivel del SDK de OpenAI (todas las llamadas del proceso)
-# ---------------------------------------------------------------------------
 
 _sdk_usage: dict = {"por_modelo": {}, "llamadas": 0, "usd": 0.0, "sin_precio": []}
 
@@ -180,9 +176,7 @@ def _install_sdk_counter(prices: dict) -> None:
         cls.create = make()
 
 
-# ---------------------------------------------------------------------------
 # 1) Flujo completo (en proceso)
-# ---------------------------------------------------------------------------
 
 _capture: dict = {}
 
@@ -361,9 +355,7 @@ async def run_pipeline(items: list[dict], tracker: common.CostTracker, budget_st
     return registros, estado, abortado
 
 
-# ---------------------------------------------------------------------------
 # 2a) Reglas sobre respuestas reales
-# ---------------------------------------------------------------------------
 
 def _pool_for(traits_dict: dict, analysis_type: str, has_comparison: bool, value_kind: str):
     from app.charts import chart_selector as cs
@@ -513,9 +505,7 @@ def check_real_rules(registros: list[dict], cat) -> tuple[list[dict], list[dict]
     return filas, trans
 
 
-# ---------------------------------------------------------------------------
 # 2b) Casos sintéticos controlados
-# ---------------------------------------------------------------------------
 
 def run_synthetic() -> list[dict]:
     from app.charts import chart_selector as cs
@@ -661,9 +651,7 @@ def run_synthetic() -> list[dict]:
     return out
 
 
-# ---------------------------------------------------------------------------
 # 3) Transformaciones (series reales, recálculo independiente)
-# ---------------------------------------------------------------------------
 
 def pick_transform_series(cat, golden: list[dict], seed: int,
                           extra_codes: list[str] | None = None,
@@ -882,9 +870,7 @@ def run_transforms(cat, golden: list[dict], seed: int, tol: float,
     return filas, resumen
 
 
-# ---------------------------------------------------------------------------
 # 4) AS-IS manual
-# ---------------------------------------------------------------------------
 
 def manual_status() -> dict:
     path = common.eval_path("data", "tiempos_manual.csv")
@@ -902,9 +888,7 @@ def manual_status() -> dict:
             "nota": "Completo: implementar comparación en una corrida posterior."}
 
 
-# ---------------------------------------------------------------------------
 # Resumen y figuras
-# ---------------------------------------------------------------------------
 
 def summarize(registros: list[dict]) -> dict:
     def block(rs):
@@ -1050,8 +1034,6 @@ def make_figures(registros: list[dict], stem: str, prefijo: str = "oe2",
     paths.append(str(p2))
     return paths
 
-
-# ---------------------------------------------------------------------------
 
 def main() -> int:
     ap = argparse.ArgumentParser()

@@ -1,6 +1,6 @@
 """Diagnóstico del pool de conexiones contra la BD configurada (Supabase vía pooler).
 
-Uso (desde la raíz del repositorio; carga backend/.env o ``EVAL_BACKEND_ENV`` sin mostrarlo):
+Uso (desde la raíz del repositorio; carga backend/.env o ``EVAL_BACKEND_ENV``):
 
     env\\Scripts\\python.exe backend/scripts/perf_bd.py
 

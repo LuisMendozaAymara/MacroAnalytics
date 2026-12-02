@@ -39,9 +39,7 @@ FREQUENCIES = ("diaria", "mensual", "trimestral", "anual")
 RELATIONS = ("comparar", "correlacionar", "rezago")
 
 
-# ---------------------------------------------------------------------------
 # Tipos
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -118,9 +116,7 @@ class QueryFrame:
         return d
 
 
-# ---------------------------------------------------------------------------
 # Señales del idioma (constantes lingüísticas, no conocimiento del mundo)
-# ---------------------------------------------------------------------------
 
 _COMPARE_RE = re.compile(
     r"\b(compar\w*|vs\.?|versus|frente a(l)?|contra|diferencia entre|en comparacion)\b"
@@ -229,9 +225,7 @@ def general_focus(text: str) -> str:
     return " ".join(kept).strip()
 
 
-# ---------------------------------------------------------------------------
 # Puente con el ranker del catálogo
-# ---------------------------------------------------------------------------
 
 
 def concept_from_intent(text: str, intent, *, mention: str = "") -> Concept:
@@ -287,9 +281,7 @@ def concept_intent(concept: Concept, period: Optional[tuple[str, str]] = None):
     return intent
 
 
-# ---------------------------------------------------------------------------
 # Constructor por reglas (sin LLM)
-# ---------------------------------------------------------------------------
 
 
 def _period_from_rules(text: str) -> tuple[PeriodSpec, str]:
@@ -579,9 +571,7 @@ def _regional_family_probe(text: str, depts: list[str]):
     return detect_regional_family(text, depts)
 
 
-# ---------------------------------------------------------------------------
 # Constructor con LLM (una llamada, salida estructurada estricta)
-# ---------------------------------------------------------------------------
 
 _STR = {"type": "string"}
 _CONCEPT_SCHEMA: dict[str, Any] = {

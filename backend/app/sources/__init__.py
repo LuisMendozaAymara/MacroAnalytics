@@ -85,9 +85,7 @@ async def fetch_series_async(codes: list[str], date_from: str, date_to: str, lan
     return {"observations": {c: observations.get(c, []) for c in codes}, "api_names": api_names}
 
 
-# ---------------------------------------------------------------------------
 # Etiquetas de fuente (gráficos, cabecera, informe)
-# ---------------------------------------------------------------------------
 
 
 def source_label(code: str) -> str:

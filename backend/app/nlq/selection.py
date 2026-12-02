@@ -40,7 +40,7 @@ def select_without_llm(frame: QueryFrame, concepts: list[ConceptCandidates]) -> 
 
 # Margen mínimo (puntaje del ranker) de la elección sobre la mejor serie de OTRA lectura
 # para omitir el LLM de selección; cobertura mínima del concepto por la serie. Calibrado
-# en los conjuntos de desarrollo (ver docs/analisis_errores_plan.md).
+# en los conjuntos de desarrollo.
 SKIP_MARGIN = float(os.getenv("SELECTION_SKIP_MARGIN", "0.05"))
 SKIP_COVERAGE = 0.9
 

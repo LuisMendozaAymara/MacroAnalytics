@@ -85,9 +85,7 @@ def cargar_items() -> list[dict]:
     return sorted((i for i in items if i["tipo"] in TIPOS), key=lambda i: i["id"])
 
 
-# ---------------------------------------------------------------------------
 # Interceptores: repetición (replay) + costo + captura
-# ---------------------------------------------------------------------------
 
 def _kwargs_json(kwargs: dict) -> dict:
     keep = ("model", "temperature", "max_tokens", "messages", "response_format", "seed",
@@ -209,9 +207,7 @@ def desactivar_escrituras() -> None:
     wsl.log_web_search = _noop
 
 
-# ---------------------------------------------------------------------------
 # Generación
-# ---------------------------------------------------------------------------
 
 _ECON_PREFIJO = "Eres economista"
 _FECHA_RE = re.compile(r"^\d{4}(-\d{2})?")
@@ -275,9 +271,7 @@ async def generar(item: dict, fase: str) -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
 # Fase antes / después
-# ---------------------------------------------------------------------------
 
 def _tokens_aprox(txt: str) -> int:
     return len(txt) // 4 + 1
@@ -341,9 +335,7 @@ async def correr_fase(fase: str, tracker: CostTracker, solo_generar: bool) -> di
     }
 
 
-# ---------------------------------------------------------------------------
 # Comparación pareada
-# ---------------------------------------------------------------------------
 
 _CITA_RE = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 
@@ -541,9 +533,7 @@ def resumen_md(res: dict) -> str:
     return "\n".join(L)
 
 
-# ---------------------------------------------------------------------------
 # CLI
-# ---------------------------------------------------------------------------
 
 def main_cli() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])

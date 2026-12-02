@@ -229,10 +229,8 @@ def clasificar(
     }
 
 
-# ---------------------------------------------------------------------------
 # Plantillas de descripciones de gráficos (chart_builder._generate_description y
 # main._generate_description). Cada patrón extrae ranuras con nombre.
-# ---------------------------------------------------------------------------
 
 N2 = r"[+-]?\d+\.\d{2}"
 PATRONES_DESCRIPCION = [

@@ -72,7 +72,7 @@ def effective_unit(meta: SeriesMeta) -> str:
     return f"grupo {meta.group}" if meta.group else ""
 
 
-# ── Datos del par ────────────────────────────────────────────────────────────
+# Datos del par
 
 def _evolution(raw: Sequence[dict], meta: SeriesMeta, date_from: str, date_to: str) -> list[dict]:
     return process_series(
@@ -116,7 +116,7 @@ def relation_from_points(
     )
 
 
-# ── Construcción ─────────────────────────────────────────────────────────────
+# Construcción
 
 def _gap_unit(unit: str, kind: str) -> str:
     return "pp" if unit_key(unit, kind) == "%" else unit
@@ -271,7 +271,7 @@ def build_relation_chart(
     return cfg
 
 
-# ── Panorama (overview) ──────────────────────────────────────────────────────
+# Panorama (overview)
 
 def build_overview_combined(
     chart_type: str,
@@ -426,7 +426,7 @@ def build_overview_pair_chart(
     return cfg
 
 
-# ── Textos ───────────────────────────────────────────────────────────────────
+# Textos
 
 def _valid(values: Sequence) -> list[float]:
     return [float(v) for v in values if v is not None]

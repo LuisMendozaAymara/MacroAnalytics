@@ -68,9 +68,7 @@ def _norm(text: str) -> str:
     return " ".join(tokenizar(text))
 
 
-# ---------------------------------------------------------------------------
 # Índice en memoria
-# ---------------------------------------------------------------------------
 
 @dataclass
 class FragmentoIndexado:
@@ -189,9 +187,7 @@ async def _ranking_denso(qvec: list[float], depth: int) -> dict[str, float]:
     return await run_with_retry(_search)
 
 
-# ---------------------------------------------------------------------------
 # Puntajes (funciones puras)
-# ---------------------------------------------------------------------------
 
 def ym(date: Optional[str], *, fin: bool = False) -> Optional[str]:
     """``2021``, ``2021-03``, ``2021-03-15`` → ``YYYY-MM`` (año suelto: enero o diciembre)."""
@@ -335,9 +331,7 @@ def seleccionar_pasaje(texto: str, consulta: set[str], max_chars: int) -> str:
     return ("… " if i > 0 else "") + out + (" …" if j < len(sents) and not out.endswith("…") else "")
 
 
-# ---------------------------------------------------------------------------
 # Recuperación para el informe
-# ---------------------------------------------------------------------------
 
 def _temas_config() -> dict[str, list[str]]:
     try:

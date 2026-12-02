@@ -101,9 +101,7 @@ _ADAPTACIONES_B2 = [
     ),
 ]
 
-# ---------------------------------------------------------------------------
 # Interceptor de OpenAI: costo + captura de mensajes
-# ---------------------------------------------------------------------------
 
 _etiqueta: contextvars.ContextVar[str] = contextvars.ContextVar("etiqueta", default="")
 _sumidero: contextvars.ContextVar[Optional[list]] = contextvars.ContextVar("sumidero", default=None)
@@ -198,9 +196,7 @@ def desactivar_escrituras_bd() -> None:
         sys.modules["main"].register_query = _noop  # historial de consultas (query_logs)
 
 
-# ---------------------------------------------------------------------------
 # Generación
-# ---------------------------------------------------------------------------
 
 def _sha_src(rel: str) -> str:
     return file_sha256(common.BACKEND_DIR / rel) or ""
@@ -465,9 +461,7 @@ async def generar_informe(item: dict, cache: DiskCache) -> dict:
     return rec
 
 
-# ---------------------------------------------------------------------------
 # Juez
-# ---------------------------------------------------------------------------
 
 def _seccion_rubrica() -> str:
     txt = eval_path("rubric.md").read_text(encoding="utf-8")
@@ -568,9 +562,7 @@ async def juzgar(item: dict, rec: dict, system: str, cache: DiskCache) -> dict:
     return res
 
 
-# ---------------------------------------------------------------------------
 # Estadística
-# ---------------------------------------------------------------------------
 
 def _bootstrap_ci(vals, reps: int, seed: int, fn=None):
     import numpy as np
@@ -623,9 +615,7 @@ def descriptivo(scores: dict, ids: list[str], cond: str, reps: int, seed: int) -
     return out
 
 
-# ---------------------------------------------------------------------------
 # Revisión humana
-# ---------------------------------------------------------------------------
 
 COLS_HUMANO = [f"{c}_humano" for c in CRITERIOS]
 COLS_REVISION = ["id", "condicion", "perfil", "pregunta", "respuesta", "contexto_resumido",
@@ -686,9 +676,7 @@ def revision_humana(gens: dict, items: dict, judged_scores: dict, seed: int, n: 
     return {"estado": "completo", "archivo": str(path), "acuerdo_humano_juez": acuerdo}
 
 
-# ---------------------------------------------------------------------------
 # Figura
-# ---------------------------------------------------------------------------
 
 def figura(desc_test: dict, n_test: int, nombre_base: str = "oe3_puntajes_por_criterio",
            titulo_extra: str = "") -> Path:
@@ -735,9 +723,7 @@ def figura(desc_test: dict, n_test: int, nombre_base: str = "oe3_puntajes_por_cr
     return out
 
 
-# ---------------------------------------------------------------------------
 # Principal
-# ---------------------------------------------------------------------------
 
 def _relevancia_contexto(rec_a: dict, item: dict) -> dict:
     recuperados = [d["doc_id"] for d in rec_a.get("documentos_recuperados", [])]
@@ -755,9 +741,7 @@ def _relevancia_contexto(rec_a: dict, item: dict) -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
 # Techo de la escala y banderas en el razonamiento del juez (sin cambiar la rúbrica)
-# ---------------------------------------------------------------------------
 
 # Marcadores (heurísticos, texto normalizado sin tildes) de que el razonamiento del juez
 # menciona alguna salvedad o defecto. Sirven para ver si un 5 "esconde" reparos (techo de la

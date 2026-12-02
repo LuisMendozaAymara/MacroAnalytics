@@ -45,7 +45,7 @@ def test_rango_graficado_en_dato_puntual():
     assert _rango_vista(_resp("evolution"), "X", "2015-01", "2024-12") == ("2024-12", "2024-12")
 
 
-# --- Correcciones 5 y 6 (instrumento 2 de run_detalle), con valores calculados A MANO ---------
+# Correcciones 5 y 6 (instrumento 2 de run_detalle), con valores calculados A MANO
 
 from run_oe4 import Verdad, celdas_heatmap, en_rango_mes, verificar_graficos  # noqa: E402
 

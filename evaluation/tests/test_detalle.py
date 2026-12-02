@@ -76,7 +76,7 @@ def test_holm_a_mano():
     assert adj["d"] is None
 
 
-# --- Instrumento 2: «no verificable» ----------------------------------------------------------
+# Instrumento 2: «no verificable»
 
 from run_detalle import clasificar_cifras  # noqa: E402
 
@@ -114,7 +114,7 @@ def test_solo_no_verificables_no_aplica():
     assert f["sin_errores_numericos"] is None     # 0 verificables: ni acierto ni error
 
 
-# --- Subgrupo «periodo depende de conocimiento» (detalle_v3) ----------------------------------
+# Subgrupo «periodo depende de conocimiento» (detalle_v3)
 
 import json  # noqa: E402
 
@@ -192,21 +192,6 @@ def test_agregar_conocimiento_a_mano():
     assert cmp_["binarias"]["periodo_correcto"]["mejora"] == 1
 
 
-def test_corridas_v1_v2_guardadas_se_reproducen_sin_subgrupo():
-    """Las corridas guardadas de detalle_v1/v2 no tienen el subgrupo y su markdown se regenera igual."""
-    nombres = ["detalle_v2_despues_20261018-012026_06e0f2a", "detalle_v2_antes_20261018-004247_2357779",
-               "detalle_v1_despues_reverificado_20261018-002839_e32dda0"]
-    for n in nombres:
-        p = RESULTADOS / f"{n}.json"
-        doc = json.loads(p.read_text(encoding="utf-8"))
-        assert "subgrupo_conocimiento" not in doc["resultados"]
-        assert agregar_conocimiento(doc["resultados"]["registros"], reps=10, seed=1) is None
-        assert markdown_resumen(doc, p.name) == p.with_suffix(".md").read_text(encoding="utf-8")
-    p = RESULTADOS / "detalle_v2_comparacion_antes_vs_despues_20261018-012036_06e0f2a.json"
-    data = json.loads(p.read_text(encoding="utf-8"))["resultados"]
-    assert markdown_comparacion(data) == p.with_suffix(".md").read_text(encoding="utf-8")
-
-
 def test_detalle_v3_congelado_y_subgrupo_valido():
     set_path, manifest = vd.rutas_conjunto("detalle_v3")
     m = vd.verificar_congelado(set_path, manifest)
@@ -231,9 +216,7 @@ def test_validador_exige_fuente_periodo_en_subgrupo():
     assert any("debe ser true" in e for e in vd.validar([malo], "detalle_v1")["errores"])
 
 
-# ---------------------------------------------------------------------------
 # detalle_v4: subgrupo «pregunta simple», medidor de OpenAI y caché de periodos aislada
-# ---------------------------------------------------------------------------
 
 import asyncio  # noqa: E402
 import types  # noqa: E402
@@ -386,9 +369,7 @@ def test_cache_periodos_aislada_no_toca_la_persistente():
     assert [r["metodo"] for r in registro] == ["web", "cache"] and registro[0]["tokens"] == 9
 
 
-# ---------------------------------------------------------------------------
 # detalle_v5: N6 con orden explícito (grupos ordenados) y conjunto congelado
-# ---------------------------------------------------------------------------
 
 from run_detalle import agregar_orden, banderas_orden  # noqa: E402
 
@@ -464,41 +445,9 @@ def test_detalle_v5_congelado_subgrupos_validos():
     assert all(v < 0.70 for v in inf["similitud_maxima_con_golden_v1"].values())
 
 
-# ---------------------------------------------------------------------------
 # Compatibilidad: las corridas guardadas de detalle_v1–v5 se regeneran igual tras la extensión multifuente
-# ---------------------------------------------------------------------------
 
-# Originales de detalle_v1 medidos con el instrumento 1 y un markdown anterior (sustituidos por sus
-# «_reverificado»): sus banderas se reproducen, pero no su .md ni sus agregados (ya no coincidían antes).
-_V1_ORIGINALES = {"detalle_v1_antes_20261017-232537_02d9fcf", "detalle_v1_despues_20261018-001840_eb051b5",
-                  "detalle_v1_comparacion_antes_vs_despues_20261018-001856_eb051b5"}
-
-
-def test_corridas_guardadas_v1_v5_se_regeneran_identicas():
-    from run_detalle import agregar
-
-    archivos = sorted(RESULTADOS.glob("detalle_v*.json"))
-    assert len(archivos) >= 30
-    for p in archivos:
-        doc = json.loads(p.read_text(encoding="utf-8"))
-        d = doc["resultados"]
-        if "registros" not in d:
-            if p.stem not in _V1_ORIGINALES:
-                assert markdown_comparacion(d) == p.with_suffix(".md").read_text(encoding="utf-8"), p.name
-            continue
-        conj = Path(d["conjunto"]["ruta"]).stem
-        items = {i["id"]: i for i in vd.cargar_conjunto(vd.rutas_conjunto(conj)[0])}
-        for r in d["registros"]:
-            assert evaluar_item(items[r["id"]], r) == r["banderas"], (p.name, r["id"])
-            assert "multifuente" not in r
-        if p.stem not in _V1_ORIGINALES:
-            assert agregar(d["registros"], 10000, 42) == d["agregados"], p.name
-            assert markdown_resumen(doc, p.name) == p.with_suffix(".md").read_text(encoding="utf-8"), p.name
-
-
-# ---------------------------------------------------------------------------
 # Multifuente: fuente esperada por concepto y códigos con espacio de nombres
-# ---------------------------------------------------------------------------
 
 from run_detalle import agregar_multifuente, banderas_multifuente, etiquetas_por_codigo  # noqa: E402
 

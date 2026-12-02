@@ -127,9 +127,7 @@ RE_ACLARACION = re.compile(
     r"(departamento|regi)", re.IGNORECASE)
 
 
-# ---------------------------------------------------------------------------
 # Gasto
-# ---------------------------------------------------------------------------
 
 def nuevo_tracker() -> common.CostTracker:
     cfg = common.load_config()
@@ -160,9 +158,7 @@ def ahora() -> datetime:
     return datetime.now(timezone.utc)
 
 
-# ---------------------------------------------------------------------------
 # Fase 1: ejecutar consultas contra el backend
-# ---------------------------------------------------------------------------
 
 def token_eval() -> str:
     """JWT firmado en proceso con AUTH_SECRET de backend/.env (nunca se imprime)."""
@@ -390,9 +386,7 @@ def ejecutar(split: str, solo: Optional[list[str]] = None) -> Path:
     return rutas["json"]
 
 
-# ---------------------------------------------------------------------------
 # Verdad: API de BCRPData (parser propio, independiente del backend)
-# ---------------------------------------------------------------------------
 
 _MES = {"ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7, "ago": 8,
         "sep": 9, "set": 9, "oct": 10, "nov": 11, "dic": 12}
@@ -531,9 +525,7 @@ def _mover_mes(clave: str, meses: int) -> str:
     return f"{t // 12}-{t % 12 + 1:02d}"
 
 
-# ---------------------------------------------------------------------------
 # Fase 2: análisis
-# ---------------------------------------------------------------------------
 
 def _es_fecha_mensual(d: Any) -> bool:
     return isinstance(d, str) and bool(re.fullmatch(r"\d{4}-\d{2}(-\d{2})?", d))
@@ -784,7 +776,7 @@ def verificar_graficos(resp: dict, verdad: Verdad, rel: float,
     return graf, descs
 
 
-# --- Estadísticos entregados al economista (recalculados de forma independiente) ----------
+# Estadísticos entregados al economista (recalculados de forma independiente)
 
 def _stats_econ(puntos: list[tuple[str, float]]) -> dict[str, float]:
     if not puntos:
@@ -954,7 +946,7 @@ def referencias_glosario() -> list[tuple[str, float]]:
     return out
 
 
-# --- Línea base sin plataforma -------------------------------------------------------------
+# Línea base sin plataforma
 
 def _fecha_legible(clave: str, freq: str) -> str:
     meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
@@ -1104,7 +1096,7 @@ def linea_base(objetivos, verdad: Verdad, registros_por_id: dict, tracker, rel) 
     return filas
 
 
-# --- Trazas (lectura) -------------------------------------------------------------------------
+# Trazas (lectura)
 
 def leer_trazas(registros: list[dict]) -> dict:
     common.init_backend(db=True)
@@ -1154,7 +1146,7 @@ def leer_trazas(registros: list[dict]) -> dict:
     return out
 
 
-# --- Análisis principal ----------------------------------------------------------------------
+# Análisis principal
 
 def _pct(n, d):
     return None if not d else round(100.0 * n / d, 2)
@@ -1306,7 +1298,7 @@ def analizar(ruta_crudas: Optional[Path] = None) -> dict:
                 x.update(id=r["id"], campo=campo)
                 filas_notas.append(x)
 
-    # --- Resúmenes ---------------------------------------------------------------------------
+    # Resúmenes
     def _sin_verdad(f) -> bool:
         return ("api" in f and f["api"] is None) or ("api_recalculado" in f and f["api_recalculado"] is None)
 

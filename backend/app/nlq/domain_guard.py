@@ -39,7 +39,7 @@ from app.nlq.query_planner import normalize_text
 # consulta carece de vocabulario económico fuerte.
 OOD_RAG_DISTANCE = 0.66
 
-# --- 1. Temas fuera de alcance (alta precisión) --------------------------------
+# 1. Temas fuera de alcance (alta precisión)
 _OUT_OF_SCOPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "criptoactivos",
@@ -99,7 +99,7 @@ _OUT_OF_SCOPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 
-# --- 1b. Temas ajenos que pueden traer una palabra económica incidental -----------
+# 1b. Temas ajenos que pueden traer una palabra económica incidental
 # («¿cuánto gana un futbolista?», «libro de economía para leer»). Sin vocabulario
 # económico fuerte se rechazan como los anteriores; con él, solo se respeta el juicio
 # «fuera_de_dominio» del LLM (no se fuerza un plan con series peruanas).
@@ -143,7 +143,7 @@ _UNRELATED_TOPIC_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 
-# --- 1c. Economía de otro país -----------------------------------------------------
+# 1c. Economía de otro país
 # «PBI de Argentina», «inflación en España»: hay vocabulario fuerte, pero el BCRP no
 # publica esos indicadores. Se detecta el país o gentilicio y se excluyen los temas
 # internacionales que el BCRP SÍ publica (ver catálogo): EMBIG/spreads por país,
@@ -241,7 +241,7 @@ _MARKETS_PUBLISHED_RE = re.compile(
     r"\b(bonos?|rendimiento\w*|bolsas?|bursatil\w*|dax|ftse|nikkei)\b"
 )
 
-# --- 2. Vocabulario económico ---------------------------------------------------
+# 2. Vocabulario económico
 # Fuerte: indicadores/temas que el BCRP publica. Se comparan por prefijo de palabra
 # (p. ej. «export» cubre exportación/exportaciones) o como frase completa.
 _STRONG_STEMS: tuple[str, ...] = (

@@ -80,9 +80,7 @@ class OrchestrationResult:
     reading_alternatives: list[dict] | None = None
 
 
-# ---------------------------------------------------------------------------
 # Cliente OpenAI y resiliencia ante caídas del proveedor (RNF03)
-# ---------------------------------------------------------------------------
 
 _PLACEHOLDER_KEYS = frozenset({"sk-...", "sk-your-key-here", "sk-PONGA_SU_KEY_AQUI"})
 _DEFAULT_MODEL = "gpt-4o-mini"
@@ -242,9 +240,7 @@ def _log_openai_error(exc: Exception) -> None:
         warn(f"Error inesperado en OpenAI: {exc}. Usando respuesta local.")
 
 
-# ---------------------------------------------------------------------------
 # Aclaraciones
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -389,9 +385,7 @@ def _resolve_clarification_answer(answer: str, context: dict) -> OrchestrationRe
     return None
 
 
-# ---------------------------------------------------------------------------
 # Pipeline
-# ---------------------------------------------------------------------------
 
 
 def _ms(t0: float) -> int:

@@ -46,9 +46,7 @@ from app.paths import DATA_DIR
 
 VOCAB_PATH = DATA_DIR / "nlq_vocabulario.json"
 
-# ---------------------------------------------------------------------------
 # Normalización y vocabulario lingüístico (constantes legítimas del idioma)
-# ---------------------------------------------------------------------------
 
 _STOPWORDS = frozenset(
     """
@@ -159,9 +157,7 @@ def vocabulary() -> Vocabulary:
     )
 
 
-# ---------------------------------------------------------------------------
 # Fechas del catálogo
-# ---------------------------------------------------------------------------
 
 _MONTH_NUM = {
     "ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7, "ago": 8,
@@ -201,9 +197,7 @@ def ym_to_index(ym: str) -> int:
     return _month_index(ym[:7], end=False) if ym else 0
 
 
-# ---------------------------------------------------------------------------
 # Índice del catálogo
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -553,9 +547,7 @@ def popularity_enabled() -> bool:
     return os.getenv("NLQ_POPULARITY_PRIOR", "1").lower() not in ("0", "false", "no")
 
 
-# ---------------------------------------------------------------------------
 # Intención de la consulta
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -796,9 +788,7 @@ def _is_department_word(tok: str, depts: list[str]) -> bool:
         return False
 
 
-# ---------------------------------------------------------------------------
 # Puntaje
-# ---------------------------------------------------------------------------
 
 # Pesos por campo donde aparece un concepto. El BCRP suele poner el concepto en el
 # GRUPO («Tipo de cambio - promedio del periodo») y la variante en el NOMBRE
@@ -1320,9 +1310,7 @@ def reference_series(query: str, **kw) -> Optional[RankedSeries]:
     return top if is_confident(top) else None
 
 
-# ---------------------------------------------------------------------------
 # Varios conceptos en una consulta («PBI y tasa de desempleo»)
-# ---------------------------------------------------------------------------
 
 _SPLIT_RE = re.compile(
     r"\s*(?:,|;|\by\b|\be\b|\bvs\.?\b|\bversus\b|\bfrente a(?:l)?\b|\bcontra\b|"
@@ -1384,10 +1372,8 @@ def _tag(r: Optional[RankedSeries], text: str) -> Optional[RankedSeries]:
     return r
 
 
-# ---------------------------------------------------------------------------
 # Indicadores nombrados dentro de una pregunta («¿con qué rezago responde la
 # inflación a la tasa de referencia?»)
-# ---------------------------------------------------------------------------
 
 # Una palabra del catálogo que aparece en pocas series (≤ este número) y nunca junto a
 # los indicadores nombrados es ajena a ellos («cerró» → «Cerro de Pasco», «ritmo»).
@@ -1575,10 +1561,8 @@ def named_concepts(
     return out
 
 
-# ---------------------------------------------------------------------------
 # Panorama y destacadas (los temas generales se resuelven por la jerarquía del
 # catálogo en ``app.nlq.retrieval_plan``)
-# ---------------------------------------------------------------------------
 
 
 def panorama_series(limit: int = 6) -> list[str]:
@@ -1641,9 +1625,7 @@ def diversified(
     return out
 
 
-# ---------------------------------------------------------------------------
 # Familias regionales (columna Geografía = RE)
-# ---------------------------------------------------------------------------
 
 
 def regional_family_for(query: str, *, period: Optional[tuple[str, str]] = None):

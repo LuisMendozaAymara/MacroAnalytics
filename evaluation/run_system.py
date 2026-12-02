@@ -78,9 +78,7 @@ def _stats(vals: list[float]) -> dict:
             "p95": round(metrics.p95(v), 6), "min": round(min(v), 6), "max": round(max(v), 6)}
 
 
-# ---------------------------------------------------------------------------
 # Subproceso: simulación de caída
-# ---------------------------------------------------------------------------
 
 def hijo_caida(escenario: str, salida: Path, golden_ruta: Optional[Path] = None) -> None:
     for k, v in ESCENARIOS[escenario].items():
@@ -216,9 +214,7 @@ def resumen_caida(res: dict, oe4_por_id: dict) -> dict:
     return out
 
 
-# ---------------------------------------------------------------------------
 # Latencias, tokens y costos
-# ---------------------------------------------------------------------------
 
 def leer_bd(session_ids: list[str]) -> dict:
     common.init_backend(db=True)

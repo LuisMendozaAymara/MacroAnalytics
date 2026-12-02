@@ -35,7 +35,7 @@ from metrics import (  # noqa: E402
 RANKED = ["A", "B", "C", "D", "E"]
 
 
-# ---------------------------------------------------------------- MRR
+# MRR
 
 def test_rr_unico_acierto_en_posicion_2():
     # El único relevante (B) está en la posición 2 -> RR = 1/2.
@@ -75,7 +75,7 @@ def test_duplicados_no_cuentan_dos_veces():
     assert precision_at_k(["B", "B", "C"], {"B", "C"}, 2) == 1.0
 
 
-# ---------------------------------------------------------------- Precision / Recall
+# Precision / Recall
 
 def test_p5_r5_sin_relevantes():
     # Ningún relevante: P@5 = 0/5 = 0; R@5 indefinido (None).
@@ -124,7 +124,7 @@ def test_k_invalido():
         precision_at_k(RANKED, {"A"}, 0)
 
 
-# ---------------------------------------------------------------- nDCG
+# nDCG
 
 def test_ndcg_ejemplo_resuelto_a_mano():
     # Grados: B=2, D=1, F=2 (F no se recuperó). Ranking A B C D E, k=5.
@@ -174,7 +174,7 @@ def test_retrieval_metrics_resume_todo():
     assert m["ndcg@5"] == pytest.approx(1 / math.log2(3))
 
 
-# ---------------------------------------------------------------- Agregación
+# Agregación
 
 def test_mean_ignoring_none():
     assert mean_ignoring_none([1.0, None, 0.0]) == 0.5
@@ -202,7 +202,7 @@ def test_rate():
     assert rate([]) is None
 
 
-# ---------------------------------------------------------------- Percentiles
+# Percentiles
 
 def test_percentiles_interpolacion_lineal():
     vals = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
@@ -222,7 +222,7 @@ def test_percentiles_coinciden_con_numpy():
     assert p50(vals) == pytest.approx(float(np.percentile(vals, 50)))
 
 
-# ---------------------------------------------------------------- Acuerdo
+# Acuerdo
 
 def test_kappa_acuerdo_perfecto():
     assert weighted_kappa_quadratic([1, 3, 5, 2], [1, 3, 5, 2]) == pytest.approx(1.0)

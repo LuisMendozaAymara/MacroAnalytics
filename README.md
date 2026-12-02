@@ -73,7 +73,7 @@ Sin clave de OpenAI la plataforma sigue funcionando con la ruta basada en reglas
 | [`frontend/`](frontend/) | Aplicación Next.js: consulta, panel de vistas, asistente, informe y panel de administración |
 | [`evaluaciones/`](evaluaciones/) | Resultados finales de la evaluación y cuaderno de Colab que los visualiza |
 | [`evaluation/`](evaluation/) | Arnés de evaluación: conjuntos de consultas, scripts por objetivo, métricas y todas las corridas |
-| [`docs/`](docs/) | Despliegue, fuentes de datos, fuentes documentales del corpus, análisis de errores del plan y rendimiento |
+| [`docs/`](docs/) | Despliegue, fuentes de datos, fuentes documentales del corpus y rendimiento |
 
 ## Puesta en marcha
 

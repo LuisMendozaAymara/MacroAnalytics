@@ -180,7 +180,7 @@ def test_bcrp_client_parser():
     return passed, total
 
 
-# ── Planificación de gráficos guiada por datos ──────────────────────────────
+# Planificación de gráficos guiada por datos
 
 def _synthetic_series():
     """Tres series mensuales (72 puntos) con rasgos contrastantes."""

@@ -101,9 +101,7 @@ _MES = {"ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7, "a
 RE_AAAAMM = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
 
-# ---------------------------------------------------------------------------
 # Utilidades compartidas con run_detalle.py
-# ---------------------------------------------------------------------------
 
 def sha256_canonico(path: Path) -> str:
     """sha256 del contenido con fin de línea LF (forma almacenada en git; ver data/.gitattributes)."""
@@ -306,9 +304,7 @@ def _palabras(t: str) -> set[str]:
     return set(_texto(t).split())
 
 
-# ---------------------------------------------------------------------------
 # Validación
-# ---------------------------------------------------------------------------
 
 def validar(items: list[dict], conjunto: str = CONJUNTO_DEFECTO) -> dict:
     cat = leer_catalogo()

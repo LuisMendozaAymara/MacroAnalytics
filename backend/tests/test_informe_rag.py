@@ -77,9 +77,7 @@ def _run_report(level="estudiante", docs=None, rag_ok=True, client=None, **extra
     return rep, client
 
 
-# ---------------------------------------------------------------------------
 # Prompt y contexto
-# ---------------------------------------------------------------------------
 
 def test_prompt_sin_documentos_es_el_de_siempre():
     for level in LEVELS:
@@ -184,9 +182,7 @@ def test_report_documents_combina_fichas_y_conceptos_sin_duplicados():
         ("series", "PN01273PM"), ("series", "PD04722MM"), ("glossary", "inflacion")]
 
 
-# ---------------------------------------------------------------------------
 # Fichas por código
-# ---------------------------------------------------------------------------
 
 def test_fichas_por_codigo_desde_catalogo_sin_bd():
     codes = sorted(get_catalog()._by_code)[:2]  # noqa: SLF001
@@ -200,9 +196,7 @@ def test_fichas_por_codigo_desde_catalogo_sin_bd():
     assert asyncio.run(rag.series_documents_by_code([])) == []
 
 
-# ---------------------------------------------------------------------------
 # Chequeo posterior
-# ---------------------------------------------------------------------------
 
 def test_chequeo_periodo():
     ok = ea.check_report("Entre 2021 y 2024 la inflación subió a 6.70 %.", date_from="2021-01", date_to="2024-12")
@@ -238,9 +232,7 @@ def test_chequeo_citas():
     assert ea.check_report("Sin fuentes [1].", date_from="", date_to="")["invalid_citations"] == [1]
 
 
-# ---------------------------------------------------------------------------
 # Traza RAG del informe (rag_query_logs)
-# ---------------------------------------------------------------------------
 
 def test_traza_rag_del_informe():
     import app.admin.rag_log as rag_log

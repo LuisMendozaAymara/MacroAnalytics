@@ -101,9 +101,7 @@ class RetrievalResult:
     context: str = ""  # glosario/metodología recuperados para el LLM de selección
 
 
-# ---------------------------------------------------------------------------
 # Recuperación híbrida (BM25 + denso) por concepto
-# ---------------------------------------------------------------------------
 
 
 async def hybrid_codes(
@@ -181,9 +179,7 @@ async def hybrid_codes(
     return out, metrics, flat_docs, context_docs
 
 
-# ---------------------------------------------------------------------------
 # Recuperación especulativa (en paralelo con la comprensión del LLM)
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -252,9 +248,7 @@ async def speculate(query_text: str, *, with_plan_cache: bool = True) -> Specula
     return spec
 
 
-# ---------------------------------------------------------------------------
 # Indicador concreto
-# ---------------------------------------------------------------------------
 
 
 def _period_tuple(frame: QueryFrame) -> Optional[tuple[str, str]]:
@@ -481,9 +475,7 @@ def _generic_options(cc: ConceptCandidates, frame: QueryFrame, *, ambiguous: boo
                        else "¿Te refieres a alguno de estos indicadores?")
 
 
-# ---------------------------------------------------------------------------
 # Geografía (series RE por departamento) y familias regionales
-# ---------------------------------------------------------------------------
 
 
 def _geography(cc: ConceptCandidates, frame: QueryFrame) -> None:
@@ -641,9 +633,7 @@ def _regional_family(cc: ConceptCandidates, frame: QueryFrame) -> None:
                "(series BCRP por departamento).")
 
 
-# ---------------------------------------------------------------------------
 # Temas: jerarquía categoría → grupo → serie
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -862,9 +852,7 @@ def _theme(cc: ConceptCandidates, frame: QueryFrame) -> None:
                + ", ".join(labels[:5]) + ".")
 
 
-# ---------------------------------------------------------------------------
 # Orquestación de la etapa
-# ---------------------------------------------------------------------------
 
 
 def overview_concepts() -> list[Concept]:

@@ -92,9 +92,7 @@ def cargar_items() -> list[dict]:
     return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
-# ---------------------------------------------------------------------------
 # Validación y congelamiento
-# ---------------------------------------------------------------------------
 
 def _texto(t: str) -> str:
     t = unicodedata.normalize("NFKD", (t or "").lower()).encode("ascii", "ignore").decode()
@@ -216,9 +214,7 @@ def verificar_congelado() -> dict:
     return vd.verificar_congelado(path, manifest)
 
 
-# ---------------------------------------------------------------------------
 # Chequeos deterministas (funciones puras)
-# ---------------------------------------------------------------------------
 
 _CITA_RE = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 _FRAG_RE = re.compile(r"^\[(\d+)\]\s*(.*)$")
@@ -456,9 +452,7 @@ def agregar_chequeos(filas: list[dict]) -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
 # Generación + juez (maquinaria de informe_rag_dev.py)
-# ---------------------------------------------------------------------------
 
 def soporte_doc_sources() -> dict:
     """¿El backend medido referencia la bandera DOC_SOURCES? (búsqueda del nombre en backend/**/*.py)."""
@@ -616,9 +610,7 @@ def generar_cli(a: argparse.Namespace) -> int:
     return 1 if error else 0
 
 
-# ---------------------------------------------------------------------------
 # Comparación pareada A vs B
-# ---------------------------------------------------------------------------
 
 METRICAS_CHEQUEO = [  # (clave, nombre, tipo)
     ("con_citas_validas", "Informe con citas válidas", "binaria"),
@@ -796,9 +788,7 @@ def markdown_comparacion(res: dict) -> str:
     return "\n".join(L)
 
 
-# ---------------------------------------------------------------------------
 # CLI
-# ---------------------------------------------------------------------------
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])

@@ -79,11 +79,11 @@ def test_eco_del_juez1_da_acuerdo_perfecto_y_replica_las_p(entrada, guardado, tm
         assert a["acuerdo_exacto"] == 1.0
         assert a["diferencia_media_juez2_menos_juez1"] == 0
     rep = an["replica_juez2"][f"{COND_A}_vs_{COND_B}"]
-    assert rep["fidelidad"]["wilcoxon"]["p_valor"] == pytest.approx(0.004969514665965012)
-    assert rep["fidelidad"]["p_holm"] == pytest.approx(0.0149, abs=1e-3)
-    assert rep["prudencia"]["p_holm"] == pytest.approx(0.0069, abs=1e-3)
-    assert rep["fidelidad"]["media_A"] == pytest.approx(4.633, abs=1e-3)
-    assert rep["fidelidad"]["media_B"] == pytest.approx(4.0)
+    assert rep["fidelidad"]["wilcoxon"]["p_valor"] == pytest.approx(0.006915320405171572)
+    assert rep["fidelidad"]["p_holm"] == pytest.approx(0.0277, abs=1e-3)
+    assert rep["prudencia"]["p_holm"] == pytest.approx(0.0639, abs=1e-3)
+    assert rep["fidelidad"]["media_A"] == pytest.approx(4.667, abs=1e-3)
+    assert rep["fidelidad"]["media_B"] == pytest.approx(4.033, abs=1e-3)
     assert juez.llamadas == 60
 
 

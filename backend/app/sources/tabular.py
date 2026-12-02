@@ -73,9 +73,7 @@ def find_column(header: list[str], names: list[str]) -> Optional[str]:
     return None
 
 
-# ---------------------------------------------------------------------------
 # MEF: tablas año/mes + valor, sumadas por dimensión
-# ---------------------------------------------------------------------------
 
 
 def match_rule(header: list[str], rules: list[dict]) -> Optional[tuple[dict, str]]:
@@ -131,9 +129,7 @@ def mef_series_specs(header: list[str], rows: list[dict], rule: dict) -> list[di
     return specs
 
 
-# ---------------------------------------------------------------------------
 # INEI: tablas con una fila por periodo
-# ---------------------------------------------------------------------------
 
 
 def period_table(header: list[str], rows: list[dict], period_names: list[str]) -> Optional[dict]:

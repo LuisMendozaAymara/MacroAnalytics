@@ -40,9 +40,7 @@ def cache_memoria(monkeypatch):
     return store
 
 
-# ---------------------------------------------------------------------------
 # Configuración de la caché
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("valor, modo", [
     ("0", "off"), ("off", "off"), ("escritura", "escritura"), ("1", "lectura_escritura"),
@@ -59,9 +57,7 @@ def test_sin_variable_la_cache_esta_encendida(monkeypatch):
     assert plan_cache.mode() == "lectura_escritura"
 
 
-# ---------------------------------------------------------------------------
 # Pistas: similitud, calificadores y periodo
-# ---------------------------------------------------------------------------
 
 def _entry(query: str, concepts: list[dict], vector=None) -> plan_cache.PlanEntry:
     return plan_cache.PlanEntry(query=query, concepts=concepts, date_from="2021-01",
@@ -115,9 +111,7 @@ def test_aplicar_pista_pone_la_serie_previa_al_frente():
     assert cc.pick == ["PN01207PM"], "casi idéntica: pasa a ser la recomendada"
 
 
-# ---------------------------------------------------------------------------
 # Escritura: solo respuestas validadas
-# ---------------------------------------------------------------------------
 
 def _resultado(series, per_concept, frame):
     r = orch.OrchestrationResult(series=series, date_from="2021-01", date_to="2025-12",
@@ -185,9 +179,7 @@ def test_el_planificador_usa_la_pista_en_la_seleccion(monkeypatch, cache_memoria
     assert r.trace["cache_planes"]["pistas"][0]["series"] == ["PN01207PM"]
 
 
-# ---------------------------------------------------------------------------
 # Marco consolidado (conceptos que el LLM añadió sin que la pregunta los nombre)
-# ---------------------------------------------------------------------------
 
 def test_un_indicador_nombrado_no_se_amplia_a_panorama():
     data = llm_falso.frame_data([
@@ -237,9 +229,7 @@ def test_conceptos_repetidos_se_quitan():
     assert len(frame.concepts) == 1
 
 
-# ---------------------------------------------------------------------------
 # Series 1:1 con los conceptos
-# ---------------------------------------------------------------------------
 
 def _cc(text, candidates, pick, coverage=1.0):
     return rp.ConceptCandidates(
@@ -286,9 +276,7 @@ def test_dos_indicadores_se_comparan_aunque_el_llm_marque_panorama():
     assert validation.decide_analysis(frame, concepts, sel.Selection(codes=[[], []]), 2) == "comparison"
 
 
-# ---------------------------------------------------------------------------
 # Latencia: selección omitida y recuperación especulativa
-# ---------------------------------------------------------------------------
 
 def test_seleccion_decisiva_solo_con_margen_y_un_concepto():
     frame = _frame("q", [fr.Concept(text="reservas internacionales netas")])
@@ -345,9 +333,7 @@ def test_recuperacion_especulativa_se_reutiliza(monkeypatch):
     assert res.metrics["especulativa"]["nuevos"] == 0
 
 
-# ---------------------------------------------------------------------------
 # Modo sin LLM: temas por la jerarquía del catálogo
-# ---------------------------------------------------------------------------
 
 @pytest.fixture
 def sin_openai(monkeypatch):

@@ -38,9 +38,7 @@ from run_oe1 import comparar_pareado  # noqa: E402
 PLATAFORMA = "MacroAnalytics (plataforma)"
 
 
-# ---------------------------------------------------------------------------
 # Carga
-# ---------------------------------------------------------------------------
 
 def _uno(patron: str) -> Path:
     fs = sorted(common.results_dir().glob(patron))
@@ -102,9 +100,7 @@ def cargar(commit: str, prefijo_oe2: str, sufijo_oe4: str, commit_oe4: Optional[
     return d
 
 
-# ---------------------------------------------------------------------------
 # Comparaciones
-# ---------------------------------------------------------------------------
 
 def binaria(a: dict, b: dict, nombre: str) -> dict:
     ids = sorted(i for i in a if i in b and a[i] is not None and b[i] is not None)
@@ -166,9 +162,7 @@ def comparar(tesis: dict, actual: dict, semilla: int) -> dict:
             "control_publicado_tesis": tesis["oe4_publicado"]}
 
 
-# ---------------------------------------------------------------------------
 # Informe
-# ---------------------------------------------------------------------------
 
 def _f(x, d=3):
     if x is None:

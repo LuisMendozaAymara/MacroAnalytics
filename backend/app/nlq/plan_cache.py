@@ -84,9 +84,7 @@ def _ttl_days() -> float:
     return float(os.getenv("PLAN_CACHE_TTL_DAYS", "30"))
 
 
-# ---------------------------------------------------------------------------
 # Entradas y similitud
-# ---------------------------------------------------------------------------
 
 QUALIFIERS = ("currency", "departments", "frequency", "value_kind", "reading",
               "regional_breakdown", "is_theme")
@@ -189,9 +187,7 @@ def compatible(concept, cached: dict) -> bool:
     ) >= 0.5
 
 
-# ---------------------------------------------------------------------------
 # Almacenes
-# ---------------------------------------------------------------------------
 
 
 class MemoryStore:
@@ -348,9 +344,7 @@ def set_store(store) -> None:
     _store, _store_key, _store_fixed = store, None, True
 
 
-# ---------------------------------------------------------------------------
 # Lectura: pistas por concepto
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -468,9 +462,7 @@ def apply_hints(concepts, hints: list[CacheHint]) -> None:
                 cc.status = "ok"
 
 
-# ---------------------------------------------------------------------------
 # Escritura
-# ---------------------------------------------------------------------------
 
 
 async def remember(query: str, result, executed_series: list[str]) -> bool:

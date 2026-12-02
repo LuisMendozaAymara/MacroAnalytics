@@ -28,9 +28,7 @@ from app.nlq.llm_orchestrator import OrchestrationResult
 from tests import llm_falso
 
 
-# ---------------------------------------------------------------------------
 # Pool de conexiones
-# ---------------------------------------------------------------------------
 
 def test_errores_de_conexion_se_reconocen():
     caida = sa_exc.DBAPIError("SELECT 1", {}, Exception("x"), connection_invalidated=True)
@@ -139,9 +137,7 @@ def test_engine_usa_pool_reutilizable_con_el_pooler_de_transacciones():
     assert a != b and a.startswith("__asyncpg_")
 
 
-# ---------------------------------------------------------------------------
 # BCRPData: caché y concurrencia
-# ---------------------------------------------------------------------------
 
 def _mock_bcrp(monkeypatch, handler):
     transport = httpx.MockTransport(handler)
@@ -241,9 +237,7 @@ def test_bcrp_concurrencia_acotada_y_una_peticion_por_codigo(monkeypatch):
     assert list(out["observations"]) == codes
 
 
-# ---------------------------------------------------------------------------
 # Caché de marcos del LLM
-# ---------------------------------------------------------------------------
 
 def test_marco_del_llm_se_reutiliza_para_la_misma_pregunta(monkeypatch):
     fake = llm_falso.FakeOpenAI(frame=llm_falso.frame_data([{"mencion": "inflación", "indicador": "inflación"}]))
@@ -258,9 +252,7 @@ def test_marco_del_llm_se_reutiliza_para_la_misma_pregunta(monkeypatch):
     assert f3.concepts
 
 
-# ---------------------------------------------------------------------------
 # Informe diferido
-# ---------------------------------------------------------------------------
 
 def _datos(code: str) -> dict:
     pts = [{"date": f"{y}-{m:02d}", "value": 3.3 + 0.01 * (12 * (y - 2022) + m)}

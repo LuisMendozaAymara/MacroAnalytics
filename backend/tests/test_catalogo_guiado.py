@@ -38,9 +38,7 @@ def _meta(code: str):
     return get_catalog().get(code)
 
 
-# ---------------------------------------------------------------------------
 # Planificación con BM25 + catálogo, sin OpenAI
-# ---------------------------------------------------------------------------
 
 def test_recuperacion_de_series_disponible_sin_openai(sin_openai):
     assert not rag.is_rag_available()
@@ -97,9 +95,7 @@ def test_gobierno_no_se_resuelve_con_datos_estaticos(sin_openai, tmp_path, monke
     assert r.options and "exportac" in _meta(r.options[0].series[0]).name.lower()
 
 
-# ---------------------------------------------------------------------------
 # Geografía desde la columna «Geografía» (RE) del catálogo
-# ---------------------------------------------------------------------------
 
 def test_catalogo_lee_la_columna_geografia():
     cat = get_catalog()
@@ -146,9 +142,7 @@ def test_familia_regional_de_un_producto():
     assert len({next(iter(f.departments)) for f in feats}) == 4
 
 
-# ---------------------------------------------------------------------------
 # Sin coincidencia → aclaración con opciones del catálogo (nunca una serie fija)
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("texto", [
     "valor del índice de lealtad bancaria",
@@ -177,9 +171,7 @@ def test_prompts_del_llm_sin_codigos_ni_entidades():
             assert nombre not in prompt
 
 
-# ---------------------------------------------------------------------------
 # Vocabulario derivado del catálogo
-# ---------------------------------------------------------------------------
 
 def test_productos_con_dos_lecturas_salen_del_catalogo():
     productos = sr.dual_reading_products()
@@ -226,9 +218,7 @@ def test_glosario_para_la_interfaz():
     assert "dolar" in by_term["Tipo de cambio"]["aliases"]
 
 
-# ---------------------------------------------------------------------------
 # Tabla importada antes de las columnas nuevas: el arranque la completa
-# ---------------------------------------------------------------------------
 
 def test_arranque_completa_catalogo_sin_geografia(monkeypatch):
     import asyncio
@@ -261,9 +251,7 @@ def test_arranque_completa_catalogo_sin_geografia(monkeypatch):
     assert llamadas == [{"replace": False, "reindex": False}]
 
 
-# ---------------------------------------------------------------------------
 # Corte de red al leer series_metadata: el arranque no se cae
-# ---------------------------------------------------------------------------
 
 def test_arranque_usa_csv_si_falla_la_lectura_de_la_bd(monkeypatch):
     import asyncio
@@ -312,9 +300,7 @@ def test_lectura_por_paginas_reune_todas_las_filas(monkeypatch):
     assert vistos == ["", "PN00001PM", "PN00003PM"]
 
 
-# ---------------------------------------------------------------------------
 # Unidad desde el paréntesis final del nombre (columna de unidad vacía en el CSV)
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize(
     ("nombre", "unidad"),

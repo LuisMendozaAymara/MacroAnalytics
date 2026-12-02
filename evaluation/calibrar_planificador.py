@@ -52,9 +52,7 @@ TRAZAS: list[dict] = []
 KIND_ESPERADO = {"responder": "result", "aclarar": "clarification", "negarse": "out_of_domain"}
 
 
-# ---------------------------------------------------------------------------
 # Golden set v1 (solo desarrollo)
-# ---------------------------------------------------------------------------
 
 def cargar_v1() -> list[dict]:
     assert GOLDEN_V1.name == "golden_set.jsonl", "Solo se permite el golden set v1."
@@ -63,9 +61,7 @@ def cargar_v1() -> list[dict]:
     return items
 
 
-# ---------------------------------------------------------------------------
 # Gasto e interceptor de OpenAI (caché + tope)
-# ---------------------------------------------------------------------------
 
 def gasto_previo() -> float:
     try:
@@ -153,9 +149,7 @@ def instalar_interceptor(tracker: common.CostTracker) -> dict:
     return stats
 
 
-# ---------------------------------------------------------------------------
 # Stubs: sin informe del economista, sin web y sin escrituras en la BD
-# ---------------------------------------------------------------------------
 
 def precargar_backend() -> list[str]:
     """Importa de entrada todos los módulos del backend usados por /query.
@@ -235,9 +229,7 @@ def instalar_stubs(capturas: dict) -> Any:
     return main
 
 
-# ---------------------------------------------------------------------------
 # Ejecución
-# ---------------------------------------------------------------------------
 
 def _periodo_ok(esperado: Optional[dict], desde: Optional[str], hasta: Optional[str]) -> Optional[bool]:
     if not esperado:
@@ -388,9 +380,7 @@ def ejecutar(etiqueta: str, solo: Optional[list[str]]) -> None:
     print({k: str(v) for k, v in rutas.items()})
 
 
-# ---------------------------------------------------------------------------
 # Comparación antes/después
-# ---------------------------------------------------------------------------
 
 def _filas(ruta: str) -> tuple[str, dict[str, dict]]:
     d = json.loads(Path(ruta).read_text(encoding="utf-8"))["resultados"]

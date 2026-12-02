@@ -118,9 +118,7 @@ def test_fix1_cliente_openai_con_reintentos_y_timeout_acotados(monkeypatch):
         orch._build_openai_client.cache_clear()
 
 
-# ---------------------------------------------------------------------------
 # Fix 2: consultas fuera de dominio
-# ---------------------------------------------------------------------------
 # Textos de ejemplo propios (no del golden set test); la calibración usa solo dev.
 
 def test_fix2_guardia_reglas_rechaza_temas_fuera_de_alcance():
@@ -201,9 +199,7 @@ def test_fix2_endpoint_devuelve_kind_out_of_domain(monkeypatch):
     assert payload["suggestions"]
 
 
-# ---------------------------------------------------------------------------
 # Fix 3: aclaración de consultas ambiguas
-# ---------------------------------------------------------------------------
 
 def test_fix3_filtro_de_termino_generico():
     from app.nlq.clarification_policy import is_generic_short_query
@@ -295,9 +291,7 @@ def test_fix3_endpoint_pregunta_y_luego_ejecuta_la_opcion_elegida(monkeypatch):
     assert elegidos == [elegida["series_codes"]]
 
 
-# ---------------------------------------------------------------------------
 # Fix 4: tiempos reales en la traza RAG del pipeline
-# ---------------------------------------------------------------------------
 
 def test_fix4_traza_reutiliza_tiempos_del_planificador(monkeypatch):
     import app.admin.rag_log as rag_log

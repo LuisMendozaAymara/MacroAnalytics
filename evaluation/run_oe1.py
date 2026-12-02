@@ -117,9 +117,7 @@ class AbortoPresupuesto(BaseException):
     """Hereda de BaseException para que los ``except Exception`` del backend no lo oculten."""
 
 
-# ---------------------------------------------------------------------------
 # Tokenización BM25
-# ---------------------------------------------------------------------------
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
@@ -131,9 +129,7 @@ def tokenizar(texto: str) -> list[str]:
     return _TOKEN_RE.findall(t)
 
 
-# ---------------------------------------------------------------------------
 # Instrumentación del backend (solo en este proceso)
-# ---------------------------------------------------------------------------
 
 LLM_LLAMADAS: list[dict] = []
 
@@ -193,9 +189,7 @@ def instrumentar_backend(tracker: common.CostTracker) -> None:
     completions.create = _create
 
 
-# ---------------------------------------------------------------------------
 # Recuperación por configuración
-# ---------------------------------------------------------------------------
 
 async def cargar_documentos_series() -> list[dict]:
     """Lee ``ref_id`` y ``content`` de los documentos ``series`` de ``rag_documents``."""
@@ -323,9 +317,7 @@ def claves_metricas() -> list[str]:
     return keys + ["n_devueltos"]
 
 
-# ---------------------------------------------------------------------------
 # Estadística
-# ---------------------------------------------------------------------------
 
 def comparar_pareado(x: list[float], y: list[float], semilla: int, n_boot: int = 10000) -> dict:
     """Diferencia media (x - y) con IC 95 % bootstrap pareado (percentil) y Wilcoxon."""
@@ -362,9 +354,7 @@ def comparar_pareado(x: list[float], y: list[float], semilla: int, n_boot: int =
     return out
 
 
-# ---------------------------------------------------------------------------
 # Planificador
-# ---------------------------------------------------------------------------
 
 def _mes_menos(n: int) -> str:
     hoy = date.today()
@@ -500,9 +490,7 @@ async def ejecutar_planificador(item: dict, cache: common.DiskCache, modelo: str
     return res
 
 
-# ---------------------------------------------------------------------------
 # Figuras
-# ---------------------------------------------------------------------------
 
 COLORES = {"bm25": "#2a78d6", "denso": "#eb6834", "denso_exp": "#1baf7a", "plataforma": "#eda100"}
 
@@ -599,9 +587,7 @@ def figuras(resumen_test: dict, por_tipo_test: dict, barrido: dict, n_test: int)
     return out
 
 
-# ---------------------------------------------------------------------------
 # Principal
-# ---------------------------------------------------------------------------
 
 def umbrales_barrido() -> list[float]:
     cfg = common.load_config()["recuperacion"]["barrido_umbral"]

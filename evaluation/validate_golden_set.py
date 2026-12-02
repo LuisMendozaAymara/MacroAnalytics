@@ -60,9 +60,7 @@ TOTAL_MINIMO = 70
 _RE_PERIODO = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
 
-# ---------------------------------------------------------------------------
 # Fuentes de verdad
-# ---------------------------------------------------------------------------
 
 def load_catalog_codes(csv_path: Path) -> set[str]:
     """Códigos de serie de la primera columna del CSV de BCRPData (latin-1, ';')."""
@@ -82,9 +80,7 @@ def load_corpus_doc_ids() -> set[str]:
     return {f"{d['doc_type']}:{d['ref_id']}" for d in glossary_documents() + methodology_documents()}
 
 
-# ---------------------------------------------------------------------------
 # Validación
-# ---------------------------------------------------------------------------
 
 def _nonempty_str(v) -> bool:
     return isinstance(v, str) and bool(v.strip())
@@ -244,9 +240,7 @@ def read_jsonl(path: Path) -> tuple[list[dict], list[str]]:
     return records, errs
 
 
-# ---------------------------------------------------------------------------
 # Golden set v2: similitud de textos, cobertura del catálogo y reglas adicionales
-# ---------------------------------------------------------------------------
 
 _MESES = {
     "ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7, "ago": 8,

@@ -113,9 +113,7 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-# ---------------------------------------------------------------------------
 # Proveedores: descubrimiento y cifras exactas
-# ---------------------------------------------------------------------------
 
 
 def test_banco_mundial_descubre_solo_wdi_con_datos_del_peru(api_grabada):
@@ -248,9 +246,7 @@ def test_despachador_mezcla_bcrp_y_banco_mundial(api_grabada, monkeypatch):
     assert out["observations"]["WB:NY.GDP.PCAP.KD:PER"]
 
 
-# ---------------------------------------------------------------------------
 # Actualización automática
-# ---------------------------------------------------------------------------
 
 
 def test_actualizacion_incremental_estado_y_candado(api_grabada, catalogo_temporal, monkeypatch):
@@ -346,9 +342,7 @@ def test_programador_desactivado_con_intervalo_cero(monkeypatch):
     assert refresh.next_run_iso({}) is None
 
 
-# ---------------------------------------------------------------------------
 # Planificador (catálogo semilla; sin LLM)
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -411,9 +405,7 @@ def test_otro_pais_sin_datos_externos_sigue_fuera_de_dominio(sin_llm):
     assert isinstance(r, sin_llm.OutOfDomain) and r.reason == "economía de otro país"
 
 
-# ---------------------------------------------------------------------------
 # Frecuencias, fuentes en gráficos y respuesta completa
-# ---------------------------------------------------------------------------
 
 
 def test_alineacion_mensual_a_anual_con_periodos_completos():

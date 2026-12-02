@@ -36,9 +36,7 @@ from typing import Any, Optional
 from app.core.runtime_log import debug, warn
 from app.paths import DATA_DIR
 
-# ---------------------------------------------------------------------------
 # Constantes del idioma
-# ---------------------------------------------------------------------------
 
 MONTHS_ES = {
     "enero": "01", "febrero": "02", "marzo": "03", "abril": "04",
@@ -81,9 +79,7 @@ def normalize_text(text: str) -> str:
     return text.lower().strip()
 
 
-# ---------------------------------------------------------------------------
 # Meses relativos a hoy
-# ---------------------------------------------------------------------------
 
 
 def current_month() -> str:
@@ -165,9 +161,7 @@ def _decade(token: str) -> Optional[int]:
     return None
 
 
-# ---------------------------------------------------------------------------
 # Periodo explícito (reglas del idioma)
-# ---------------------------------------------------------------------------
 
 
 def detect_explicit_dates(text: str) -> Optional[tuple[str, str]]:
@@ -337,9 +331,7 @@ def has_relative_period(text: str) -> bool:
     return detect_explicit_dates(text) is not None
 
 
-# ---------------------------------------------------------------------------
 # Expresiones que dependen de una entidad o evento (las resuelve la API)
-# ---------------------------------------------------------------------------
 
 # Pistas lingüísticas (no nombres): sustantivos de periodo político y de eventos.
 _POLITICAL = r"gobierno|mandato|presidencia|gestion|administracion|regimen"
@@ -438,9 +430,7 @@ def strip_entity_expression(text: str) -> str:
     return re.sub(r"\s+", " ", text[:start] + " " + text[end:]).strip()
 
 
-# ---------------------------------------------------------------------------
 # Periodo resuelto por la API + caché persistente
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -633,9 +623,7 @@ async def cache_put(period: ResolvedPeriod) -> None:
         await asyncio.to_thread(_write_file_cache, key, entry)
 
 
-# ---------------------------------------------------------------------------
 # Forma de la expresión (idioma): fin abierto y «actual»
-# ---------------------------------------------------------------------------
 
 # «desde que asumió…», «a partir de la pandemia»: del inicio del hecho hasta hoy.
 _SINCE_RE = re.compile(r"^(?:desde|a\s+partir\s+de)\b")
@@ -675,9 +663,7 @@ def source_domain(url: str) -> str:
     return ".".join(parts[-2:])
 
 
-# ---------------------------------------------------------------------------
 # Resolución por la API (dos consultas web independientes)
-# ---------------------------------------------------------------------------
 
 _SOURCE_SCHEMA: dict[str, Any] = {
     "type": "object",

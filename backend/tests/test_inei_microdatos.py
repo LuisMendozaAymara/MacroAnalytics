@@ -35,9 +35,7 @@ async def _no_sleep(_s):
     return None
 
 
-# ---------------------------------------------------------------------------
 # Datos sintéticos
-# ---------------------------------------------------------------------------
 
 # Cuatro hogares: pesos de personas = FACTOR07 × MIEPERHO = 20, 20, 60 y 50.
 SUMARIA = [
@@ -119,9 +117,7 @@ def _write(tmp: Path, name: str, data: bytes) -> Path:
     return p
 
 
-# ---------------------------------------------------------------------------
 # Fórmulas ponderadas (ejemplo calculable a mano)
-# ---------------------------------------------------------------------------
 
 
 def test_pobreza_ponderada_por_factor07_por_mieperho(tmp_path):
@@ -169,9 +165,7 @@ def test_deflactores_por_anio_y_departamento(tmp_path):
         2 * r24.valores["GASTO_REAL_PC"]["NACIONAL"]["valor"])
 
 
-# ---------------------------------------------------------------------------
 # Mapeo de variables entre años
-# ---------------------------------------------------------------------------
 
 
 def test_mapeo_de_variables_por_anio_y_patron(tmp_path):
@@ -227,9 +221,7 @@ def test_expresiones_seguras():
             R.evaluate(bad, env)
 
 
-# ---------------------------------------------------------------------------
 # Compuerta de validación
-# ---------------------------------------------------------------------------
 
 
 def _period(rec, tmp_path, year=2024):
@@ -287,9 +279,7 @@ def test_celdas_con_pocas_observaciones_no_se_publican(tmp_path):
     assert "NACIONAL" in g["POBREZA_TOTAL"]["celdas"]
 
 
-# ---------------------------------------------------------------------------
 # Descargas incrementales
-# ---------------------------------------------------------------------------
 
 
 def test_decision_de_descarga_incremental():
@@ -301,9 +291,7 @@ def test_decision_de_descarga_incremental():
     assert D.needs_download(prev, {"etag": '"1"', "bytes": 10}, "otro")[0]  # copia local alterada
 
 
-# ---------------------------------------------------------------------------
 # Sitio simulado (estructura real de los formularios) y corrida completa
-# ---------------------------------------------------------------------------
 
 CONSULTA = """<form name="frmConsultaEncuesta">
 <select size="1" name="cmbEncuesta0" id="cmbEncuesta0ID" onchange="cambiaEnc0()">

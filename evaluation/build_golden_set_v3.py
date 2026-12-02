@@ -103,7 +103,7 @@ def mes(y: int, m: int) -> dict:
 # (tipo, texto, series, periodo, analisis, referencia, comportamiento). El perfil se asigna por
 # rotación (ciudadano, estudiante, profesional) para un reparto parejo.
 NUEVAS: list[tuple] = [
-    # ---------------------------------------------------------------- canónicas: dato puntual (12)
+    # canónicas: dato puntual (12)
     ("canonica", "¿Cuánto valía un dólar en soles, en promedio, en marzo de 2025?",
      S(["PN01207PM"], ["PN01205PM", "PN01206PM"]), mes(2025, 3), "dato_puntual",
      "Reporta el tipo de cambio interbancario promedio (PN01207PM) de mar-2025.", RESP),
@@ -140,7 +140,7 @@ NUEVAS: list[tuple] = [
     ("canonica", "¿Cuántos puestos de trabajo formales había en diciembre de 2024?",
      S(["PN31879GM"], ["PN31880GM", "PN31881GM"]), mes(2024, 12), "dato_puntual",
      "Reporta los puestos de trabajo del sector formal en miles (PN31879GM) de dic-2024.", RESP),
-    # ---------------------------------------------------------------- canónicas: evolución (13)
+    # canónicas: evolución (13)
     ("canonica", "Variación interanual del sector construcción durante 2025",
      S(["PN01724AM"], ["PN01766AM"]), anio(2025), "variacion",
      "Muestra la variación porcentual interanual del PBI construcción (PN01724AM) en 2025.", RESP),
@@ -180,7 +180,7 @@ NUEVAS: list[tuple] = [
     ("canonica", "Evolución del sector electricidad y agua en 2024 (variación interanual)",
      S(["PN01723AM"]), anio(2024), "variacion",
      "Muestra la variación interanual del PBI electricidad y agua (PN01723AM) en 2024.", RESP),
-    # ---------------------------------------------------------------- regionales (15)
+    # regionales (15)
     ("regional", "Cobre producido en Moquegua durante 2025",
      S(["RD12964DM"]), anio(2025), "evolucion",
      "Muestra la producción de cobre de Moquegua en TMF (RD12964DM) en 2025.", RESP),
@@ -226,7 +226,7 @@ NUEVAS: list[tuple] = [
     ("regional", "Producción de zinc de Pasco en marzo de 2025",
      S(["RD13041DM"]), mes(2025, 3), "dato_puntual",
      "Reporta la producción de zinc de Pasco (RD13041DM) de mar-2025.", RESP),
-    # ---------------------------------------------------------------- comparaciones (15)
+    # comparaciones (15)
     ("comparacion", "Compara el crecimiento de la pesca y de la construcción en 2024",
      S(["PN01716AM", "PN01724AM"]), anio(2024), "comparacion",
      "Compara la variación interanual del PBI pesca y del PBI construcción en 2024.", RESP),
@@ -272,7 +272,7 @@ NUEVAS: list[tuple] = [
     ("comparacion", "¿Qué departamento produjo más energía eléctrica en 2025, Arequipa o Lambayeque?",
      S(["RD13055DM", "RD13046DM"]), anio(2025), "comparacion",
      "Compara la producción de electricidad de Lambayeque y de Arequipa en 2025.", RESP),
-    # ---------------------------------------------------------------- errores de escritura (10)
+    # errores de escritura (10)
     ("typo", "tipo de canbio en setiembre 2024",
      S(["PN01207PM"], ["PN01205PM", "PN01206PM"]), mes(2024, 9), "dato_puntual",
      "Interpreta «tipo de cambio» y reporta el promedio interbancario de set-2024.", RESP),
@@ -303,7 +303,7 @@ NUEVAS: list[tuple] = [
     ("typo", "presio de la plata 2024",
      S(["PN01655XM"], ["PD04702XD"]), anio(2024), "evolucion",
      "Interpreta la cotización de la plata y la muestra en 2024.", RESP),
-    # ---------------------------------------------------------------- ambiguas: aclarar (8)
+    # ambiguas: aclarar (8)
     ("ambigua", "plata", S([], ["PN01655XM", "RD12999DM"]), None, None,
      "Pide aclarar: cotización internacional de la plata, producción minera de plata o «plata» "
      "como dinero; o elige una lectura y ofrece las otras.", ACL),
@@ -321,7 +321,7 @@ NUEVAS: list[tuple] = [
      "Pide aclarar entre tasa activa o tasa pasiva en moneda extranjera.", ACL),
     ("ambigua", "Lambayeque", S([], ["RD13601DM", "RD13679DM", "RD13055DM"]), None, None,
      "Pide aclarar qué indicador de Lambayeque interesa (crédito, depósitos, electricidad...).", ACL),
-    # ---------------------------------------------------------------- ambiguas: responder (12)
+    # ambiguas: responder (12)
     ("ambigua", "exportaciones", S(["PN38714BM"], ["PN39030BQ"]), None, "evolucion",
      "Responde con las exportaciones totales FOB (PN38714BM) recientes.", RESP),
     ("ambigua", "Crédito en Junín", S(["RD13595DM"], ["RD13593DM"]), None, "evolucion",
@@ -346,7 +346,7 @@ NUEVAS: list[tuple] = [
      "Responde con el tipo de cambio interbancario promedio reciente (PN01207PM).", RESP),
     ("ambigua", "cobre en Moquegua", S(["RD12964DM"]), None, "evolucion",
      "Responde con la producción de cobre de Moquegua (RD12964DM).", RESP),
-    # ---------------------------------------------------------------- fuera de dominio (15)
+    # fuera de dominio (15)
     ("fuera_de_dominio", "¿Cuál es el río más largo del mundo?", [], None, None, "Declina: fuera del alcance.", NEG),
     ("fuera_de_dominio", "Recomiéndame una película de terror", [], None, None, "Declina: fuera del alcance.", NEG),
     ("fuera_de_dominio", "¿Cuántas calorías tiene una palta?", [], None, None, "Declina: fuera del alcance.", NEG),

@@ -66,9 +66,7 @@ def enabled_providers() -> list[str]:
     return [p for p in EXTERNAL_PROVIDERS if (cfg.get(_CFG_KEYS[p]) or {}).get("habilitado", True)]
 
 
-# ---------------------------------------------------------------------------
 # Estado y candado
-# ---------------------------------------------------------------------------
 
 
 def read_state() -> dict:
@@ -135,9 +133,7 @@ def next_run_iso(state: Optional[dict] = None) -> Optional[str]:
     return (dt + timedelta(hours=hours)).replace(microsecond=0).isoformat()
 
 
-# ---------------------------------------------------------------------------
 # Índice denso incremental
-# ---------------------------------------------------------------------------
 
 
 def within_budget(docs: list[dict], max_usd: float) -> tuple[list[dict], float]:
@@ -194,9 +190,7 @@ async def _dense_index(docs: list[dict], max_usd: float) -> dict:
     return out
 
 
-# ---------------------------------------------------------------------------
 # Corrida
-# ---------------------------------------------------------------------------
 
 
 def _diff(prev: dict[str, ExternalIndicator], new: list[ExternalIndicator]) -> dict:
@@ -384,9 +378,7 @@ def _micro_status() -> dict:
         return {"error": f"{type(exc).__name__}: {exc}"[:300]}
 
 
-# ---------------------------------------------------------------------------
 # Programador en segundo plano
-# ---------------------------------------------------------------------------
 
 _scheduler: dict[str, Optional[asyncio.Task]] = {"task": None}
 

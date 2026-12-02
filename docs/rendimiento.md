@@ -1,6 +1,6 @@
 # Rendimiento de `POST /query` (modo LLM)
 
-Rama `mejora-rendimiento`, sobre `mejora-rag` (`acd4731`). Objetivo: bajar la latencia de
+Objetivo: bajar la latencia de
 extremo a extremo sin cambiar el plan, los datos, los gráficos ni el informe.
 
 ## 1. Cómo se midió
@@ -210,7 +210,7 @@ respondió (cortocircuito abierto: planificación e informe locales).
 
 ## 8. Reconstrucción del índice HNSW de `rag_documents` (2026-10-20)
 
-Rama `mejora-rag-fuentes`, commit `e7b695a` (fuentes documentales oficiales). Se cita aquí
+Cambio del commit `e7b695a` (fuentes documentales oficiales). Se cita aquí
 para la reproducibilidad de cualquier medición de recuperación densa de series que cruce
 esta fecha.
 

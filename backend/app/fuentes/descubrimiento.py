@@ -32,9 +32,7 @@ def cargar_config(path: Path | None = None) -> dict:
     return json.loads((path or CONFIG_PATH).read_text(encoding="utf-8"))
 
 
-# ---------------------------------------------------------------------------
 # Lectura de páginas índice y de detalle (funciones puras)
-# ---------------------------------------------------------------------------
 
 _A_RE = re.compile(r"<a\b([^>]*)>(.*?)</a\s*>", re.I | re.S)
 _HREF_RE = re.compile(r"""href\s*=\s*(["'])(.*?)\1""", re.I | re.S)
@@ -178,9 +176,7 @@ def fecha_desde_url(url: str) -> Optional[str]:
     return None
 
 
-# ---------------------------------------------------------------------------
 # Cliente HTTP
-# ---------------------------------------------------------------------------
 
 class SitioBloqueado(Exception):
     """El sitio respondió con una protección anti-bots: no se reintenta ni se evade."""

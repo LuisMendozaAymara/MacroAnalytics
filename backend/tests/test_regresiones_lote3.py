@@ -35,9 +35,7 @@ def llm_simulado(monkeypatch):
     yield fake
 
 
-# ---------------------------------------------------------------------------
 # Issue 1 — series sin datos en el periodo pedido
-# ---------------------------------------------------------------------------
 
 def test_cobertura_catalogo():
     # Cotización histórica 1950–1957 y exportaciones de Amazonas (hasta 2022).
@@ -203,9 +201,7 @@ def test_fetch_sin_periodo_usa_rango_mas_reciente(monkeypatch):
     assert note
 
 
-# ---------------------------------------------------------------------------
 # Issue 2 — «Lima» como geografía del IPC/empleo, no como departamento productor
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("texto, esperado", [
     ("Variación mensual del IPC de Lima durante 2023", "PN01271PM"),
@@ -231,9 +227,7 @@ def test_tema_departamental_en_lima_sigue_siendo_departamental(sin_llm):
     assert r.series == ["RD12990DM"]
 
 
-# ---------------------------------------------------------------------------
 # Issue 3 — guardia de dominio tolerante a typos
-# ---------------------------------------------------------------------------
 
 FUERA_DE_DOMINIO_V1 = [
     "¿Cuál es la capital de Australia?",
@@ -293,9 +287,7 @@ def test_pregunta_metodologica_esta_en_dominio():
     assert assess_domain("¿Qué significa desestacionalizar una serie?").strong_vocab
 
 
-# ---------------------------------------------------------------------------
 # Issue 4 — calibración de la política de aclaración (golden set v1)
-# ---------------------------------------------------------------------------
 
 CANONICAS_V1 = [
     "¿Cómo evolucionó la inflación anual en el Perú entre 2021 y 2024?",
@@ -375,9 +367,7 @@ def test_consultas_canonicas_no_piden_aclaracion(sin_llm, texto):
     assert isinstance(r, orch.OrchestrationResult)
 
 
-# ---------------------------------------------------------------------------
 # Issue 5 — negativas, aclaraciones y errores dejan traza
-# ---------------------------------------------------------------------------
 
 @pytest.fixture
 def trazas(monkeypatch):
@@ -444,9 +434,7 @@ def test_errores_quedan_registrados(sin_llm, trazas, monkeypatch):
     assert "404" in uq[0]["error_message"]
 
 
-# ---------------------------------------------------------------------------
 # Issue 6 — códigos duplicados en el plan
-# ---------------------------------------------------------------------------
 
 def test_plan_final_sin_codigos_duplicados():
     # PM05289PA y PM05309PA (anuales) se llevan a la misma mensual PN01234PM.
@@ -475,9 +463,7 @@ def test_respuesta_llm_con_codigos_repetidos_se_deduplica():
     assert sel.codes == [["PN01234PM", "PN01207PM"]]
 
 
-# ---------------------------------------------------------------------------
 # Periodo del texto frente al del LLM y typos de departamento
-# ---------------------------------------------------------------------------
 
 def test_periodo_explicito_del_texto_prevalece_sobre_el_llm(llm_simulado):
     # can_05: el LLM leyó «fin de periodo de 2022 a 2024» como desde 2022-12.
@@ -510,9 +496,7 @@ def test_departamento_con_typo_tras_otra_preposicion():
     assert detect_departments("inflación de junio de 2024") == []
 
 
-# ---------------------------------------------------------------------------
 # Inflación a 12 meses y sujetos canónicos en comparaciones
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("texto, esperado", [
     ("¿Cómo evolucionó la inflación anual en el Perú entre 2021 y 2024?", ["PN01273PM"]),
@@ -549,9 +533,7 @@ def test_sujeto_de_comparacion_canonico_solo_si_empieza_por_el_indicador():
     assert "expectativa" in expectativa["name"].lower()
 
 
-# ---------------------------------------------------------------------------
 # Corrección de typos para la recuperación de series
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("texto, esperado", [
     ("esportaciones del peru 2023", "exportaciones del peru 2023"),
@@ -585,9 +567,7 @@ def test_candidatos_del_planificador_usan_la_consulta_corregida(sin_llm):
     assert codigos("esportaciones del peru 2023") == codigos("exportaciones del peru 2023")
 
 
-# ---------------------------------------------------------------------------
 # Reemplazo de series sin datos: misma geografía y afinidad temática
-# ---------------------------------------------------------------------------
 
 def test_preferir_mensual_no_cambia_de_departamento():
     # «Total Exportaciones» de Piura (trimestral) no es la de Amazonas (mensual).

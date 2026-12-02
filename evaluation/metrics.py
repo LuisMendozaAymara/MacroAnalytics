@@ -25,9 +25,7 @@ from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, Union
 Relevancia = Union[Mapping[str, float], Iterable[str]]
 
 
-# ---------------------------------------------------------------------------
 # Utilidades internas
-# ---------------------------------------------------------------------------
 
 def _grades(relevant: Relevancia) -> dict[str, float]:
     """Normaliza la relevancia a ``{id: grado}``; un conjunto se interpreta como grado 1."""
@@ -52,9 +50,7 @@ def _check_k(k: int) -> None:
         raise ValueError(f"k debe ser un entero positivo (recibido: {k!r})")
 
 
-# ---------------------------------------------------------------------------
 # Métricas de recuperación
-# ---------------------------------------------------------------------------
 
 def hits_at_k(ranked: Sequence[str], relevant: Relevancia, k: int) -> int:
     """Número de documentos relevantes entre los k primeros."""
@@ -145,9 +141,7 @@ def retrieval_metrics(
     return out
 
 
-# ---------------------------------------------------------------------------
 # Agregación
-# ---------------------------------------------------------------------------
 
 def mean_ignoring_none(values: Iterable[Optional[float]]) -> Optional[float]:
     """Promedio aritmético que ignora ``None`` y NaN; ``None`` si no queda ningún valor."""
@@ -188,9 +182,7 @@ def rate(flags: Iterable[Optional[bool]]) -> Optional[float]:
     return sum(vals) / len(vals) if vals else None
 
 
-# ---------------------------------------------------------------------------
 # Percentiles (latencias)
-# ---------------------------------------------------------------------------
 
 def percentile(values: Iterable[float], q: float) -> Optional[float]:
     """Percentil q (0–100) con interpolación lineal (equivalente a numpy 'linear')."""
@@ -217,9 +209,7 @@ def p95(values: Iterable[float]) -> Optional[float]:
     return percentile(values, 95)
 
 
-# ---------------------------------------------------------------------------
 # Acuerdo humano–juez
-# ---------------------------------------------------------------------------
 
 def weighted_kappa_quadratic(
     rater_a: Sequence[int], rater_b: Sequence[int], labels: Sequence[int] = (1, 2, 3, 4, 5)

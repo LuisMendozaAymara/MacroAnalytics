@@ -52,9 +52,7 @@ class SourceIntent:
                 "proyeccion": self.projection}
 
 
-# ---------------------------------------------------------------------------
 # Países y fuentes en el texto
-# ---------------------------------------------------------------------------
 
 
 def _country_variants(name: str) -> list[str]:
@@ -161,9 +159,7 @@ def external_answerable(query: str) -> bool:
                and (strong or cat.name_hits(text, h.key) >= 2) for h in hits)
 
 
-# ---------------------------------------------------------------------------
 # Elección por concepto
-# ---------------------------------------------------------------------------
 
 
 def _prepare_concepts(concepts: list, frame, intent: SourceIntent, pref: str) -> list:
@@ -430,9 +426,7 @@ def expand_countries(code: str, countries: list[str]) -> list[str]:
     return out or [code]
 
 
-# ---------------------------------------------------------------------------
 # Periodo
-# ---------------------------------------------------------------------------
 
 ANNUAL_DEFAULT_YEARS = 15
 

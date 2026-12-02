@@ -12,8 +12,7 @@ Uso (desde backend/, con el venv activo):
     python -m scripts.ingestar_fuentes --max-usd 0.05 --solo inei_precios
     python -m scripts.ingestar_fuentes --estado
 
-``--env-file`` permite usar el ``backend/.env`` de otra copia del repositorio (p. ej. desde
-un worktree): se carga sin leerlo ni mostrarlo.
+``--env-file`` permite usar el ``backend/.env`` de otra copia del repositorio.
 """
 from __future__ import annotations
 

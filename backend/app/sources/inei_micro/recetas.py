@@ -35,9 +35,7 @@ class RecetaError(Exception):
     """Receta inaplicable a un periodo (variable faltante, archivo ausente, expresión inválida)."""
 
 
-# ---------------------------------------------------------------------------
 # Carga
-# ---------------------------------------------------------------------------
 
 
 def load_recipes(directory: Optional[Path] = None) -> list[dict]:
@@ -77,9 +75,7 @@ def candidates_for(table: dict, canonical: str, year: int) -> list[str]:
     return table_variables(table).get(canonical) or [canonical]
 
 
-# ---------------------------------------------------------------------------
 # Expresiones
-# ---------------------------------------------------------------------------
 
 _BIN = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b,
         ast.Div: lambda a, b: a / b, ast.FloorDiv: lambda a, b: a // b, ast.Mod: lambda a, b: a % b,
@@ -162,9 +158,7 @@ def evaluate(expr: str, env: dict[str, Any]):
     return ev(tree)
 
 
-# ---------------------------------------------------------------------------
 # Lectura de tablas (CSV o Stata dentro de ZIP, también anidados)
-# ---------------------------------------------------------------------------
 
 
 def _find_member(zf: zipfile.ZipFile, pattern: str) -> Optional[str]:
@@ -270,9 +264,7 @@ def read_table(zip_path: Path, table: dict, year: int, *, encoding: str = "latin
     return out, {"archivo": name, "variables": {k: v for k, v in mapping.items()}}
 
 
-# ---------------------------------------------------------------------------
 # Cálculo de un periodo
-# ---------------------------------------------------------------------------
 
 
 @dataclass

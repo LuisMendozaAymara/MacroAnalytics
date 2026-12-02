@@ -82,9 +82,7 @@ def utcnow_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
-# ---------------------------------------------------------------------------
 # Tokens de búsqueda (mismas reglas que el ranker del catálogo BCRP)
-# ---------------------------------------------------------------------------
 
 
 @lru_cache(maxsize=1)
@@ -148,9 +146,7 @@ def _query_tokens(text: str) -> list[str]:
     return toks
 
 
-# ---------------------------------------------------------------------------
 # Catálogo
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -178,7 +174,7 @@ class ExternalCatalog:
         self._idf_missing = 1.0
         self._core_toks: dict[str, frozenset[str]] = {}
 
-    # -- consulta por código ------------------------------------------------
+    # consulta por código
     @property
     def size(self) -> int:
         return len(self.indicators)
@@ -238,7 +234,7 @@ class ExternalCatalog:
             updated=ind.updated,
         )
 
-    # -- búsqueda -------------------------------------------------------------
+    # búsqueda
     def _doc_text(self, ind: ExternalIndicator) -> str:
         parts = [ind.name] * 3 + [ind.name_en] * 2 + [ind.unit, ind.category, " ".join(ind.topics),
                                                          (ind.description or "")[:300]]

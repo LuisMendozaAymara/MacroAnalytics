@@ -76,7 +76,7 @@ from run_oe3 import (  # noqa: E402
     validar_juicio,
 )
 
-RESULTADO_DEFECTO = "results/oe3_explicacion_v2_test_20261014-071728_59afd5f.json"
+RESULTADO_DEFECTO = "results/oe3_explicacion_final_test_20261202-225137_98b3f7e.json"
 GOLDEN_DEFECTO = "data/golden_set_v2.jsonl"
 # 3.8 y 3.7 Flash no respondían en el plan gratuito (tiempo de espera agotado, 2026-11-24);
 # 3.6 Flash es estable y respondía en ~3 s.
@@ -122,9 +122,7 @@ class CuotaAgotada(RuntimeError):
     Lo ya juzgado queda en la caché: volver a correr el mismo comando continúa donde quedó."""
 
 
-# ---------------------------------------------------------------------------
 # Proveedores
-# ---------------------------------------------------------------------------
 
 class Respuesta(dict):
     """{"texto", "modelo", "fin", "tokens_entrada", "tokens_salida", "costo_usd"}"""
@@ -192,9 +190,7 @@ class JuezCompatible:
                          costo_usd=(te * pe + ts * ps) / 1e6, request_id=getattr(r, "id", None))
 
 
-# ---------------------------------------------------------------------------
 # Datos
-# ---------------------------------------------------------------------------
 
 def cargar_entrada(ruta_resultado: Path, ruta_golden: Path) -> dict:
     payload = json.loads(ruta_resultado.read_text(encoding="utf-8"))
@@ -204,8 +200,11 @@ def cargar_entrada(ruta_resultado: Path, ruta_golden: Path) -> dict:
     shas_guardados = {j.get("sha_prompt_juez") for j in res["juicios"]} - {None}
     if shas_guardados and shas_guardados != {sha_sys}:
         raise SystemExit("El prompt_juez guardado no coincide con el sha de los juicios originales.")
-    sha_golden = file_sha256(ruta_golden)
-    if prov.get("golden_set_sha256") and prov["golden_set_sha256"] != sha_golden:
+    # Se acepta el mismo archivo con fin de línea LF o CRLF (según cómo lo haya extraído git).
+    contenido = Path(ruta_golden).read_bytes().replace(b"\r\n", b"\n")
+    shas_golden = {file_sha256(ruta_golden), hashlib.sha256(contenido).hexdigest(),
+                   hashlib.sha256(contenido.replace(b"\n", b"\r\n")).hexdigest()}
+    if prov.get("golden_set_sha256") and prov["golden_set_sha256"] not in shas_golden:
         raise SystemExit(f"El golden set {ruta_golden} no es el que usó la corrida original (sha256 distinto).")
     items = {}
     with ruta_golden.open(encoding="utf-8") as f:
@@ -229,9 +228,7 @@ def tareas(entrada: dict, conds: list[str], seed: int) -> list[tuple[str, str]]:
     return orden
 
 
-# ---------------------------------------------------------------------------
 # Juicio
-# ---------------------------------------------------------------------------
 
 def juzgar(juez: Juez, item: dict, rec: dict, system: str, cache: DiskCache,
            gasto: dict, presupuesto: float, pausa_s: float = 0.0) -> dict:
@@ -274,9 +271,7 @@ def juzgar(juez: Juez, item: dict, rec: dict, system: str, cache: DiskCache,
     return {**out, "desde_cache": False}
 
 
-# ---------------------------------------------------------------------------
 # Análisis
-# ---------------------------------------------------------------------------
 
 def acuerdo(j1: dict, j2: dict, claves: list) -> dict:
     out = {}
@@ -328,9 +323,7 @@ def analizar(entrada: dict, juicios: dict, conds: list[str], reps: int, seed: in
     return res
 
 
-# ---------------------------------------------------------------------------
 # Informe
-# ---------------------------------------------------------------------------
 
 def _f(x, d=2):
     return "—" if x is None else f"{x:.{d}f}".replace(".", ",")
@@ -378,9 +371,7 @@ def markdown(res: dict, meta: dict) -> str:
     return "\n".join(L) + "\n"
 
 
-# ---------------------------------------------------------------------------
 # CLI
-# ---------------------------------------------------------------------------
 
 def _args(argv=None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])

@@ -1,7 +1,6 @@
 # Fuentes de datos adicionales al BCRP
 
-Rama de fuentes múltiples (sobre `mejora-rag`). MacroAnalytics responde ahora con series de
-cinco proveedores. El BCRP sigue siendo la fuente principal y su conducta no cambia; las
+MacroAnalytics responde con series de cinco proveedores. El BCRP sigue siendo la fuente principal y su conducta no cambia; las
 otras fuentes se usan cuando la pregunta las pide, nombra otro país o el catálogo del BCRP no
 tiene una serie para el concepto.
 

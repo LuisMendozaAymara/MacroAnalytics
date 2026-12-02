@@ -13,9 +13,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# ---------------------------------------------------------------------------
 # Fechas y períodos en español
-# ---------------------------------------------------------------------------
 
 MESES = {
     "enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6, "julio": 7,
@@ -107,9 +105,7 @@ def periodo_cubierto(
     return sumar_meses(fin, -max(0, ventana_meses)), fin
 
 
-# ---------------------------------------------------------------------------
 # Saneamiento: el texto externo es DATO, nunca instrucción
-# ---------------------------------------------------------------------------
 
 _CONTROL_RE = re.compile(r"[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f​-‏ -‮⁠-⁯﻿]")
 _MARKUP_RE = re.compile(r"<\|?/?(?:im_start|im_end|system|user|assistant|endoftext)\|?>|```+|#{3,}", re.I)
@@ -155,9 +151,7 @@ def sanear(text: str) -> tuple[str, int]:
     return re.sub(r"[ \t]+", " ", " ".join(out)).strip(), n
 
 
-# ---------------------------------------------------------------------------
 # Limpieza de páginas de PDF
-# ---------------------------------------------------------------------------
 
 _WORD_RE = re.compile(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{2,}")
 _NUMTOK_RE = re.compile(r"(?<![A-Za-z])[-+]?\d[\d.,]*%?")
@@ -229,9 +223,7 @@ def proporcion_prosa(text: str) -> float:
     return words / max(1, words + nums)
 
 
-# ---------------------------------------------------------------------------
 # Fragmentación con páginas
-# ---------------------------------------------------------------------------
 
 @dataclass
 class Fragmento:
@@ -335,9 +327,7 @@ def _inicio_solape(toks: list[int], start: int, end: int, solape: int) -> int:
     return j
 
 
-# ---------------------------------------------------------------------------
 # Extracción: PDF y HTML
-# ---------------------------------------------------------------------------
 
 def extraer_paginas_pdf(path: str | Path) -> list[str]:
     """Texto crudo por página (pypdf). Una página ilegible queda vacía, no aborta."""

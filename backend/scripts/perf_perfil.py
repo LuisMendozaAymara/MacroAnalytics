@@ -1,7 +1,7 @@
 """Perfil de latencia por etapa de ``POST /query`` (en proceso, consultas reales).
 
-Uso (desde la raíz del repositorio; el backend/.env se carga sin leerlo ni mostrarlo, o el de
-``EVAL_BACKEND_ENV`` si el árbol no tiene .env propio):
+Uso (desde la raíz del repositorio; carga backend/.env, o el de
+``EVAL_BACKEND_ENV`` si la copia no tiene .env propio):
 
     env\\Scripts\\python.exe backend/scripts/perf_perfil.py --etiqueta antes --salida perfil_antes.json
     env\\Scripts\\python.exe backend/scripts/perf_perfil.py --etiqueta despues --modo-informe diferido \\

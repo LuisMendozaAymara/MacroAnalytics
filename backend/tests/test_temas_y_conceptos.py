@@ -41,9 +41,7 @@ def _nombres(r) -> str:
     return " | ".join(_nombre(c) for c in r.series)
 
 
-# ---------------------------------------------------------------------------
 # Temas generales → panorama de las series de referencia de sus categorías
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("texto, indicador, palabras", [
     ("¿qué tal anda el intercambio comercial del país?", "balanza comercial", ("export",)),
@@ -126,9 +124,7 @@ def test_vocabulario_sin_codigos_ni_temas():
     assert "temas" not in json.loads(texto)
 
 
-# ---------------------------------------------------------------------------
 # Indicador nombrado + palabras ajenas al catálogo → se responde, no se pregunta
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("texto, palabra", [
     ("¿Hasta dónde llegó la tasa de referencia durante 2022?", "referencia"),
@@ -194,9 +190,7 @@ def test_componente_sin_y_con_exclusion():
     assert " sin " in f" {_nombre(sin.code)} "
 
 
-# ---------------------------------------------------------------------------
 # Periodos: trimestres, semestres y cierres de año
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("texto, esperado", [
     ("importaciones del segundo trimestre de 2023", ("2023-04", "2023-06")),
@@ -224,9 +218,7 @@ def test_referencia_con_periodo_explicito_tiene_datos_en_el_periodo(sin_openai):
     assert covers_period(r.series[0], r.date_from, r.date_to) is not False
 
 
-# ---------------------------------------------------------------------------
 # Geografía y guardia de dominio
-# ---------------------------------------------------------------------------
 
 def test_palabra_del_catalogo_no_se_confunde_con_un_departamento():
     from app.nlq.geography import detect_departments
@@ -264,9 +256,7 @@ def test_temas_ajenos_y_otros_paises_siguen_rechazados_sin_llm(texto):
     assert pre_planning_refusal(texto, llm_available=False) is not None, texto
 
 
-# ---------------------------------------------------------------------------
 # Serie exacta: moneda, variantes, frecuencia y medida (señales de los metadatos)
-# ---------------------------------------------------------------------------
 
 def _f(code: str):
     return sr.get_index().features[code]
@@ -367,9 +357,7 @@ def test_sigla_del_catalogo_esta_en_dominio():
     assert pre_planning_refusal("¿Qué es la NASA?", llm_available=False) is not None
 
 
-# ---------------------------------------------------------------------------
 # Periodos en palabras y tipo de análisis
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("texto, meses", [
     ("reservas en los últimos nueve meses", 9),

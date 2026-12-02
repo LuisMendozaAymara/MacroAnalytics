@@ -80,9 +80,7 @@ def content_hash(obj: Any) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
-# ---------------------------------------------------------------------------
 # Códigos con espacio de nombres
-# ---------------------------------------------------------------------------
 
 EXTERNAL_PROVIDERS = ("WB", "IMF", "MEF", "INEI")
 
@@ -116,9 +114,7 @@ def indicator_key(code: str) -> str:
     return f"{p}:{ind}".upper()
 
 
-# ---------------------------------------------------------------------------
 # Entradas de catálogo (nivel indicador)
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -196,9 +192,7 @@ def unit_from_label(name: str, fallback: str = "") -> str:
     return fallback or "—"
 
 
-# ---------------------------------------------------------------------------
 # HTTP cortés
-# ---------------------------------------------------------------------------
 
 DEFAULT_TIMEOUT = float(os.getenv("SOURCES_HTTP_TIMEOUT_S", "45"))
 _RETRIES = int(os.getenv("SOURCES_HTTP_RETRIES", "2"))
@@ -310,9 +304,7 @@ async def http_json(url: str, **kw) -> Any:
         raise SourceError("Respuesta inválida (no es JSON) desde la fuente de datos.") from exc
 
 
-# ---------------------------------------------------------------------------
 # Caché de respuestas con caducidad (frescura de los datos)
-# ---------------------------------------------------------------------------
 
 DATA_TTL_S = float(os.getenv("SOURCES_DATA_TTL_S", str(6 * 3600)))
 _CACHE_MAX = int(os.getenv("SOURCES_CACHE_MAX", "128"))
@@ -360,9 +352,7 @@ async def cached(key: str, loader, ttl: float = DATA_TTL_S) -> Any:
         return value
 
 
-# ---------------------------------------------------------------------------
 # Interfaz de proveedor
-# ---------------------------------------------------------------------------
 
 
 @dataclass

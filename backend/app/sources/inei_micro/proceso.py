@@ -35,9 +35,7 @@ _LOCK_STALE_S = 8 * 3600
 _lock = asyncio.Lock()
 
 
-# ---------------------------------------------------------------------------
 # Candado y estado
-# ---------------------------------------------------------------------------
 
 
 def _acquire() -> bool:
@@ -123,9 +121,7 @@ def status() -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
 # Corrida
-# ---------------------------------------------------------------------------
 
 
 def _recipe_hash(recipe: dict) -> str:
@@ -284,9 +280,7 @@ def _save_series(series: dict, seed: bool) -> None:
         C.write_json(C.SEED_DIR / C.SERIES_FILE, series)
 
 
-# ---------------------------------------------------------------------------
 # Fichas técnicas y productos agregados
-# ---------------------------------------------------------------------------
 
 
 def _latest_period(entry: dict) -> Optional[tuple[str, str, dict]]:
@@ -376,9 +370,7 @@ async def _products(cli, cfg: dict, catalog: dict) -> None:
         }
 
 
-# ---------------------------------------------------------------------------
 # Descargas por receta
-# ---------------------------------------------------------------------------
 
 
 def _recipe_periods(catalog: dict, recipe: dict) -> list[dict]:
@@ -443,9 +435,7 @@ def _latest_join_source(recipe: dict, periods: dict) -> Optional[Path]:
     return None
 
 
-# ---------------------------------------------------------------------------
 # Publicación
-# ---------------------------------------------------------------------------
 
 
 def series_code(ind_id: str, geo: str) -> str:

@@ -42,7 +42,7 @@ SIMPLE_RELATION_TYPES = ("difference", "index100", "dual_axis", "spread")
 ADVANCED_RELATION_TYPES = ("scatter_regression", "lag_correlation", "rolling_correlation")
 
 
-# ── Utilidades ───────────────────────────────────────────────────────────────
+# Utilidades
 
 def _finite(v: object) -> float | None:
     if v is None:
@@ -76,7 +76,7 @@ def _pairs(xs: Sequence[float | None], ys: Sequence[float | None]) -> list[tuple
     return out
 
 
-# ── Alineación ───────────────────────────────────────────────────────────────
+# Alineación
 
 @dataclass(frozen=True)
 class AlignedPair:
@@ -119,7 +119,7 @@ def align_series(a: Iterable[dict], b: Iterable[dict]) -> AlignedPair:
     )
 
 
-# ── Correlación y regresión ──────────────────────────────────────────────────
+# Correlación y regresión
 
 def pearson(xs: Sequence[float | None], ys: Sequence[float | None]) -> float | None:
     """Coeficiente de correlación de Pearson (None si <3 pares o varianza nula)."""
@@ -228,7 +228,7 @@ def rolling_correlation(
     return out
 
 
-# ── Transformaciones ─────────────────────────────────────────────────────────
+# Transformaciones
 
 def rebase_100(values: Sequence[float | None], base: float) -> list[float | None]:
     """Índice base 100: valor / base · 100 (None si la base no es positiva)."""
@@ -293,7 +293,7 @@ def unit_key(unit: str | None, value_kind: str = "level") -> str:
     return " ".join(text.lower().split())
 
 
-# ── Relación de un par de series ─────────────────────────────────────────────
+# Relación de un par de series
 
 @dataclass(frozen=True)
 class PairRelation:
@@ -414,7 +414,7 @@ def compute_pair_relation(
     )
 
 
-# ── Textos (sin LLM) ─────────────────────────────────────────────────────────
+# Textos (sin LLM)
 
 _PERIOD_WORD = {12: ("mes", "meses"), 4: ("trimestre", "trimestres"), 2: ("semestre", "semestres"),
                 1: ("año", "años"), 252: ("día", "días")}

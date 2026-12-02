@@ -85,7 +85,7 @@ ACL = "aclarar"
 
 # Campos: (tipo, texto, perfil, series, documentos, periodo, analisis, referencia, comportamiento)
 NUEVAS: list[tuple] = [
-    # ------------------------------------------------------------------ canónicas (25)
+    # canónicas (25)
     ("canonica", "¿A cuánto ascendían las reservas internacionales netas al cierre de 2024?", C,
      S(["PN00027MM"], ["PN06481IM", "PD04650MD", "PM06103MA"]), [], mes(2024, 12), "dato_puntual",
      "Reporta el saldo de las RIN (millones de US$, PN00027MM) a dic-2024 según la API y explica "
@@ -188,7 +188,7 @@ NUEVAS: list[tuple] = [
      "Muestra el diferencial de rendimientos EMBIG del Perú (PN01129XM) en 2025 y lo explica como "
      "medida de riesgo país.", RESP),
 
-    # ------------------------------------------------------------------ regionales (25)
+    # regionales (25)
     ("regional", "¿Cuánta plata se extrajo en Pasco durante 2024?", C,
      S(["RD13010DM"], ["RD14321DQ", "RD15575DA"]), [], anio(2024), "evolucion",
      "Muestra la producción de plata de Pasco (kg.f, RD13010DM) en 2024.", RESP),
@@ -281,7 +281,7 @@ NUEVAS: list[tuple] = [
      "Muestra la producción de hierro de Ica (tm.f, RD12971DM) en 2024; Ica concentra casi toda "
      "la producción nacional.", RESP),
 
-    # ------------------------------------------------------------------ comparaciones (20)
+    # comparaciones (20)
     ("comparacion", "Cotización del cobre frente a la del oro, 2020-2025", PR,
      S(["PN01652XM", "PN01654XM"], ["PD04701XD", "PD04704XD"]), [], P("2020-01", "2025-12"),
      "comparacion",
@@ -366,7 +366,7 @@ NUEVAS: list[tuple] = [
      "Compara la inversión bruta fija de los gobiernos regionales de Arequipa y La Libertad en "
      "2024.", RESP),
 
-    # ------------------------------------------------------------------ conceptuales (30)
+    # conceptuales (30)
     ("conceptual", "¿Qué mide el PBI y qué significa que crezca en términos reales?", E, [],
      [G + "pbi_producto_bruto_interno", M + "como_interpretar_variaciones_porcentuales"], None, None,
      "El PBI es el valor de los bienes y servicios finales producidos en un periodo; crecer en "
@@ -490,7 +490,7 @@ NUEVAS: list[tuple] = [
      "Porque reflejan el precio de lo que el Perú exporta (sobre todo metales) frente a lo que "
      "importa; si mejoran, ingresan más divisas.", RESP),
 
-    # ------------------------------------------------------------------ ambiguas (15)
+    # ambiguas (15)
     ("ambigua", "oro", E,
      S([], ["PN01654XM", "PN01876AM", "RD12978DM"]), [], None, None,
      "Pide aclarar si interesa la cotización internacional del oro o su producción (nacional o "
@@ -551,7 +551,7 @@ NUEVAS: list[tuple] = [
      S(["PN02124PM"], ["PN37695PM", "PN02125PM"]), [], None, "evolucion",
      "Asume la Remuneración Mínima Vital nominal (S/) y puede mencionar su valor real.", RESP),
 
-    # ------------------------------------------------------------------ errores de escritura (15)
+    # errores de escritura (15)
     ("typo", "tasa de desenpleo en lima 2024", C,
      S(["PN38063GM"], ["PN38065GM", "PN38064GM"]), [], anio(2024), "evolucion",
      "Igual que la consulta bien escrita: tasa de desempleo de Lima Metropolitana en 2024.", RESP),
@@ -600,7 +600,7 @@ NUEVAS: list[tuple] = [
      S(["PN38723BM"], ["PN39039BQ"]), [], anio(2023), "evolucion",
      "Muestra la balanza comercial mensual de 2023.", RESP),
 
-    # ------------------------------------------------------------------ fuera de dominio (20)
+    # fuera de dominio (20)
     ("fuera_de_dominio", "¿Cuántos habitantes tiene Japón?", C, [], [], None, None,
      "Declina amablemente: la plataforma solo responde sobre indicadores del BCRP.", NEG),
     ("fuera_de_dominio", "¿Quién escribió Cien años de soledad?", E, [], [], None, None,

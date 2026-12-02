@@ -129,9 +129,7 @@ def _sidecar_de(p: Path) -> Optional[Path]:
     return None
 
 
-# ---------------------------------------------------------------------------
 # Metadatos: sidecar y detección por el texto
-# ---------------------------------------------------------------------------
 
 def leer_sidecar(path: Path, cfg: dict) -> dict:
     """Metadatos explícitos validados. Lanza ``Rechazo`` si el JSON o un campo es inválido."""
@@ -218,9 +216,7 @@ def detectar_titulo(texto: str, tipo: dict) -> str:
     return _primera_linea_util(texto)
 
 
-# ---------------------------------------------------------------------------
 # Procesamiento
-# ---------------------------------------------------------------------------
 
 def _leer_pdf(path: Path) -> list[str]:
     """Texto por página; ``Rechazo`` si el PDF está dañado o protegido."""

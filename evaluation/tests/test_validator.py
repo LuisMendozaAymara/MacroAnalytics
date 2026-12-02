@@ -164,9 +164,7 @@ def test_golden_set_real_es_valido():
     assert errs == []
 
 
-# ---------------------------------------------------------------------------
 # Golden set v2 (fixtures sintéticos; no se usan textos del conjunto test)
-# ---------------------------------------------------------------------------
 
 from validate_golden_set import (  # noqa: E402
     coverage_errors,

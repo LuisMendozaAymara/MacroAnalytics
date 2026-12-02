@@ -135,7 +135,7 @@ def select_chart_type(
     return "line"
 
 
-# ── Candidatas ───────────────────────────────────────────────────────────────
+# Candidatas
 
 def _cand(
     chart_type: str,
@@ -398,7 +398,7 @@ def _pool_comparison(t: SeriesTraits, rel: PairRelation | None = None) -> list[C
     return adjusted + _relational_candidates(rel)
 
 
-# ── Puntaje ──────────────────────────────────────────────────────────────────
+# Puntaje
 
 def _clamp01(x: float) -> float:
     return max(0.0, min(1.0, x))

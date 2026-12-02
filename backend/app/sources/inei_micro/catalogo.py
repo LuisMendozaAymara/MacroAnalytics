@@ -34,9 +34,7 @@ def utcnow() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
-# ---------------------------------------------------------------------------
 # Lectura del HTML (funciones puras)
-# ---------------------------------------------------------------------------
 
 
 def parse_options(html: str, select_name: Optional[str] = None) -> list[tuple[str, str]]:
@@ -102,9 +100,7 @@ def parse_rows(html: str, rules: dict) -> list[dict]:
     return out
 
 
-# ---------------------------------------------------------------------------
 # Recorrido incremental
-# ---------------------------------------------------------------------------
 
 
 def _fill(template: dict, **values: Any) -> dict:
@@ -223,9 +219,7 @@ async def _documents(cli, rules: dict, entries: dict, entry: dict) -> None:
     entry["documentos"] = {"anio": year, "periodo": code, "lista": docs}
 
 
-# ---------------------------------------------------------------------------
 # Consultas sobre el catálogo
-# ---------------------------------------------------------------------------
 
 
 def survey_years(entry: dict) -> list[int]:

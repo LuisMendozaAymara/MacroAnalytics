@@ -37,9 +37,7 @@ BACKEND_DIR = REPO_DIR / "backend"
 CONFIG_PATH = EVAL_DIR / "config.yaml"
 
 
-# ---------------------------------------------------------------------------
 # Configuración y rutas
-# ---------------------------------------------------------------------------
 
 @lru_cache(maxsize=1)
 def load_config(path: Optional[str] = None) -> dict:
@@ -82,19 +80,17 @@ def run_async(coro):
     return asyncio.run(coro)
 
 
-# ---------------------------------------------------------------------------
 # Inicialización del backend
-# ---------------------------------------------------------------------------
 
 _backend_state: dict[str, Any] = {}
 
 
 def load_backend_env() -> bool:
-    """Carga ``backend/.env`` en ``os.environ`` (sin sobrescribir ni imprimir nada)."""
+    """Carga ``backend/.env`` en ``os.environ`` sin sobrescribir variables existentes."""
     from dotenv import load_dotenv
 
-    # EVAL_BACKEND_ENV: ruta a otro backend/.env (p. ej. al medir un commit antiguo desde un
-    # worktree temporal, que no tiene .env propio). El archivo se carga igual, sin leerlo ni mostrarlo.
+    # EVAL_BACKEND_ENV: ruta a otro backend/.env (p. ej. al medir un commit antiguo desde otra
+    # copia del repositorio, que no tiene .env propio).
     env_file = Path(os.environ["EVAL_BACKEND_ENV"]) if os.environ.get("EVAL_BACKEND_ENV") else BACKEND_DIR / ".env"
     if env_file.is_file():
         load_dotenv(env_file, override=False)
@@ -166,9 +162,7 @@ def _connect_db(full_init_db: bool) -> bool:
     return ok
 
 
-# ---------------------------------------------------------------------------
 # Huella del corpus RAG
-# ---------------------------------------------------------------------------
 
 def _hash_rows(rows: list[tuple[str, str, str]]) -> str:
     """sha256 de las líneas ``doc_type|ref_id|content_hash`` ordenadas."""
@@ -234,9 +228,7 @@ def corpus_fingerprint(prefer_db: bool = True) -> dict:
     return corpus_fingerprint_local()
 
 
-# ---------------------------------------------------------------------------
 # Procedencia
-# ---------------------------------------------------------------------------
 
 def _git(*args: str) -> Optional[str]:
     try:
@@ -290,9 +282,7 @@ def provenance(corpus: Optional[dict] = None, extra: Optional[dict] = None) -> d
     return prov
 
 
-# ---------------------------------------------------------------------------
 # Guardado de resultados
-# ---------------------------------------------------------------------------
 
 def results_dir() -> Path:
     d = eval_path(load_config()["rutas"]["resultados"])
@@ -332,9 +322,7 @@ def save_results(
     return out
 
 
-# ---------------------------------------------------------------------------
 # Caché en disco (SQLite)
-# ---------------------------------------------------------------------------
 
 class DiskCache:
     """Caché clave→JSON en un archivo SQLite dentro de ``evaluation/.cache``."""
@@ -437,9 +425,7 @@ def _cache(name: str) -> DiskCache:
     return _caches[name]
 
 
-# ---------------------------------------------------------------------------
 # Rastreador de costos
-# ---------------------------------------------------------------------------
 
 class PresupuestoExcedido(RuntimeError):
     """Se lanza cuando el gasto estimado acumulado superaría el presupuesto."""
@@ -516,9 +502,7 @@ class CostTracker:
         }
 
 
-# ---------------------------------------------------------------------------
 # Golden set
-# ---------------------------------------------------------------------------
 
 def load_golden_set(split: Optional[str] = None, tipos: Optional[list[str]] = None,
                     path: Optional[Path] = None) -> list[dict]:

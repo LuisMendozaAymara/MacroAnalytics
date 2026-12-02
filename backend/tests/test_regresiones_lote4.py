@@ -18,9 +18,7 @@ from tests import llm_falso
 from app.nlq.domain_guard import assess_domain, post_planning_refusal, pre_planning_refusal
 
 
-# ---------------------------------------------------------------------------
 # Septiembre en series diarias ("15.Set.25")
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize(
     ("etiqueta", "esperado"),
@@ -60,9 +58,7 @@ def test_fecha_de_catalogo_con_setiembre():
     assert parse_catalog_date("Sep-2025") == "2025-09"
 
 
-# ---------------------------------------------------------------------------
 # Series en puntos básicos (spreads): nivel con unidad «pbs», no porcentaje
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize(
     ("nombre", "grupo"),
@@ -94,9 +90,7 @@ def test_spreads_embig_del_catalogo_son_nivel_en_pbs():
     assert all(m.value_kind == "level" and m.unit == "pbs" for m in spreads)
 
 
-# ---------------------------------------------------------------------------
 # Fuera de dominio: economía de otros países y temas ajenos
-# ---------------------------------------------------------------------------
 
 @pytest.fixture
 def sin_llm(monkeypatch):
@@ -293,9 +287,7 @@ def test_consultas_economicas_cercanas_no_se_rechazan(texto):
     assert pre_planning_refusal(texto, llm_available=False) is None
 
 
-# ---------------------------------------------------------------------------
 # «desde AAAA» sin LLM: hasta hoy, no solo ese año
-# ---------------------------------------------------------------------------
 
 def test_desde_un_anio_llega_hasta_hoy():
     inicio, fin = temporal.detect_explicit_dates("Compara la inflación y la tasa de referencia desde 2015")

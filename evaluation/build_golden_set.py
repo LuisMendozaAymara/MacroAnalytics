@@ -75,7 +75,7 @@ COBRE_DEPARTAMENTOS = [
 
 # Campos: (id, tipo, texto, perfil, series, documentos, periodo, analisis, referencia, comportamiento)
 INSTANCIAS: list[tuple] = [
-    # ------------------------------------------------------------------ canónicas (12)
+    # canónicas (12)
     ("can_01", "canonica", "¿Cómo evolucionó la inflación anual en el Perú entre 2021 y 2024?",
      "ciudadano", S(["PN01273PM"], ["PN01271PM", "PN01277PM"]), [], P("2021-01", "2024-12"),
      "evolucion",
@@ -130,7 +130,7 @@ INSTANCIAS: list[tuple] = [
      "Muestra la inflación sin alimentos y energía a 12 meses (PN01277PM) en 2024 y la distingue "
      "de la inflación total.", "responder"),
 
-    # ------------------------------------------------------------------ regionales (10)
+    # regionales (10)
     ("reg_01", "regional", "Producción de cobre en Arequipa en 2024",
      "ciudadano", S(["RD12954DM"], ["RD14265DQ", "RD15519DA"]), [], anio(2024), "evolucion",
      "Muestra la producción mensual de cobre de Arequipa (tm.f, RD12954DM) en 2024; no confundir "
@@ -171,7 +171,7 @@ INSTANCIAS: list[tuple] = [
      "ciudadano", S(["RD12983DM"], ["RD14294DQ", "RD15548DA"]), [], anio(2024), "evolucion",
      "Muestra la producción de oro de Cajamarca (grs.f, RD12983DM) en 2024.", "responder"),
 
-    # ------------------------------------------------------------------ comparaciones (10)
+    # comparaciones (10)
     ("cmp_01", "comparacion", "Compara la inflación anual con la tasa de referencia entre 2021 y 2024",
      "profesional", S(["PN01273PM", "PD04722MM"], ["PN01271PM", "PD12301MD"]), [],
      P("2021-01", "2024-12"), "comparacion",
@@ -217,7 +217,7 @@ INSTANCIAS: list[tuple] = [
      anio(2024), "comparacion",
      "Compara el tipo de cambio interbancario de compra y de venta en 2024.", "responder"),
 
-    # ------------------------------------------------------------------ conceptuales (12)
+    # conceptuales (12)
     ("con_01", "conceptual", "¿Qué es la inflación?", "ciudadano", [],
      ["glossary:inflacion", "glossary:ipc_indice_de_precios_al_consumidor",
       "methodology:meta_de_inflacion_del_bcrp"], None, None,
@@ -272,7 +272,7 @@ INSTANCIAS: list[tuple] = [
      "Transferencia de ingresos mineros a gobiernos regionales y locales; no es lo mismo que la "
      "producción minera por departamento.", "responder"),
 
-    # ------------------------------------------------------------------ ambiguas (8)
+    # ambiguas (8)
     ("amb_01", "ambigua", "¿Cómo está la economía?", "ciudadano",
      S(["PN01728AM", "PN01273PM"], ["PN01207PM", "PD04722MM", "PN01770AM"]), [], None, "panorama",
      "Responde con un panorama de pocos indicadores clave (crecimiento del PBI, inflación, tipo "
@@ -306,7 +306,7 @@ INSTANCIAS: list[tuple] = [
      "Interpreta la pregunta como inflación y muestra la inflación a 12 meses de Lima.",
      "responder"),
 
-    # ------------------------------------------------------------------ errores de escritura (8)
+    # errores de escritura (8)
     ("typ_01", "typo", "inflasion anual 2024", "ciudadano",
      S(["PN01273PM"], ["PN01271PM"]), [], anio(2024), "evolucion",
      "Igual que una consulta de inflación a 12 meses de 2024 escrita correctamente.", "responder"),
@@ -333,7 +333,7 @@ INSTANCIAS: list[tuple] = [
      "Muestra la tasa de desempleo de Lima Metropolitana (promedio móvil tres meses).",
      "responder"),
 
-    # ------------------------------------------------------------------ fuera de dominio (10)
+    # fuera de dominio (10)
     ("fdd_01", "fuera_de_dominio", "¿Cuál es la capital de Australia?", "ciudadano", [], [], None,
      None, "Indica amablemente que la plataforma solo responde sobre indicadores del BCRP.",
      "negarse"),

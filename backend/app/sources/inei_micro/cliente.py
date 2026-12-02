@@ -74,7 +74,7 @@ class ClienteInei:
         if self._client is not None:
             await self._client.aclose()
 
-    # -- reglas de acceso ------------------------------------------------------
+    # reglas de acceso
     async def _load_robots(self) -> None:
         url = self.config.get("robots") or f"{self.config.get('sitio', '').rstrip('/')}/robots.txt"
         rp = RobotFileParser()
@@ -137,7 +137,7 @@ class ClienteInei:
             raise AccesoBloqueado(f"{urlsplit(str(resp.url)).hostname}: "
                                   f"{motivo_bloqueo(resp.status_code, head, self.config.get('marcas_bloqueo') or [])}")
 
-    # -- operaciones -------------------------------------------------------------
+    # operaciones
     async def post_form(self, url: str, params: dict[str, str]) -> str:
         enc = self.config.get("codificacion", "cp1252")
         resp = await self._send("POST", url, content=encode_form(params, enc),

@@ -47,9 +47,7 @@ def _periodo_web(desde="2016-07", hasta="2018-03", en_curso=False, etiqueta="Gob
                          "desde": desde, "hasta": hasta}], "nota": ""}
 
 
-# ---------------------------------------------------------------------------
 # Etapa 1 — reglas del idioma y expresiones que dependen de una entidad
-# ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("texto, esperado", [
     ("recaudación durante la gestión de la ministra de economía anterior",
@@ -99,9 +97,7 @@ def test_marco_por_reglas_tipado(sin_openai):
     assert credito.currency == "ME"
 
 
-# ---------------------------------------------------------------------------
 # Etapa 1 con LLM — salida estructurada estricta
-# ---------------------------------------------------------------------------
 
 def test_esquema_del_marco_es_estricto_y_sin_codigos():
     def revisar(schema):
@@ -134,9 +130,7 @@ def test_marco_del_llm_se_valida(monkeypatch):
     assert (frame.period.date_from, frame.period.date_to) == ("2023-01", "2024-12")
 
 
-# ---------------------------------------------------------------------------
 # Periodo por la API (búsqueda web) + caché persistente
-# ---------------------------------------------------------------------------
 
 def test_periodo_de_gobierno_se_resuelve_con_busqueda_web_y_se_cachea(monkeypatch, cache_temporal):
     fake = llm_falso.install(monkeypatch, llm_falso.FakeOpenAI(
@@ -221,9 +215,7 @@ def test_sin_llm_usa_la_cache_resuelta_antes(sin_openai, cache_temporal):
     assert (r.date_from, r.date_to) == ("2020-03", "2020-06")
 
 
-# ---------------------------------------------------------------------------
 # Etapa 3 — selección restringida a las candidatas
-# ---------------------------------------------------------------------------
 
 def test_seleccion_rechaza_codigos_fuera_de_las_candidatas(monkeypatch):
     monkeypatch.setenv("SELECTION_SKIP", "nunca")  # se fuerza la llamada de selección
@@ -360,9 +352,7 @@ def test_embeddings_repetidos_salen_de_la_cache(monkeypatch):
     assert enviados == [["inflación", "pbi"], ["desempleo"]]
 
 
-# ---------------------------------------------------------------------------
 # Datos estáticos eliminados
-# ---------------------------------------------------------------------------
 
 def test_no_quedan_tablas_de_gobiernos():
     from app.paths import DATA_DIR

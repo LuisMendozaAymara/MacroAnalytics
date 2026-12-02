@@ -78,9 +78,7 @@ def usd_por_millon_tokens() -> float:
     return _env_float("EMBED_USD_PER_MTOK", 0.02)
 
 
-# ---------------------------------------------------------------------------
 # Manifiesto y estado
-# ---------------------------------------------------------------------------
 
 @dataclass
 class DocumentoFuente:
@@ -202,9 +200,7 @@ def _estado_entrada() -> dict:
         return {"error": f"{type(exc).__name__}: {exc}"}
 
 
-# ---------------------------------------------------------------------------
 # Candados
-# ---------------------------------------------------------------------------
 
 class IngestaEnCurso(Exception):
     """Ya hay una ejecución en curso (en este proceso o en otro, p. ej. el CLI)."""
@@ -249,9 +245,7 @@ def _soltar_candado_archivo() -> None:
         pass
 
 
-# ---------------------------------------------------------------------------
 # Procesamiento de un documento
-# ---------------------------------------------------------------------------
 
 def doc_id_para(fuente_id: str, url: str) -> str:
     return f"{fuente_id}:{hashlib.sha1(sin_query(url).encode('utf-8')).hexdigest()[:12]}"
@@ -302,9 +296,7 @@ def _etiqueta_titulo(doc: DocumentoFuente, frag: T.Fragmento, i: int) -> str:
     return doc.titulo or doc.serie
 
 
-# ---------------------------------------------------------------------------
 # BD: qué está indexado y escritura de fragmentos
-# ---------------------------------------------------------------------------
 
 async def documentos_indexados() -> dict[str, str]:
     """``{doc_id: sha256}`` de los documentos oficiales ya indexados en ``rag_fuentes``."""
@@ -379,9 +371,7 @@ async def _guardar_fragmentos(doc: DocumentoFuente, frags: list[T.Fragmento], ve
             ))
 
 
-# ---------------------------------------------------------------------------
 # Ejecución
-# ---------------------------------------------------------------------------
 
 @dataclass
 class Ejecucion:
@@ -698,9 +688,7 @@ async def _registrar_evento(run: Ejecucion) -> None:
         debug(f"Fuentes: evento no registrado ({type(exc).__name__}).")
 
 
-# ---------------------------------------------------------------------------
 # Programador en segundo plano
-# ---------------------------------------------------------------------------
 
 def _segundos_hasta_proxima(horas: float, retraso_inicial: float) -> float:
     """Desde la última ejecución terminada + intervalo; nunca antes de ``retraso_inicial``

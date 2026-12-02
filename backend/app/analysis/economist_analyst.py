@@ -25,9 +25,7 @@ async def _rag_context(query: str, k: int = 3) -> str:
         return ""
 
 
-# ---------------------------------------------------------------------------
 # Especificaciones por perfil de audiencia
-# ---------------------------------------------------------------------------
 
 # Reglas comunes a todos los perfiles (fidelidad a los datos, idioma, contexto web).
 _COMMON_RULES = """\
@@ -310,9 +308,7 @@ def get_audience_spec(audience_level: str | None) -> AudienceSpec:
 _LEVEL_STYLE = {k: v.description for k, v in AUDIENCE_SPECS.items()}
 
 
-# ---------------------------------------------------------------------------
 # Estadísticos a partir de los datos recibidos (sin pedir datos nuevos)
-# ---------------------------------------------------------------------------
 
 _NUM = r"([+-]?\d+(?:\.\d+)?)"
 
@@ -451,9 +447,7 @@ def _change_text(stats: dict, unit: str, rate: bool) -> str:
     return f"{ch:+.2f} {unit}".rstrip() + (f" ({pct:+.1f} %)" if pct is not None else "")
 
 
-# ---------------------------------------------------------------------------
 # Contexto para el modelo (más ligero para ciudadano, más rico para profesional)
-# ---------------------------------------------------------------------------
 
 def _build_context(
     *,
@@ -624,9 +618,7 @@ def _professional_stats_lines(stats: dict, unit: str, rate: bool) -> str:
     return "\n".join(lines)
 
 
-# ---------------------------------------------------------------------------
 # Análisis de la serie principal
-# ---------------------------------------------------------------------------
 
 def _web_block_from(web_context: list | object | None) -> str:
     from app.analysis.web_context import (
@@ -648,9 +640,7 @@ def _web_block_from(web_context: list | object | None) -> str:
 _EMPTY_USAGE = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "calls": 0}
 
 
-# ---------------------------------------------------------------------------
 # Contexto documental del informe (RAG): glosario/metodología + fichas de las series
-# ---------------------------------------------------------------------------
 
 # Documentos conceptuales por consulta (mismo k y umbral que el panorama: _rag_context).
 _REPORT_CONCEPT_K = 3
@@ -893,9 +883,7 @@ def public_report_sources(docs: list[dict]) -> list[dict]:
     return out
 
 
-# ---------------------------------------------------------------------------
 # Chequeo determinista del informe (no bloquea: solo advierte)
-# ---------------------------------------------------------------------------
 
 # Años 1950–2049 que no forman parte de un número con decimales o miles (3,2023 / 2023.5).
 _YEAR_RE = re.compile(r"(?<![\d.,])(19[5-9]\d|20[0-4]\d)(?![\d]|[.,]\d)")
@@ -1010,9 +998,7 @@ def check_report(
     }
 
 
-# ---------------------------------------------------------------------------
 # Generación del informe
-# ---------------------------------------------------------------------------
 
 @dataclass
 class EconomistReport:
@@ -1310,9 +1296,7 @@ def _fallback_analysis(
     ).strip()
 
 
-# ---------------------------------------------------------------------------
 # Panorama multi-indicador
-# ---------------------------------------------------------------------------
 
 def sources_note(items: list[dict]) -> str:
     """Línea de contexto con la fuente de cada serie si no todas son del BCRP.

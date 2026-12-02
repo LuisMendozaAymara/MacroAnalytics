@@ -75,7 +75,7 @@ def query_wants_quotes(query: str) -> bool:
     return any(h in q for h in _QUOTE_HINTS)
 
 
-# --- Heurísticas de TEXTO de la ficha RAG -------------------------------------------
+# Heurísticas de TEXTO de la ficha RAG
 # ``series_document`` las usa para escribir las etiquetas de cada ficha. Se conservan
 # tal cual: cambiarlas cambia el texto (y el hash) de ~17 000 fichas y obligaría a
 # re-embeber todo el índice denso. El enrutamiento ya no depende de ellas.
@@ -396,7 +396,6 @@ async def embed_queries(texts: list[str]) -> list[list[float]]:
     return [v or [] for v in out]
 
 
-
 def series_document(meta) -> dict:
     """Documento RAG («ficha») de una serie del catálogo: nombre, grupo, unidad, frecuencia y cobertura."""
     name = meta.name_short or meta.name
@@ -512,7 +511,6 @@ def build_corpus(include_series: bool, series_limit: Optional[int]) -> list[dict
     return docs
 
 
-
 async def index_documents(docs: list[dict], *, force: bool = False) -> dict:
     """
     Inserta/actualiza documentos y sus embeddings. Solo (re)embebe los que cambiaron.
@@ -589,7 +587,6 @@ async def reindex_all(
     stats["ok"] = True
     print(f"[RAG] Indexado: {stats}")
     return stats
-
 
 
 async def retrieve(
@@ -697,9 +694,7 @@ async def retrieve_by_vector(
     return results, int((time.monotonic() - t_search) * 1000)
 
 
-# ---------------------------------------------------------------------------
 # Recuperación híbrida de series: BM25 (léxico) + denso (pgvector), fusión RRF
-# ---------------------------------------------------------------------------
 # Evidencia (OE1): BM25 supera al denso en consultas canónicas y de comparación, y el
 # denso es mejor ante errores de tipeo. La fusión por Reciprocal Rank Fusion (Cormack
 # et al., 2009) combina ambos rankings sin calibrar escalas de puntaje.

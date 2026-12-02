@@ -167,9 +167,7 @@ def huella_instrumento(version: int = VERSION_INSTRUMENTO, commit: Optional[str]
             "sha256_archivos": {n: common.file_sha256(common.eval_path(n)) for n in ARCHIVOS_INSTRUMENTO}}
 
 
-# ---------------------------------------------------------------------------
 # Utilidades
-# ---------------------------------------------------------------------------
 
 def ahora() -> datetime:
     return datetime.now(timezone.utc)
@@ -242,9 +240,7 @@ def evaluar_item(it: dict, rec: dict) -> dict:
     return f
 
 
-# ---------------------------------------------------------------------------
 # Subgrupo «periodo depende de conocimiento del mundo»
-# ---------------------------------------------------------------------------
 
 CAMPO_CONOCIMIENTO = vd.CAMPO_CONOCIMIENTO
 RE_PIDE_FECHAS = re.compile(
@@ -322,9 +318,7 @@ def agregar_conocimiento(registros: list[dict], reps: int, seed: int) -> Optiona
     return out
 
 
-# ---------------------------------------------------------------------------
 # Subgrupo «pregunta simple» (detalle_v4): sobre-aclaración en preguntas de un indicador claro
-# ---------------------------------------------------------------------------
 
 CAMPO_SIMPLE = vd.CAMPO_SIMPLE
 CLAVES_SIMPLE = [
@@ -378,9 +372,7 @@ def agregar_simple(registros: list[dict], reps: int, seed: int) -> Optional[dict
     return out
 
 
-# ---------------------------------------------------------------------------
 # Subgrupo «orden explícito» (detalle_v5): N6 con indicadores nombrados en un orden
-# ---------------------------------------------------------------------------
 
 def huella_plan_cache() -> dict:
     """Estado de la variable PLAN_CACHE (caché semántica de planes, si la plataforma la tiene) en este proceso y si
@@ -447,9 +439,7 @@ def agregar_orden(registros: list[dict], reps: int, seed: int) -> Optional[dict]
     return out
 
 
-# ---------------------------------------------------------------------------
 # Multifuente (multifuente_v1): acierto por concepto y por fuente esperada
-# ---------------------------------------------------------------------------
 
 CLAVES_MULTIFUENTE = [
     ("estricto", "Concepto con la fuente esperada"),
@@ -536,9 +526,7 @@ def etiquetas_por_codigo(payload: Optional[dict]) -> dict[str, str]:
     return {c: " | ".join(dict.fromkeys(x for x in v if x)) for c, v in out.items()}
 
 
-# ---------------------------------------------------------------------------
 # Medidor de uso de OpenAI (tokens por modelo y búsquedas web) y costo estimado
-# ---------------------------------------------------------------------------
 
 # Supuestos de precio de la herramienta web_search (verificar en https://openai.com/api/pricing antes de
 # cada corrida grande): central = 10 USD por 1 000 llamadas; cota superior = 25 USD por 1 000 llamadas.
@@ -650,9 +638,7 @@ def envolver_cliente(client: Any, medidor: MedidorOpenAI) -> Any:
     return client
 
 
-# ---------------------------------------------------------------------------
 # Caché de periodos por entidad (app.nlq.temporal): inspección (solo lectura) y aislamiento
-# ---------------------------------------------------------------------------
 
 async def inspeccionar_cache_periodos(temporal: Any, dbmod: Any, items: list[dict]) -> dict:
     """Estado de la caché persistente del sistema, SOLO LECTURA (SELECT y lectura del archivo)."""
@@ -824,12 +810,10 @@ def agregar(filas: list[dict], reps: int, seed: int) -> dict:
     return out
 
 
-# ---------------------------------------------------------------------------
 # Ejecución
-# ---------------------------------------------------------------------------
 
 def preparar_entorno(modo: str, web: bool) -> dict:
-    """Fija el entorno de ESTE proceso antes de importar el backend (nunca lee/escribe .env)."""
+    """Fija el entorno de ESTE proceso antes de importar el backend (no modifica .env)."""
     forzado: dict[str, str] = {}
     if modo == "sin_llm":
         os.environ["OPENAI_API_KEY"] = ""
@@ -1271,9 +1255,7 @@ def ejecutar(etiqueta: str, modo: str, audiencia: str, pausa: float, web: bool,
     return rutas
 
 
-# ---------------------------------------------------------------------------
 # Markdown
-# ---------------------------------------------------------------------------
 
 def _pct(x: Optional[float]) -> str:
     return "—" if x is None else f"{100 * x:.0f} %"
@@ -1510,9 +1492,7 @@ def markdown_conocimiento(sg: dict, registros: list[dict]) -> list[str]:
     return out
 
 
-# ---------------------------------------------------------------------------
 # Comparación pareada
-# ---------------------------------------------------------------------------
 
 def mcnemar_exacto(b: int, c: int) -> Optional[float]:
     """p bilateral de la prueba exacta de McNemar (binomial de min(b,c) con n=b+c, p=0,5)."""
@@ -1788,9 +1768,7 @@ def markdown_comparacion(data: dict) -> str:
     return "\n".join(out) + "\n"
 
 
-# ---------------------------------------------------------------------------
 # Reverificación de una corrida guardada (sin volver a ejecutar el sistema)
-# ---------------------------------------------------------------------------
 
 def reverificar(ruta: Path) -> dict[str, Path]:
     """Vuelve a puntuar la exactitud numérica de ``ruta`` con el instrumento actual, a partir de
@@ -1890,9 +1868,7 @@ def reverificar(ruta: Path) -> dict[str, Path]:
     return rutas
 
 
-# ---------------------------------------------------------------------------
 # CLI
-# ---------------------------------------------------------------------------
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
