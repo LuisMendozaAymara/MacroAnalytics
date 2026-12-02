@@ -8,11 +8,10 @@ Uso:
     python -m scripts.seed_demo_users_ratings
 
 Credenciales demo (se imprimen al final):
-    admin     → ADMIN_PASSWORD en .env (por defecto admin123)
-    demo1     → Demo2024!1
-    demo2     → Demo2024!2
-    estudiante → Estud2024!1
-    analista  → Anali2024!1
+    admin                              → ADMIN_PASSWORD en .env
+    demo1, demo2, estudiante, analista → DEMO_PASSWORD en .env; si no está definida, se
+                                         genera una contraseña aleatoria por usuario.
+El repositorio no guarda ninguna contraseña de demostración.
 """
 from __future__ import annotations
 
@@ -21,16 +20,21 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import os
+import secrets
+
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
-DEMO_USERS: list[tuple[str, str]] = [
-    ("demo1", "Demo2024!1"),
-    ("demo2", "Demo2024!2"),
-    ("estudiante", "Estud2024!1"),
-    ("analista", "Anali2024!1"),
-]
+DEMO_USERNAMES = ("demo1", "demo2", "estudiante", "analista")
+
+
+def _demo_password() -> str:
+    return os.getenv("DEMO_PASSWORD") or secrets.token_urlsafe(12)
+
+
+DEMO_USERS: list[tuple[str, str]] = [(u, _demo_password()) for u in DEMO_USERNAMES]
 
 DEMO_RATINGS: list[tuple[str, str, int, str]] = [
     (
@@ -358,10 +362,10 @@ async def main() -> None:
     print("\n--- Como probar ---")
     print("  1. Admin:  inicia sesion como admin (ADMIN_PASSWORD en .env)")
     print("             -> /admin -> pestana Feedback / KPI Valoraciones")
-    print("  2. Usuario: inicia sesion como demo1 / Demo2024!1")
+    print("  2. Usuario: inicia sesion como demo1 (contrasena impresa abajo)")
     print("             -> consulta inflacion o tipo de cambio -> estrellas bajo el grafico")
     print("  3. Visitante: consulta estructurada -> tambien ve valoraciones agregadas")
-    print("\n--- Credenciales demo ---")
+    print("\n--- Credenciales demo (validas solo para los usuarios creados ahora) ---")
     print("  admin      -> ver ADMIN_PASSWORD en backend/.env")
     for u, p in DEMO_USERS:
         print(f"  {u:<12} -> {p}")

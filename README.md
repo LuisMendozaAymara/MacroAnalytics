@@ -5,7 +5,7 @@ lenguaje natural. Combina generación aumentada por recuperación (RAG) para enc
 visualizaciones basado en reglas y un asistente que explica los conceptos. Todas las cifras se obtienen de la API oficial
 BCRPData, nunca del modelo de lenguaje.
 
-Es el producto de la tesis *Plataforma web para la exploración de indicadores macroeconómicos del BCRP basado en RAG con
+Es el producto de la tesis *Plataforma web para la exploración de indicadores macroeconómicos del BCRP basada en RAG con
 generación dinámica de visualizaciones* (Escuela Profesional de Ingeniería de Sistemas, Universidad Nacional Mayor de San
 Marcos, 2026), de Luis Ernesto Mendoza Aymara, con la asesoría del Mg. Percy Edwin De La Cruz Vélez de Villa.
 

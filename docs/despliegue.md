@@ -156,5 +156,5 @@ Si se reactiva: secretos en el panel (`OPENAI_API_KEY`, `DATABASE_URL`, `ADMIN_P
 - [x] Límites de uso por IP real (`cf-connecting-ip`) y tope diario global en los endpoints que llaman a OpenAI.
 - [x] Aviso en el pie de página y en el acceso: proyecto académico, no es un producto oficial del BCRP.
 - [x] Ningún secreto en el repositorio (`backend/.env` sigue ignorado por git y Docker).
-- [ ] Usuarios de demostración de `scripts/seed_demo_users_ratings.py`: sus contraseñas están
-      en el repositorio; bórralos o cámbiales la contraseña si existen en la BD pública.
+- [x] Usuarios de demostración de `scripts/seed_demo_users_ratings.py`: el repositorio no
+      guarda sus contraseñas (se toman de `DEMO_PASSWORD` o se generan al azar).
