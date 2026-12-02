@@ -28,10 +28,7 @@ Uso (desde la raíz del repo):
     #    --pausa espacia las llamadas para no chocar con el límite por minuto del plan gratuito.
     env\\Scripts\\python.exe evaluation/juez_alternativo.py --pausa 6
 
-    # 3) Claude (ANTHROPIC_API_KEY en el entorno o en backend/.env, o un perfil de `ant auth login`)
-    env\\Scripts\\python.exe evaluation/juez_alternativo.py --proveedor anthropic
-
-    # 4) Otra API compatible con la de OpenAI
+    # 3) Otra API compatible con la de OpenAI
     env\\Scripts\\python.exe evaluation/juez_alternativo.py --proveedor compatible \\
         --base-url <url> --modelo <id> --env-clave <VARIABLE> \\
         --precio-entrada <USD/1M> --precio-salida <USD/1M>
@@ -45,9 +42,6 @@ B2 y ``--incluir-informes`` los 10 informes del economista. Las llamadas se guar
 ``.cache/oe3_juez_alternativo.sqlite``: repetir la corrida no vuelve a gastar.
 
 Decisiones:
-- Claude: sin ``temperature`` (los modelos actuales la rechazan con 400); pensamiento adaptativo
-  (por defecto en el modelo) con ``effort`` explícito; salida JSON forzada con
-  ``output_config.format`` (json_schema) además de la validación propia.
 - Sin respaldo automático a otro modelo ante una negativa (``fallbacks``): mezclaría jueces
   distintos en la misma medición. Una negativa se registra como "no evaluada".
 """
@@ -84,7 +78,6 @@ from run_oe3 import (  # noqa: E402
 
 RESULTADO_DEFECTO = "results/oe3_explicacion_v2_test_20261014-071728_59afd5f.json"
 GOLDEN_DEFECTO = "data/golden_set_v2.jsonl"
-MODELO_ANTHROPIC_DEFECTO = "claude-opus-5-5"
 # 3.8 y 3.7 Flash no respondían en el plan gratuito (tiempo de espera agotado, 2026-11-24);
 # 3.6 Flash es estable y respondía en ~3 s.
 MODELO_GEMINI_DEFECTO = "gemini-3.6-flash"
@@ -97,13 +90,6 @@ PRECIOS_GEMINI = {
     "gemini-3.8-flash": (1.50, 7.50),
     "gemini-3.6-flash": (1.50, 7.50),  # tarifa no consultada: se asume la de 3.8 Flash como cota superior
     "gemini-4-carbon": (4.00, 20.00),
-}
-
-# USD por millón de tokens (tarifas publicadas de Anthropic; solo para estimar y cortar gasto).
-PRECIOS_ANTHROPIC = {
-    "claude-opus-5-5": (4.00, 20.00),
-    "claude-sonnet-5-5": (2.00, 10.00),
-    "claude-haiku-5-5": (0.10, 0.50),
 }
 
 _CRITERIO_SCHEMA = {
@@ -151,50 +137,6 @@ class Juez(Protocol):
     def llamar(self, system: str, usuario: str) -> Respuesta: ...
 
     def parametros(self) -> dict: ...
-
-
-class JuezAnthropic:
-    proveedor = "anthropic"
-
-    def __init__(self, modelo: str, esfuerzo: str, precios: Optional[tuple[float, float]]):
-        import anthropic
-
-        self._cliente = anthropic.Anthropic()
-        self.modelo = modelo
-        self.esfuerzo = esfuerzo
-        self.precios = precios or PRECIOS_ANTHROPIC.get(modelo)
-        if self.precios is None:
-            raise SystemExit(f"Sin tarifa conocida para {modelo}: pase --precio-entrada y --precio-salida.")
-
-    def parametros(self) -> dict:
-        return {"proveedor": self.proveedor, "modelo": self.modelo, "effort": self.esfuerzo,
-                "thinking": "adaptativo (por defecto del modelo)", "salida": "output_config.format json_schema",
-                "max_tokens": 16000}
-
-    def llamar(self, system: str, usuario: str) -> Respuesta:
-        import anthropic
-
-        try:
-            r = self._cliente.messages.create(
-                model=self.modelo,
-                max_tokens=16000,
-                system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-                messages=[{"role": "user", "content": usuario}],
-                output_config={"effort": self.esfuerzo,
-                               "format": {"type": "json_schema", "schema": ESQUEMA_JUICIO}},
-            )
-        except anthropic.RateLimitError as exc:
-            raise CuotaAgotada(str(exc)[:400]) from exc
-        u = r.usage
-        creados = getattr(u, "cache_creation_input_tokens", 0) or 0
-        leidos = getattr(u, "cache_read_input_tokens", 0) or 0
-        entrada_equiv = u.input_tokens + 1.25 * creados + 0.10 * leidos
-        pe, ps = self.precios
-        texto = "".join(b.text for b in r.content if b.type == "text")
-        return Respuesta(texto=texto, modelo=r.model, fin=r.stop_reason,
-                         tokens_entrada=u.input_tokens + creados + leidos, tokens_salida=u.output_tokens,
-                         costo_usd=(entrada_equiv * pe + u.output_tokens * ps) / 1e6,
-                         request_id=getattr(r, "_request_id", None))
 
 
 class JuezCompatible:
@@ -444,11 +386,10 @@ def _args(argv=None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--resultado", default=RESULTADO_DEFECTO, help="resultado de run_oe3 (relativo a evaluation/)")
     ap.add_argument("--golden", default=GOLDEN_DEFECTO)
-    ap.add_argument("--proveedor", choices=["gemini", "anthropic", "compatible"], default="gemini")
-    ap.add_argument("--modelo", help=f"id del modelo (gemini: {MODELO_GEMINI_DEFECTO}; "
-                                     f"anthropic: {MODELO_ANTHROPIC_DEFECTO})")
+    ap.add_argument("--proveedor", choices=["gemini", "compatible"], default="gemini")
+    ap.add_argument("--modelo", help=f"id del modelo (gemini: {MODELO_GEMINI_DEFECTO})")
     ap.add_argument("--esfuerzo", default="high", choices=["low", "medium", "high", "xhigh", "max"],
-                    help="anthropic: output_config.effort; gemini/compatible: reasoning_effort")
+                    help="reasoning_effort del modelo juez")
     ap.add_argument("--formato", default="json_schema", choices=["json_schema", "json_object"],
                     help="gemini/compatible: formato de salida pedido")
     ap.add_argument("--pausa", type=float, default=0.0, help="segundos entre llamadas (plan gratuito: p. ej. 6)")
@@ -467,8 +408,6 @@ def _args(argv=None) -> argparse.Namespace:
 
 def crear_juez(a: argparse.Namespace) -> Juez:
     precios = (a.precio_entrada, a.precio_salida) if a.precio_entrada is not None and a.precio_salida is not None else None
-    if a.proveedor == "anthropic":
-        return JuezAnthropic(a.modelo or MODELO_ANTHROPIC_DEFECTO, a.esfuerzo, precios)
     if a.proveedor == "gemini":
         modelo = a.modelo or MODELO_GEMINI_DEFECTO
         precios = precios or PRECIOS_GEMINI.get(modelo)
@@ -486,9 +425,6 @@ def _modelo_y_precios(a: argparse.Namespace) -> tuple[str, tuple[float, float]]:
         manual = (a.precio_entrada, a.precio_salida)
     else:
         manual = None
-    if a.proveedor == "anthropic":
-        m = a.modelo or MODELO_ANTHROPIC_DEFECTO
-        return m, manual or PRECIOS_ANTHROPIC.get(m, (0.0, 0.0))
     m = a.modelo or (MODELO_GEMINI_DEFECTO if a.proveedor == "gemini" else "?")
     return m, manual or PRECIOS_GEMINI.get(m, (0.0, 0.0))
 
@@ -516,7 +452,7 @@ def main(argv=None, juez: Optional[Juez] = None, cache: Optional[DiskCache] = No
         return 0
 
     if juez is None:
-        common.load_backend_env()  # permite poner ANTHROPIC_API_KEY en backend/.env (ignorado por git)
+        common.load_backend_env()  # lee GEMINI_API_KEY de backend/.env (ignorado por git)
         juez = crear_juez(a)
     if cache is None:  # DiskCache vacía es falsa (define __len__): no usar `or`
         cache = DiskCache("oe3_juez_alternativo")
